@@ -2,8 +2,8 @@
 Changelog for package mrpt_graphs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.7.0 (2026-11-28)
+------------------
 * SpectralBisection() rejects graphs with fewer than two nodes instead of reading out of bounds
 * Contributors: Jose Luis Blanco-Claraco
 

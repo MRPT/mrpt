@@ -2,8 +2,8 @@
 Changelog for package mrpt_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.7.0 (2026-11-28)
+------------------
 * CPointCloud: schema serialization v2 without a point count (v1 is still read), and restore colorFromDepth
 * Schema (JSON) deserialization notifies changes, and CPointCloud locks its points
 * Fix heap over-reads importing PLY files with truncated data lines or bad list sizes

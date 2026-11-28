@@ -2,8 +2,8 @@
 Changelog for package mrpt_obs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.7.0 (2026-11-28)
+------------------
 * Schema (JSON) serialization for CObservationIMU and CObservationOdometry (`#1510 <https://github.com/MRPT/mrpt/issues/1510>`_), 7 more observation classes (`#1518 <https://github.com/MRPT/mrpt/issues/1518>`_), CObservationRobotPose and CObservationBearingRange (`#1526 <https://github.com/MRPT/mrpt/issues/1526>`_)
 * Schema lists are written without separate count fields, so empty lists are written as []
 * CObservation3DRangeScan: color points through the intensity lens distortion, also from intensity images of another size; new MRPT_HAS_3DSCAN_INTENSITY_PROJECTION macro (`#1512 <https://github.com/MRPT/mrpt/issues/1512>`_)

@@ -2,8 +2,8 @@
 Changelog for package mrpt_system
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.7.0 (2026-11-28)
+------------------
 * Don't unload plugin modules at program exit, avoiding crashes in destructors of other static registries (`#1517 <https://github.com/MRPT/mrpt/issues/1517>`_)
 * CRateTimer::sleep() no longer asserts on waits of a whole number of seconds
 * getShareMRPTDir(): fix the fallback path relative to the executable

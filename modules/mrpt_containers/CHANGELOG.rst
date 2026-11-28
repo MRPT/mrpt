@@ -2,8 +2,8 @@
 Changelog for package mrpt_containers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.7.0 (2026-11-28)
+------------------
 * yaml: new printAsJSON(), used by JSON schema archives instead of jsoncpp; quoted and block scalars are parsed as strings (`#1511 <https://github.com/MRPT/mrpt/issues/1511>`_)
 * yaml: YAML/JSON numbers are independent of the C locale and the stream state
 * yaml: resolve aliases instead of dropping them, and quote strings that would read back as a different structure

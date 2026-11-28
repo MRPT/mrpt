@@ -2,8 +2,8 @@
 Changelog for package mrpt_apps_cli
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.7.0 (2026-11-28)
+------------------
 * gps2rawlog: parse the whole input file, and check the output before opening the input
 * simul-beacons: load max_z, report errors, and write (action, observations) pairs in the right order
 * simul-gridmap: honor --span and the noisy odometry, and write one (action, observations) pair per pose

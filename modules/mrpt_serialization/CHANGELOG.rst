@@ -2,8 +2,8 @@
 Changelog for package mrpt_serialization
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.7.0 (2026-11-28)
+------------------
 * JSON schema archives on top of mrpt::containers::yaml: jsoncpp is no longer needed and JSON is always available (`#1511 <https://github.com/MRPT/mrpt/issues/1511>`_)
 * CSchemeArchiveBase: new size() and resize() for lists (ABI change) (`#1518 <https://github.com/MRPT/mrpt/issues/1518>`_)
 * Fix CSchemeArchiveBase move constructor, which left the implementation pointing to the moved-from object (`#1511 <https://github.com/MRPT/mrpt/issues/1511>`_)

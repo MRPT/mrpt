@@ -2,8 +2,8 @@
 Changelog for package mrpt_math
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.7.0 (2026-11-28)
+------------------
 * Matrix text (also used in schema archives), loadFromTextFile() and loadVector() are independent of the C locale
 * ModelSearch::ransacSingleModel() returns false when no model had any inlier
 * distance(TLine2D, TLine2D): the parallelism test no longer depends on the scale of the coefficients

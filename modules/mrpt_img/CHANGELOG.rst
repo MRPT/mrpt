@@ -2,8 +2,8 @@
 Changelog for package mrpt_img
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.7.0 (2026-11-28)
+------------------
 * Optional libjpeg-turbo path for faster JPEG decoding (`#1513 <https://github.com/MRPT/mrpt/issues/1513>`_)
 * Fix MRPT_HAS_ASIAN_FONTS, so the 18x18ja font is actually built; fonts are uncompressed on first use, one at a time (`#1515 <https://github.com/MRPT/mrpt/issues/1515>`_)
 * Serialize color images with alpha or 16-bit pixels without corrupting the stream

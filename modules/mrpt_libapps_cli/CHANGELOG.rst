@@ -2,8 +2,8 @@
 Changelog for package mrpt_libapps_cli
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.7.0 (2026-11-28)
+------------------
 * rawlog-grabber: exit after --help/--version, rawlog_GZ_compress_level=0 really disables compression, and output errors are reported
 * rawlog-edit --info: count all objects in the file
 * SLAM apps: handle --help/-h and wrong arguments without throwing or waiting for a key
