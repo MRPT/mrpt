@@ -303,9 +303,9 @@ class PointCloudAdapter<mrpt::viz::CPointCloud>
   /** The type of each point XYZ coordinates */
   using coords_t = float;
   /** Has native RGB info (as floats)? */
-  const bool HAS_RGBf = false;
+  static constexpr bool HAS_RGBf = false;
   /** Has native RGB info (as uint8_t)? */
-  const bool HAS_RGBu8 = false;
+  static constexpr bool HAS_RGBu8 = false;
 
   /** Constructor (accept a const ref for convenience) */
   PointCloudAdapter(const mrpt::viz::CPointCloud& obj) :
