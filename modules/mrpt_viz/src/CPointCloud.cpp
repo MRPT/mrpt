@@ -37,16 +37,23 @@ CPointCloud::CPointCloud()
 
 void CPointCloud::serializeTo(mrpt::serialization::CSchemeArchiveBase& out) const
 {
-  SCHEMA_SERIALIZE_DATATYPE_VERSION(1);
+  std::shared_lock<std::shared_mutex> wfReadLock(VisualObjectParams_Points::m_pointsMtx.data);
+
+  SCHEMA_SERIALIZE_DATATYPE_VERSION(2);
   out["colorFromDepth"] = static_cast<int32_t>(m_colorFromDepth);
   out["pointSize"] = getPointSize();
   const auto N = m_points.size();
-  out["N"] = static_cast<uint64_t>(N);
+  auto xs = out["xs"];
+  auto ys = out["ys"];
+  auto zs = out["zs"];
+  xs.resize(N);
+  ys.resize(N);
+  zs.resize(N);
   for (size_t i = 0; i < N; i++)
   {
-    out["xs"][i] = m_points[i].x;
-    out["ys"][i] = m_points[i].y;
-    out["zs"][i] = m_points[i].z;
+    xs[i] = m_points[i].x;
+    ys[i] = m_points[i].y;
+    zs[i] = m_points[i].z;
   }
   out["colorFromDepth_min"]["R"] = m_colorFromDepth_min.R;
   out["colorFromDepth_min"]["G"] = m_colorFromDepth_min.G;
@@ -57,25 +64,32 @@ void CPointCloud::serializeTo(mrpt::serialization::CSchemeArchiveBase& out) cons
 }
 void CPointCloud::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
 {
+  std::unique_lock<std::shared_mutex> wfWriteLock(VisualObjectParams_Points::m_pointsMtx.data);
+
   int32_t version = 0;
   SCHEMA_DESERIALIZE_DATATYPE_VERSION();
   switch (version)
   {
-    case 1:
+    case 1:  // v1 also had the number of points, as "N"
+    case 2:
     {
-      /**
-       *  currently below is being left to what is being set by
-       *  the default constructor i.e.,CPointCloud::colNone
-       */
-      // m_colorFromDepth = static_cast<float>(in["colorDepth"]);
+      const auto axis = static_cast<int32_t>(in["colorFromDepth"]);
+      ASSERT_GE_(axis, static_cast<int32_t>(colNone));
+      ASSERT_LE_(axis, static_cast<int32_t>(colX));
+      m_colorFromDepth = static_cast<Axis>(axis);
       setPointSize(static_cast<float>(in["pointSize"]));
-      const size_t N = static_cast<uint64_t>(in["N"]);
+      auto xs = in["xs"];
+      auto ys = in["ys"];
+      auto zs = in["zs"];
+      const size_t N = xs.size();
+      ASSERT_EQUAL_(ys.size(), N);
+      ASSERT_EQUAL_(zs.size(), N);
       m_points.resize(N);
       for (size_t i = 0; i < N; i++)
       {
-        m_points[i].x = static_cast<float>(in["xs"][i]);
-        m_points[i].y = static_cast<float>(in["ys"][i]);
-        m_points[i].z = static_cast<float>(in["zs"][i]);
+        m_points[i].x = static_cast<float>(xs[i]);
+        m_points[i].y = static_cast<float>(ys[i]);
+        m_points[i].z = static_cast<float>(zs[i]);
       }
       m_colorFromDepth_min.R = static_cast<float>(in["colorFromDepth_min"]["R"]);
       m_colorFromDepth_min.G = static_cast<float>(in["colorFromDepth_min"]["G"]);
@@ -88,6 +102,10 @@ void CPointCloud::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
     default:
       MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
   }
+
+  wfWriteLock.unlock();
+  markAllPointsAsNew();
+  CVisualObject::notifyChange();
 }
 uint8_t CPointCloud::serializeGetVersion() const { return 7; }
 void CPointCloud::serializeTo(mrpt::serialization::CArchive& out) const

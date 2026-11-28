@@ -97,6 +97,9 @@ mrpt_add_library(
 * Locate test data only via `mrpt::mrpt_data_dir()`, and use `GTEST_SKIP()`
   when it is missing (never print-and-return: that reports OK while testing
   nothing).
+* Tests of number parsing under a decimal-comma C locale must try several
+  names (`de_DE.UTF-8`, `es_ES.UTF-8`, `en_DK.UTF-8`...) and skip if none is
+  installed; `en_DK` is often the only one on Ubuntu desktops.
 * GUI window tests must use `SKIP_IF_NO_GUI()` (`tests/gui_test_common.h`) and
   run under `xvfb-run`; `MRPT_SKIP_GUI_TESTS=1` forces the skip. Never
   pixel-compare window screenshots (readback is black without a compositor);
@@ -130,6 +133,11 @@ mrpt_add_library(
 
 ## 4. Module-specific pitfalls
 
+* **mrpt_containers**: `yaml` maps and sequences are vectors, so references to
+  their nodes are invalidated when siblings are added (the JSON schema archive
+  of `mrpt_serialization` keeps paths from the root instead). Map keys, quoted
+  and block scalars always parse as strings; typed `as<T>()` getters still
+  convert them, and throw for integers out of the range of `T`.
 * **mrpt_math**: fixed-size matrices are explicitly instantiated only for some
   sizes (square `CMatrixFixed`: 2,3,4,6,7,12; `CVectorFixed`: 2,3,4,5,6,7,12;
   see `src/MatrixVectorBase_instantiate_*.cpp`). Other sizes compile but fail
@@ -152,6 +160,9 @@ mrpt_add_library(
   Optimizers and g2o files use the local residual `pseudoLog(Z^-1 X)`; convert
   with `graphs::detail::infoParamsToLocal()` / `infoLocalToParams()`. Honor
   `edges_store_inverse_poses` in any new edge consumer.
+* **mrpt_serialization**: in schema (JSON) archives, write lists with
+  `resize(n)` and then `[i]`, and read their length with `size()`; never
+  store a separate count field. Missing entries read as 0, `false` or `""`.
 * **mrpt_img**: `CImage::at<T>()` is a raw `reinterpret_cast`; for 3-channel
   images use `at<uint8_t>(x, y, channel)`, not `at<TColor>()`.
   `scaleHalf()`/`grayscale()` dispatch to SSE2/SSSE3 kernels and return whether
@@ -159,6 +170,10 @@ mrpt_add_library(
   in place. `scaleHalf()` with `IMG_INTERP_NN` point-samples.
   `BayerPattern` names the top-left 2x2 block (ROS convention); OpenCV's
   `COLOR_Bayer*` names are shifted (ROS `RGGB` == `COLOR_BayerBG2RGB`).
+  JPEG is decoded with libjpeg-turbo if found at build time, else stb_image:
+  pixels differ by a few levels between builds, so tests must not compare
+  decoded JPEG pixels exactly (`CImage::setUseLibJpegTurbo(false)` or
+  `MRPT_IMG_LIBJPEG_TURBO=0` forces stb_image).
 * **mrpt_viz** has no OpenGL dependency (scene-graph description consumed by
   `mrpt_opengl`), so it is testable with plain unit tests. The orbit camera
   model lives only in `CCamera::ComputeOrbitEyeAndUp()`, shared by the
@@ -223,6 +238,10 @@ mrpt_add_library(
   `CObservation::timestamp`, not `getOriginalReceivedTimeStamp()`.
   `CObservationRotatingScan::organizedPoints` are in the sensor frame
   (consumers apply `sensorPose`).
+  `CObservation3DRangeScan::unprojectInto()` colors points straight from the
+  intensity pixel of each depth pixel only if both cameras coincide and their
+  images have the same size; otherwise it projects them, with the intensity lens
+  distortion (feature macro `MRPT_HAS_3DSCAN_INTENSITY_PROJECTION`).
 * **mrpt_maps**: `CVoxelMapRGB` / `CColouredOctoMap` color 3D scans via
   `hasRangeImage` + camera intrinsics, not `hasPoints3D` (a hand-built
   `CObservation3DRangeScan` needs `setIntrinsicParamsFromValues()` and a filled
@@ -276,8 +295,14 @@ mrpt_add_library(
 * Multi-byte data read/written with raw `ReadBuffer()`/`WriteBuffer()` or
   `memcpy` instead of `*FixEndianness()`: breaks on big-endian (s390x).
   Streams and sensor packets are little-endian.
-* `#if MRPT_IS_BIG_ENDIAN` in a file that does not include
-  `mrpt/core/config.h` (directly or indirectly) silently reads 0.
+* `#if MRPT_IS_BIG_ENDIAN` or `#if MRPT_HAS_*` in a file that does not
+  include the module's `config.h` (directly or indirectly) silently reads 0.
+  In `config.h.in`, prefer `#cmakedefine01 VAR` to `${VAR}`: an unset
+  variable gives an empty `#define`, which breaks `#if` in user code.
+* Text formats parsed or printed with locale-dependent calls (`strtod()`,
+  `printf("%g")`, `std::stod()`, `std::to_string(double)`, streams not
+  imbued with `std::locale::classic()`): GUI toolkits set the C locale from
+  the environment, which may use a decimal comma.
 * Plain `char` used as a signed byte: it is unsigned on ARM and s390x. Use
   `int8_t` / `signed char`.
 * Members read but never written; declared-but-never-defined functions.
@@ -421,6 +446,12 @@ See "Porting ROS 2 nodes" in `doc/source/doxygen-docs/port_mrpt3.md`:
   consolidating and committing the changelogs and asking for the bump kind
   (use `--dry-run` first; `--skip-changelogs` if the changelogs commit was
   already pushed by hand).
+* ABI: the SOVERSION is `MAJOR.MINOR`, so a patch release must keep the ABI.
+  Changing the layout of a public type (data members added, removed or
+  reordered, virtual functions) or an exported signature needs a minor bump:
+  otherwise packages built against the previous patch release load the new
+  library and silently corrupt memory (e.g. a struct grown by the library
+  overruns the caller's stack copy).
 * Never run `release.py` or any step that pushes, tags or publishes unless the
   user explicitly asks for a release.
 * Debian/Ubuntu packaging lives outside this repo, in two trees that must be
@@ -452,6 +483,18 @@ See "Porting ROS 2 nodes" in `doc/source/doxygen-docs/port_mrpt3.md`:
 * Coverage: `scripts/coverage_module_report.py` (section 7). Releases:
   `packaging/README.md`, `packaging/release.py`, `packaging/make_release.sh`
   and `doc/source/make_a_mrpt_release.rst` (section 9).
+* Docs images: keep the repo small. Only small thumbnails go in
+  `doc/source/images/`; larger or animated media go in the `docs-assets/`
+  folder of the `MRPT/mrpt.github.io` repo, referenced by absolute URL
+  (`https://mrpt.github.io/docs-assets/...`), never renamed once published.
+* App pages: `doc/source/doxygen-docs/app_<name>.md` (or `app_<name>.rst`),
+  listed in the gallery of `doc/source/applications.rst`. Add or remove both
+  when an app is added or dropped from `apps/*/CMakeLists.txt`.
+* Modules graph (`doc/source/images/graph_mrpt_libs.svg`): regenerate with
+  `doc/source/images/graph_mrpt_libs_build.sh` (reads `package.xml` files).
+* ROS build farm badges of every package: `packaging/ROS_BUILD_STATUS.md`,
+  generated by `scripts/generate_ros_build_status.py` (edit its `DISTROS` list
+  when ROS distributions or platforms change; packages come from `package.xml`).
 
 ## 11. Agent tool usage
 

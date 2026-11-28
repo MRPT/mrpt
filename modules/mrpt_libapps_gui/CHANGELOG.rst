@@ -2,6 +2,15 @@
 Changelog for package mrpt_libapps_gui
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.0 (2026-11-28)
+------------------
+* icp-slam(-live): show the 3D view, honor CAMERA_3DSCENE_FOLLOWS_ROBOT and SAVE_RAWLOG, keep the sensor thread alive
+* kf-slam, pf-localization, simul-landmarks: live 3D views are shown again
+* SLAM apps: handle --help/-h and wrong arguments without throwing or waiting for a key
+* Remove stale duplicated and empty headers
+* Fix GCC warnings
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 

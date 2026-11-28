@@ -2,6 +2,12 @@
 Changelog for package mrpt_data
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.0 (2026-11-28)
+------------------
+* Add the observations-only localization dataset used by localization_demo_obsonly_rawlog.ini
+* Fix sample configs of icp-slam, rawlog-grabber, simul-beacons and ro-localization-demo
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 

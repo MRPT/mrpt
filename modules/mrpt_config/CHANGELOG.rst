@@ -2,6 +2,13 @@
 Changelog for package mrpt_config
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.0 (2026-11-28)
+------------------
+* setContent() and setFileName() replace the previous contents instead of merging them
+* Numbers are read and written with '.' as decimal point whatever the C locale
+* YAML conversion: single-key sections are no longer taken as unscoped values, and values are trimmed
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 

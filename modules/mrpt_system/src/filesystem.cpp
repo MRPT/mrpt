@@ -315,7 +315,8 @@ bool mrpt::system::deleteFilesInDirectory(const string& path, bool deleteDirecto
 
   for (auto& lstFile : lstFiles)
   {
-    if (lstFile.isDir)
+    // Links to directories are removed, never followed:
+    if (lstFile.isDir && !lstFile.isSymLink)
     {
       if (lstFile.name != "." && lstFile.name != "..")
       {
@@ -530,9 +531,10 @@ std::string mrpt::system::getShareMRPTDir()
     {
       std::string exeDir = std::string(buf);
       std::replace(exeDir.begin(), exeDir.end(), '\\', '/');
+      // (extractFileDirectory() returns no trailing '/')
       exeDir = extractFileDirectory(exeDir);
-      paths.push_back(exeDir + "../share/mrpt_data/");
-      paths.push_back(exeDir + "../../share/mrpt_data/");
+      paths.push_back(exeDir + "/../share/mrpt_data/");
+      paths.push_back(exeDir + "/../../share/mrpt_data/");
     }
 
     for (const auto& p : paths)

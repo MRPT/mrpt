@@ -2,6 +2,12 @@
 Changelog for package mrpt_comms
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.0 (2026-11-28)
+------------------
+* DNS_resolve_async(): the timeout no longer waits for the lookup to end, and uses thread-safe getaddrinfo()
+* http_request() accepts empty header values and values without a space after the colon
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 

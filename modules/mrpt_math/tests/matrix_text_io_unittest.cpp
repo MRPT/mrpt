@@ -13,21 +13,24 @@
 */
 
 #include <gtest/gtest.h>
+#include <mrpt/containers/config.h>
 #include <mrpt/math/CMatrixD.h>
 #include <mrpt/math/CMatrixDynamic.h>
 #include <mrpt/math/CMatrixF.h>
 #include <mrpt/math/CMatrixFixed.h>
 #include <mrpt/math/CVectorDynamic.h>
+#include <mrpt/math/utils.h>
 #include <mrpt/serialization/CSchemeArchiveBase.h>
-#include <mrpt/serialization/config.h>
 #include <mrpt/system/filesystem.h>
 
 #include <Eigen/Dense>
+#include <clocale>
 #include <cmath>
 #include <cstdint>
+#include <locale>
 #include <sstream>
 
-#if MRPT_HAS_JSONCPP
+#if MRPT_HAS_FYAML
 #include <mrpt/serialization/CSchemeArchive.h>
 #endif
 
@@ -64,6 +67,32 @@ TEST(MatrixTextIO, matlabFormatRoundTripIsExactWith17Digits)
       EXPECT_EQ(m2(r, c), m(r, c)) << s;
     }
   }
+}
+
+namespace
+{
+struct CommaDecimalPoint : std::numpunct<char>
+{
+  char do_decimal_point() const override { return ','; }
+};
+}  // namespace
+
+TEST(MatrixTextIO, matlabFormatIgnoresGlobalLocale)
+{
+  const std::locale old =
+      std::locale::global(std::locale(std::locale::classic(), new CommaDecimalPoint));
+  CMatrixDouble m(1, 2);
+  m(0, 0) = 0.5;
+  m(0, 1) = -1.25;
+  const std::string s = m.inMatlabFormat(3);
+  CMatrixDouble m2;
+  const bool ok = m2.fromMatlabStringFormat("[0.25 1e-3]");
+  std::locale::global(old);
+
+  EXPECT_EQ(s.find(','), std::string::npos) << s;
+  ASSERT_TRUE(ok);
+  EXPECT_EQ(m2(0, 0), 0.25);
+  EXPECT_EQ(m2(0, 1), 1e-3);
 }
 
 TEST(MatrixTextIO, matlabFormatFixedSizeChecks)
@@ -171,7 +200,53 @@ TEST(MatrixTextIO, loadFromTextFileFixedSizeTooManyRowsThrows)
   EXPECT_ANY_THROW(m.loadFromTextFile(ss));
 }
 
-#if MRPT_HAS_JSONCPP
+// Text files use '.' as decimal point, whatever the C locale (GUI toolkits may
+// set one with a decimal comma):
+TEST(MatrixTextIO, loadFromTextFileIgnoresTheCLocale)
+{
+  const std::string oldLocale = std::setlocale(LC_ALL, nullptr);
+  bool commaLocale = false;
+  for (const char* name :
+       {"de_DE.UTF-8", "de_DE.utf8", "es_ES.UTF-8", "es_ES.utf8", "en_DK.UTF-8", "en_DK.utf8",
+        "German"})
+  {
+    if (std::setlocale(LC_NUMERIC, name) != nullptr &&
+        std::string(std::localeconv()->decimal_point) == ",")
+    {
+      commaLocale = true;
+      break;
+    }
+  }
+  if (!commaLocale)
+  {
+    std::setlocale(LC_ALL, oldLocale.c_str());
+    GTEST_SKIP() << "No locale with a decimal comma is installed";
+  }
+
+  CMatrixDouble m;
+  std::stringstream ss("0.5 -1.25e1, nan\n2.5 3.5 inf\n");
+  m.loadFromTextFile(ss);
+
+  std::vector<double> v;
+  std::stringstream ssv("0.25 1.5\n");
+  const bool vecOk = mrpt::math::loadVector(ssv, v);
+  std::setlocale(LC_ALL, oldLocale.c_str());
+
+  ASSERT_EQ(m.rows(), 2);
+  ASSERT_EQ(m.cols(), 3);
+  EXPECT_EQ(m(0, 0), 0.5);
+  EXPECT_EQ(m(0, 1), -12.5);
+  EXPECT_TRUE(std::isnan(m(0, 2)));
+  EXPECT_EQ(m(1, 1), 3.5);
+  EXPECT_TRUE(std::isinf(m(1, 2)));
+
+  ASSERT_TRUE(vecOk);
+  ASSERT_EQ(v.size(), 2U);
+  EXPECT_EQ(v[0], 0.25);
+  EXPECT_EQ(v[1], 1.5);
+}
+
+#if MRPT_HAS_FYAML
 // Schema (JSON) serialization must keep full precision
 TEST(MatrixTextIO, CMatrixDSchemaRoundTripKeepsDoublePrecision)
 {

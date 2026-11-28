@@ -2,6 +2,18 @@
 Changelog for package mrpt_apps_cli
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.0 (2026-11-28)
+------------------
+* gps2rawlog: parse the whole input file, and check the output before opening the input
+* simul-beacons: load max_z, report errors, and write (action, observations) pairs in the right order
+* simul-gridmap: honor --span and the noisy odometry, and write one (action, observations) pair per pose
+* mrpt-ini2yaml, mrpt-yaml2ini: handle --help, single-key sections and trailing whitespace
+* rawlog-grabber: exit after --help/--version, and rawlog_GZ_compress_level=0 really disables compression
+* ros-map-yaml2mrpt: write the output file (it was opened for reading)
+* observations2map: do not wait for a key on errors
+* image2gridmap, carmen2rawlog, carmen2simplemap: fix help texts
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 

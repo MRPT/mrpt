@@ -21,18 +21,25 @@
 #include <algorithm>
 #include <cctype>
 #include <cerrno>
+#include <clocale>
+#include <cmath>
 #include <cstddef>
 #include <cstdint>
 #include <cstdlib>
 #include <fstream>
+#include <iomanip>
 #include <iostream>
 #include <istream>
 #include <iterator>
+#include <locale>
+#include <map>
 #include <memory>
 #include <optional>
 #include <regex>
+#include <sstream>
 #include <stdexcept>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <typeinfo>
 #include <utility>
@@ -458,6 +465,252 @@ void yaml::printDebugStructure(std::ostream& o) const
 
 namespace
 {
+void printJSONString(const std::string& s, std::ostream& o)
+{
+  o << '"';
+  for (const char c : s)
+  {
+    switch (c)
+    {
+      case '"':
+        o << "\\\"";
+        break;
+      case '\\':
+        o << "\\\\";
+        break;
+      case '\n':
+        o << "\\n";
+        break;
+      case '\r':
+        o << "\\r";
+        break;
+      case '\t':
+        o << "\\t";
+        break;
+      case '\b':
+        o << "\\b";
+        break;
+      case '\f':
+        o << "\\f";
+        break;
+      default:
+        if (static_cast<unsigned char>(c) < 0x20)
+        {
+          o << mrpt::format("\\u%04x", static_cast<unsigned int>(static_cast<unsigned char>(c)));
+        }
+        else
+        {
+          o << c;
+        }
+    }
+  }
+  o << '"';
+}
+
+void printJSONNewLine(std::ostream& o, unsigned int indent, unsigned int level)
+{
+  if (indent == 0)
+  {
+    return;
+  }
+  o << '\n' << std::string(static_cast<size_t>(indent) * level, ' ');
+}
+
+void printJSONNode(const yaml::node_t& n, std::ostream& o, unsigned int indent, unsigned int level);
+
+// Independent of the global locale and of the output stream state, so the
+// result is always a valid JSON number. 17 significant digits round-trip any
+// IEEE-754 double.
+template <typename T>
+std::string toJSONNumber(const T val)
+{
+  std::ostringstream ss;
+  ss.imbue(std::locale::classic());
+  ss << std::setprecision(17) << val;
+  return ss.str();
+}
+
+void printJSONScalar(
+    const yaml::scalar_t& v, std::ostream& o, unsigned int indent, unsigned int level)
+{
+  std::visit(
+      [&](const auto& val)
+      {
+        using V = std::decay_t<decltype(val)>;
+        if constexpr (std::is_same_v<V, std::monostate>)
+        {
+          o << "null";
+        }
+        else if constexpr (std::is_same_v<V, bool>)
+        {
+          o << (val ? "true" : "false");
+        }
+        else if constexpr (std::is_same_v<V, int64_t> || std::is_same_v<V, uint64_t>)
+        {
+          o << toJSONNumber(val);
+        }
+        else if constexpr (std::is_same_v<V, double>)
+        {
+          if (std::isnan(val))
+          {
+            o << "NaN";
+          }
+          else if (std::isinf(val))
+          {
+            o << (val > 0 ? "Infinity" : "-Infinity");
+          }
+          else
+          {
+            // Keep a decimal point so it is read back as a double, not an
+            // integer.
+            const std::string s = toJSONNumber(val);
+            o << s;
+            if (s.find_first_of(".eE") == std::string::npos)
+            {
+              o << ".0";
+            }
+          }
+        }
+        else if constexpr (std::is_same_v<V, std::string>)
+        {
+          printJSONString(val, o);
+        }
+        else if constexpr (std::is_same_v<V, std::shared_ptr<yaml>>)
+        {
+          if (val)
+          {
+            printJSONNode(val->node(), o, indent, level);
+          }
+          else
+          {
+            o << "null";
+          }
+        }
+      },
+      v);
+}
+
+void printJSONNode(const yaml::node_t& n, std::ostream& o, unsigned int indent, unsigned int level)
+{
+  if (const auto* sc = std::get_if<yaml::scalar_t>(&n.d); sc != nullptr)
+  {
+    printJSONScalar(*sc, o, indent, level);
+    return;
+  }
+  if (const auto* m = std::get_if<yaml::map_t>(&n.d); m != nullptr)
+  {
+    if (m->empty())
+    {
+      o << "{}";
+      return;
+    }
+    o << '{';
+    bool first = true;
+    for (const auto& [k, v] : *m)
+    {
+      if (!first)
+      {
+        o << ',';
+      }
+      first = false;
+      printJSONNewLine(o, indent, level + 1);
+
+      // JSON keys are always strings:
+      std::string key;
+      if (const auto* ks = std::get_if<yaml::scalar_t>(&k.d); ks != nullptr)
+      {
+        if (const auto* str = std::get_if<std::string>(ks); str != nullptr)
+        {
+          key = *str;
+        }
+        else
+        {
+          key = internal::scalarToString(*ks);
+        }
+      }
+      printJSONString(key, o);
+      o << (indent != 0 ? ": " : ":");
+      printJSONNode(v, o, indent, level + 1);
+    }
+    printJSONNewLine(o, indent, level);
+    o << '}';
+    return;
+  }
+  if (const auto* seq = std::get_if<yaml::sequence_t>(&n.d); seq != nullptr)
+  {
+    if (seq->empty())
+    {
+      o << "[]";
+      return;
+    }
+    o << '[';
+    for (size_t i = 0; i < seq->size(); i++)
+    {
+      if (i != 0)
+      {
+        o << ',';
+      }
+      printJSONNewLine(o, indent, level + 1);
+      printJSONNode((*seq)[i], o, indent, level + 1);
+    }
+    printJSONNewLine(o, indent, level);
+    o << ']';
+    return;
+  }
+  // Never-assigned node:
+  o << "null";
+}
+}  // namespace
+
+std::string mrpt::containers::internal::formatDouble(const double val) { return toJSONNumber(val); }
+
+std::optional<double> mrpt::containers::internal::parseDouble(const std::string& s)
+{
+  // std::strtod() expects the decimal point of the current C locale: translate
+  // '.' into it, and reject text already using it (not a number in YAML/JSON).
+  const char* lcDecimalPoint = std::localeconv()->decimal_point;
+  const std::string_view dp = lcDecimalPoint != nullptr ? lcDecimalPoint : ".";
+  std::string localized;
+  const std::string* str = &s;
+  if (!dp.empty() && dp != ".")
+  {
+    if (s.find(dp) != std::string::npos)
+    {
+      return std::nullopt;
+    }
+    for (const char c : s)
+    {
+      if (c == '.')
+      {
+        localized += dp;
+      }
+      else
+      {
+        localized += c;
+      }
+    }
+    str = &localized;
+  }
+
+  char* end = nullptr;
+  errno = 0;
+  const double val = std::strtod(str->c_str(), &end);
+  // ERANGE is also set on underflow (e.g. subnormals): only reject overflow.
+  if (end == str->c_str() || *end != '\0' || (errno == ERANGE && std::isinf(val)))
+  {
+    return std::nullopt;
+  }
+  return val;
+}
+
+void yaml::printAsJSON(std::ostream& o, unsigned int indent) const
+{
+  printJSONNode(*dereferenceProxy(), o, indent, 0);
+  o << '\n';
+}
+
+namespace
+{
 void internalPrintRightComment(std::ostream& o, const std::string& c)
 {
   if (c.find('\n') == std::string::npos)
@@ -846,6 +1099,41 @@ bool yaml::internalPrintAsYAML(
 }
 
 // Return true if multiline
+namespace
+{
+/** Whether a one-line string must be quoted to be read back with the same
+ * text: it would otherwise be read as a structure or a comment, or lose its
+ * leading/trailing blanks. Strings that read back as numbers or booleans are
+ * not quoted (e.g. INI to YAML conversion relies on this). */
+bool needsQuotesInYAML(const std::string& s, bool flowContext)
+{
+  if (s.empty())
+  {
+    return false;
+  }
+  if (std::isspace(static_cast<unsigned char>(s.front())) != 0 ||
+      std::isspace(static_cast<unsigned char>(s.back())) != 0)
+  {
+    return true;
+  }
+  // "-", "?" and ":" only start a structure if followed by a blank:
+  if (std::string_view("-?:").find(s.front()) != std::string_view::npos &&
+      (s.size() == 1 || std::isspace(static_cast<unsigned char>(s[1])) != 0))
+  {
+    return true;
+  }
+  if (std::string_view(",[]{}#&*!|>'\"%@`").find(s.front()) != std::string_view::npos)
+  {
+    return true;
+  }
+  if (s.find(": ") != std::string::npos || s.find(" #") != std::string::npos || s.back() == ':')
+  {
+    return true;
+  }
+  return flowContext && s.find_first_of(",[]{}") != std::string::npos;
+}
+}  // namespace
+
 bool yaml::internalPrintStringScalar(
     const std::string& sIn, std::ostream& o, const InternalPrintState& ps, const comments_t& cs)
 {
@@ -866,7 +1154,14 @@ bool yaml::internalPrintStringScalar(
       if (i == 0)
       {
         // single line:
-        o << s;
+        if (!sIn.empty() && needsQuotesInYAML(s, ps.shortFormat))
+        {
+          printJSONString(s, o);
+        }
+        else
+        {
+          o << s;
+        }
         if (const auto& rc = cs[static_cast<size_t>(CommentPosition::RIGHT)]; rc.has_value())
         {
           internalPrintRightComment(o, rc.value());
@@ -942,13 +1237,11 @@ bool yaml::internalPrintAsYAML(
         }
         else if constexpr (std::is_same_v<V, int64_t> || std::is_same_v<V, uint64_t>)
         {
-          o << val;
+          o << toJSONNumber(val);
         }
         else if constexpr (std::is_same_v<V, double>)
         {
-          // 17 significant digits are required to round-trip any IEEE-754
-          // double exactly; 16 is not always enough.
-          const std::string s = mrpt::format("%.17g", val);
+          const std::string s = internal::formatDouble(val);
           o << s;
           if (s.find('.') == std::string::npos && s.find('e') == std::string::npos &&
               s.find('E') == std::string::npos && s.find('n') == std::string::npos &&
@@ -1034,24 +1327,24 @@ yaml::scalar_t textToScalar(const std::string& s)
       return yaml::scalar_t(static_cast<int64_t>(iv));
     }
 
-    // Large positive — try unsigned
-    errno = 0;
-    const unsigned long long uv = std::strtoull(s.c_str(), &end, 0);
-    if (end != nullptr && end != s.c_str() && *end == '\0' && errno != ERANGE)
+    // Large positive: try unsigned (strtoull() would negate negative ones)
+    if (s[0] != '-')
     {
-      return yaml::scalar_t(static_cast<uint64_t>(uv));
+      errno = 0;
+      const unsigned long long uv = std::strtoull(s.c_str(), &end, 0);
+      if (end != nullptr && end != s.c_str() && *end == '\0' && errno != ERANGE)
+      {
+        return yaml::scalar_t(static_cast<uint64_t>(uv));
+      }
     }
   }
 
   // tag:yaml.org,2002:float
   if (!leadingZeroDigitRun && !s.empty())
   {
-    char* end = nullptr;
-    errno = 0;
-    const double dv = std::strtod(s.c_str(), &end);
-    if (end != nullptr && end != s.c_str() && *end == '\0' && errno != ERANGE)
+    if (const auto dv = internal::parseDouble(s); dv.has_value())
     {
-      return yaml::scalar_t(dv);
+      return yaml::scalar_t(*dv);
     }
   }
 
@@ -1062,8 +1355,14 @@ yaml::scalar_t textToScalar(const std::string& s)
 #if MRPT_HAS_FYAML
 namespace
 {
-std::optional<yaml::node_t> recursiveParse(mrpt_fy_parser_t* p);
-}
+/** Nodes with an anchor (`&name`), to resolve aliases (`*name`) to them. */
+using AnchorsMap = std::map<std::string, yaml::node_t>;
+
+/** Parses the next node. Scalars that are map keys are kept as the verbatim
+ * strings, like `on`, `1` or `~`: only values are type-resolved. */
+std::optional<yaml::node_t> recursiveParse(
+    mrpt_fy_parser_t* p, AnchorsMap& anchors, bool isMapKey = false);
+}  // namespace
 static bool MRPT_YAML_PARSER_VERBOSE = mrpt::get_env<bool>("MRPT_YAML_PARSER_VERBOSE", false);
 
 #define PARSER_DBG_OUT(STR_)                                                      \
@@ -1131,7 +1430,7 @@ void parseEventCommentsAndMarks(const mrpt_fy_event_t& ev, yaml::node_t& n)
   }
 }
 
-std::optional<yaml::node_t> recursiveParse(mrpt_fy_parser_t* p)
+std::optional<yaml::node_t> recursiveParse(mrpt_fy_parser_t* p, AnchorsMap& anchors, bool isMapKey)
 {
   MRPT_START
 
@@ -1160,12 +1459,13 @@ std::optional<yaml::node_t> recursiveParse(mrpt_fy_parser_t* p)
       yaml::map_t& m = n.d.emplace<yaml::map_t>();
 
       parseEventCommentsAndMarks(event, n);
+      const std::string anchor = event.anchor_text != nullptr ? event.anchor_text : "";
       mrpt_fy_event_release(&event);
 
       for (;;)
       {
         // Next event is map key:
-        auto nKey = recursiveParse(p);
+        auto nKey = recursiveParse(p, anchors, true /*isMapKey*/);
         // end of map reached?
         if (!nKey.has_value())
         {
@@ -1179,12 +1479,16 @@ std::optional<yaml::node_t> recursiveParse(mrpt_fy_parser_t* p)
         yaml::node_t& val = m.back().second;
 
         // and next event is mapped content:
-        auto nVal = recursiveParse(p);
+        auto nVal = recursiveParse(p, anchors);
         ASSERT_(nVal.has_value());
 
         val = std::move(nVal.value());
       }
 
+      if (!anchor.empty())
+      {
+        anchors[anchor] = n;
+      }
       return n;
     }
     break;
@@ -1202,11 +1506,12 @@ std::optional<yaml::node_t> recursiveParse(mrpt_fy_parser_t* p)
       yaml::sequence_t& s = n.d.emplace<yaml::sequence_t>();
 
       parseEventCommentsAndMarks(event, n);
+      const std::string anchor = event.anchor_text != nullptr ? event.anchor_text : "";
       mrpt_fy_event_release(&event);
 
       for (;;)
       {
-        auto entry = recursiveParse(p);
+        auto entry = recursiveParse(p, anchors);
         if (!entry.has_value())
         {
           break;  // end of sequence reached?
@@ -1214,6 +1519,10 @@ std::optional<yaml::node_t> recursiveParse(mrpt_fy_parser_t* p)
         s.push_back(std::move(entry.value()));
       }
 
+      if (!anchor.empty())
+      {
+        anchors[anchor] = n;
+      }
       return n;
     }
     break;
@@ -1240,13 +1549,39 @@ std::optional<yaml::node_t> recursiveParse(mrpt_fy_parser_t* p)
           "Scalar: value: " << sValue
                             << " anchor: " << (event.anchor_text ? event.anchor_text : ""));
 
+      // Only plain scalars are type-resolved: quoted and block scalars are
+      // always strings (YAML 1.2 core schema, and JSON strings), and so are
+      // map keys.
       yaml::node_t n;
-      n.d.emplace<yaml::scalar_t>(textToScalar(sValue));
+      if (event.is_quoted != 0 || isMapKey)
+      {
+        n.d.emplace<yaml::scalar_t>(sValue);
+      }
+      else
+      {
+        n.d.emplace<yaml::scalar_t>(textToScalar(sValue));
+      }
 
       parseEventCommentsAndMarks(event, n);
+      if (event.anchor_text != nullptr)
+      {
+        anchors[event.anchor_text] = n;
+      }
       mrpt_fy_event_release(&event);
 
       return n;
+    }
+    break;
+    case MRPT_FY_EV_ALIAS:
+    {
+      const std::string name = event.anchor_text != nullptr ? event.anchor_text : "";
+      mrpt_fy_event_release(&event);
+      const auto it = anchors.find(name);
+      if (it == anchors.end())
+      {
+        THROW_EXCEPTION_FMT("YAML alias to an undefined anchor: '*%s'", name.c_str());
+      }
+      return it->second;
     }
     break;
   };
@@ -1272,7 +1607,8 @@ void yaml::loadFromText(const std::string& yamlTextBlock)
       mrpt_fy_parser_create(yamlTextBlock.data(), yamlTextBlock.size()), &mrpt_fy_parser_destroy);
   ASSERT_(parser);
 
-  auto optNode = recursiveParse(parser.get());
+  AnchorsMap anchors;
+  auto optNode = recursiveParse(parser.get(), anchors);
 
   // Consume the rest of the stream, to detect errors after the first node:
   for (;;)

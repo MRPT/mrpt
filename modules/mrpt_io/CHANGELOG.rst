@@ -2,6 +2,15 @@
 Changelog for package mrpt_io
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.0 (2026-11-28)
+------------------
+* CCompressedOutputStream::close() no longer loops forever on Zstd errors
+* CCompressedInputStream: Read() no longer drops the last chunk of uncompressed files, and getPosition() is right at the end of file
+* CFileGZInputStream: Read() no longer returns SIZE_MAX on corrupted data, and no double gzclose() if open() fails
+* CMemoryStream no longer writes into memory given to assignMemoryNotOwn()
+* vectorNumericFromTextFile() no longer hangs on a non-numeric token
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 

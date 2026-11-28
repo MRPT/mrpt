@@ -36,6 +36,7 @@
 
 #include "CImage.SSEx.h"
 #include "CImage_impl.h"
+#include "CImage_jpeg.h"
 
 // STB library includes
 STB_DISABLE_WARNINGS
@@ -244,6 +245,22 @@ bool CImage::loadFromFile(const std::string& fileName, TImageChannels loadChanne
 
   m_state->clear();
 
+  // JPEG with libjpeg-turbo: decode from memory (same result as below).
+  if (internal::libJpegTurboActive())
+  {
+    if (const auto jpeg = internal::readFileIfJPEG(fileName); jpeg)
+    {
+      const bool ok =
+          loadFromEncodedBuffer(jpeg->data(), jpeg->size(), loadChannels, PixelDepth::D8U);
+      if (!ok && MRPT_DEBUG_IMG_LAZY_LOAD)
+      {
+        std::cerr << "[CImage::loadFromFile] Failed to load: " << fileName
+                  << " Reason: " << stbi_failure_reason() << "\n";
+      }
+      return ok;
+    }
+  }
+
   int width = 0;
   int height = 0;
   int original_channels = 0;
@@ -342,8 +359,8 @@ bool CImage::loadFromEncodedBuffer(
   }
   else
   {
-    pixels =
-        stbi_load_from_memory(data, len, &width, &height, &original_channels, desired_channels);
+    pixels = internal::load_8bit_from_memory(
+        data, len, &width, &height, &original_channels, desired_channels);
   }
   if (pixels == nullptr)
   {
@@ -491,7 +508,15 @@ const uint8_t* CImage::internal_get(int32_t col, int32_t row, int8_t channel) co
          (static_cast<std::size_t>(channel) * static_cast<std::size_t>(m_state->depth));
 }
 
-uint8_t CImage::serializeGetVersion() const { return 10; }
+uint8_t CImage::serializeGetVersion() const
+{
+  // v11 adds the channel count and pixel depth of color images. Plain 8-bit
+  // RGB images keep v10, readable by older versions too.
+  const bool extendedColor = !m_state->imgIsExternalStorage && !m_state->empty() &&
+                             m_state->channels >= CH_RGB &&
+                             (m_state->channels != CH_RGB || m_state->depth != PixelDepth::D8U);
+  return extendedColor ? 11 : 10;
+}
 
 void CImage::serializeTo(mrpt::serialization::CArchive& out) const
 {
@@ -531,11 +556,17 @@ void CImage::serializeTo(mrpt::serialization::CArchive& out) const
   {
     // COLOR (RGB/RGBA)
     out << width << height;
+    if (serializeGetVersion() >= 11)
+    {
+      out.WriteAs<uint8_t>(static_cast<uint8_t>(m_state->channels));
+      out.WriteAs<uint8_t>(static_cast<uint8_t>(m_state->depth));
+    }
 
     // Raw bytes
     if (!m_state->empty())
     {
-      out.WriteBuffer(m_state->image_data, m_state->image_buffer_size_bytes());
+      writePixelBuffer(
+          out, m_state->image_data, m_state->image_buffer_size_bytes(), m_state->depth);
     }
   }
 }
@@ -548,6 +579,7 @@ void CImage::serializeFrom(mrpt::serialization::CArchive& in, uint8_t version)
   switch (version)
   {
     case 10:  // MRPT 3.0.0 format
+    case 11:  // v11: color images with their channel count and pixel depth
     {
       in >> m_state->imgIsExternalStorage;
 
@@ -587,13 +619,22 @@ void CImage::serializeFrom(mrpt::serialization::CArchive& in, uint8_t version)
           int32_t height = 0;
           in >> width >> height;
 
-          // For now, assume RGB (could be extended to detect RGBA)
-          resize(width, height, CH_RGB);
+          // v10 color images were always 8-bit RGB:
+          TImageChannels channels = CH_RGB;
+          PixelDepth depth = PixelDepth::D8U;
+          if (version >= 11)
+          {
+            channels = static_cast<TImageChannels>(in.ReadAs<uint8_t>());
+            depth = static_cast<PixelDepth>(in.ReadAs<uint8_t>());
+            ASSERT_(channels == CH_RGB || channels == CH_RGBA);
+            ASSERT_(depth == PixelDepth::D8U || depth == PixelDepth::D16U);
+          }
+          resize(width, height, channels, depth);
 
           const auto imageSize = m_state->image_buffer_size_bytes();
           if (imageSize > 0)
           {
-            in.ReadBuffer(m_state->image_data, imageSize);
+            readPixelBuffer(in, m_state->image_data, imageSize, depth);
           }
         }
       }
@@ -645,6 +686,7 @@ void CImage::serializeFrom(mrpt::serialization::CArchive& in, uint8_t version)
         }
 
         resize(width, height, nChannels >= 4 ? CH_RGBA : CH_RGB);
+        ASSERT_GE_(static_cast<size_t>(imgLength), m_state->image_buffer_size_bytes());
 
         // Swap R and B channels
         loadFromMemoryBuffer(
@@ -662,14 +704,23 @@ void CImage::serializeFrom(mrpt::serialization::CArchive& in, uint8_t version)
       std::vector<uint8_t> buf(nBytes);
       in.ReadBuffer(buf.data(), nBytes);
 
-      // Decode JPEG using stb_image
+      // Decode JPEG (libjpeg-turbo if available, otherwise stb_image)
       int w = 0, h = 0, channels = 0;  // NOLINT
-      unsigned char* decoded =
-          stbi_load_from_memory(buf.data(), static_cast<int>(nBytes), &w, &h, &channels, 0);
+      unsigned char* decoded = internal::load_8bit_from_memory(
+          buf.data(), static_cast<int>(nBytes), &w, &h, &channels, 0);
 
       if (decoded == nullptr)
       {
         THROW_EXCEPTION("Error decoding JPEG from legacy v1 CImage serialization");
+      }
+      if (channels == 2)
+      {
+        // Gray + alpha (the decoder also takes e.g. PNG): keep the gray values
+        for (size_t i = 0; i < static_cast<size_t>(w) * static_cast<size_t>(h); i++)
+        {
+          decoded[i] = decoded[2 * i];
+        }
+        channels = 1;
       }
 
       resize(w, h, channels == 1 ? CH_GRAY : (channels >= 4 ? CH_RGBA : CH_RGB));
@@ -842,12 +893,12 @@ void CImage::serializeFrom(mrpt::serialization::CArchive& in, uint8_t version)
             std::vector<uint8_t> buf(nBytes);
             in.ReadBuffer(buf.data(), nBytes);
 
-            // Decode JPEG using stb_image (replaces OpenCV's
-            // loadFromStreamAsJPEG). stb_image outputs RGB
-            // natively, so no BGR→RGB conversion needed.
+            // Decode JPEG (replaces OpenCV's loadFromStreamAsJPEG). Both
+            // libjpeg-turbo and stb_image output RGB, so no BGR→RGB
+            // conversion needed.
             int dec_w = 0, dec_h = 0, dec_channels = 0;  // NOLINT
             // Request 3 channels (RGB) since this was a color image
-            unsigned char* decoded = stbi_load_from_memory(
+            unsigned char* decoded = internal::load_8bit_from_memory(
                 buf.data(), static_cast<int>(nBytes), &dec_w, &dec_h, &dec_channels, 3);
 
             if (decoded == nullptr)

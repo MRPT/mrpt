@@ -17,9 +17,14 @@
 #include <mrpt/containers/yaml.h>
 
 #include <algorithm>  // count()
+#include <clocale>
+#include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
+#include <locale>
 #include <regex>
+#include <sstream>
 #include <stdexcept>
 
 #include "mrpt_test.h"
@@ -718,6 +723,136 @@ MRPT_TEST(yaml, outOfRangeIntegers)
 }
 MRPT_TEST_END()
 
+// Strings that would not read back with the same text unquoted are quoted:
+MRPT_TEST(yaml, printQuotesStringsWhenNeeded)
+{
+  const std::vector<std::string> strs = {
+      "a: b",   "#x",    "[1,2]",     "{}",  " lead",      "trail ",       "x #y",      "end:",
+      "- item", "\"q\"", "tab\there", "a,b", "plain text", "path/to:file", "-not_a_seq"};
+  mrpt::containers::yaml y = mrpt::containers::yaml::Map();
+  for (size_t i = 0; i < strs.size(); i++)
+  {
+    y["k" + std::to_string(i)] = strs[i];
+  }
+  y["seq"] = mrpt::containers::yaml::Sequence({std::string("a,b"), std::string("[c]")});
+  y["seq"].node().printInShortFormat = true;
+
+  std::stringstream ss;
+  y.printAsYAML(ss);
+  const auto y2 = mrpt::containers::yaml::FromText(ss.str());
+  for (size_t i = 0; i < strs.size(); i++)
+  {
+    const auto& n = y2["k" + std::to_string(i)];
+    ASSERT_TRUE(n.isScalar()) << ss.str();
+    EXPECT_TRUE(std::holds_alternative<std::string>(n.asScalar())) << strs[i] << "\n" << ss.str();
+    EXPECT_EQ(n.as<std::string>(), strs[i]) << ss.str();
+  }
+  ASSERT_EQ(y2["seq"].asSequence().size(), 2U) << ss.str();
+  EXPECT_EQ(y2["seq"](1).as<std::string>(), "[c]") << ss.str();
+
+  // Ordinary strings are still printed as plain scalars, and so are strings
+  // that read back as numbers (INI to YAML conversion relies on it):
+  EXPECT_NE(ss.str().find("plain text\n"), std::string::npos) << ss.str();
+  EXPECT_EQ(ss.str().find("\"plain text\""), std::string::npos) << ss.str();
+  mrpt::containers::yaml num = mrpt::containers::yaml::Map();
+  num["n"] = std::string("-1.5");
+  std::stringstream ssNum;
+  num.printAsYAML(ssNum);
+  EXPECT_NE(ssNum.str().find("n: -1.5\n"), std::string::npos) << ssNum.str();
+}
+MRPT_TEST_END()
+
+// Aliases (*name) are replaced by a copy of the node with that anchor (&name):
+MRPT_TEST(yaml, parseAliases)
+{
+  const auto doc = mrpt::containers::yaml::FromText(
+      "a: &x 5\n"
+      "b: *x\n"
+      "seq: [&s hi, *s, *x]\n"
+      "base: &m {p: 1, q: [2, 3]}\n"
+      "copy: *m\n");
+  EXPECT_EQ(doc["b"].as<int>(), 5);
+  ASSERT_EQ(doc["seq"].asSequence().size(), 3U);
+  EXPECT_EQ(doc["seq"](1).as<std::string>(), "hi");
+  EXPECT_EQ(doc["seq"](2).as<int>(), 5);
+  ASSERT_TRUE(doc["copy"].isMap());
+  EXPECT_EQ(doc["copy"]["p"].as<int>(), 1);
+  EXPECT_EQ(doc["copy"]["q"](1).as<int>(), 3);
+
+  EXPECT_THROW(mrpt::containers::yaml::FromText("a: *undefined\n"), std::exception);
+}
+MRPT_TEST_END()
+
+// Integers below the range of int64_t are not unsigned (positive) numbers:
+MRPT_TEST(yaml, parseHugeNegativeInteger)
+{
+  const auto doc = mrpt::containers::yaml::FromText("a: -9223372036854775809\n");
+  EXPECT_LT(doc["a"].as<double>(), -9.2e18);
+  EXPECT_THROW((void)doc["a"].as<uint64_t>(), std::exception);
+}
+MRPT_TEST_END()
+
+// Map keys that look like numbers, booleans or null are still plain keys:
+MRPT_TEST(yaml, parsedKeysAreStrings)
+{
+  const auto doc = mrpt::containers::yaml::FromText("on: push\n1: a\n~: b\njobs: 3\n");
+  EXPECT_EQ(doc["jobs"].as<int>(), 3);
+  EXPECT_TRUE(doc.has("on"));
+  EXPECT_EQ(doc["on"].as<std::string>(), "push");
+  EXPECT_EQ(doc["1"].as<std::string>(), "a");
+  EXPECT_EQ(doc["~"].as<std::string>(), "b");
+  EXPECT_FALSE(doc.has("2"));
+
+  // ...and survive a round trip:
+  std::stringstream ss;
+  doc.printAsYAML(ss);
+  const auto doc2 = mrpt::containers::yaml::FromText(ss.str());
+  EXPECT_EQ(doc2["1"].as<std::string>(), "a") << ss.str();
+  EXPECT_EQ(doc2["jobs"].as<int>(), 3);
+}
+MRPT_TEST_END()
+
+// Numeric (not string) scalars must be range-checked too, never wrapped:
+MRPT_TEST(yaml, outOfRangeNumericIntegers)
+{
+  mrpt::containers::yaml p;
+  p["u16max"] = 65535;
+  p["u16over"] = 65536;
+  p["neg"] = -1;
+  p["big"] = uint64_t(1) << 63;
+  p["huge"] = 1e300;
+  p["nan"] = std::numeric_limits<double>::quiet_NaN();
+  p["frac"] = 3.75;
+  p["negfrac"] = -3.75;
+
+  EXPECT_EQ(p["u16max"].as<uint16_t>(), 65535);
+  EXPECT_THROW((void)p["u16over"].as<uint16_t>(), std::exception);
+  EXPECT_THROW((void)p["neg"].as<unsigned int>(), std::exception);
+  EXPECT_THROW((void)p["neg"].as<uint64_t>(), std::exception);
+  EXPECT_EQ(p["neg"].as<int8_t>(), -1);
+  EXPECT_THROW((void)p["big"].as<int64_t>(), std::exception);
+  EXPECT_EQ(p["big"].as<uint64_t>(), uint64_t(1) << 63);
+  EXPECT_THROW((void)p["huge"].as<int>(), std::exception);
+  EXPECT_THROW((void)p["nan"].as<int>(), std::exception);
+  // Floating-point values are still truncated toward zero:
+  EXPECT_EQ(p["frac"].as<int>(), 3);
+  EXPECT_EQ(p["negfrac"].as<int>(), -3);
+  EXPECT_THROW((void)p["negfrac"].as<unsigned int>(), std::exception);
+
+  // Same for parsed documents:
+  const auto doc = mrpt::containers::yaml::FromText("a: 4294967297\nb: 18446744073709551615\n");
+  EXPECT_THROW((void)doc["a"].as<uint32_t>(), std::exception);
+  EXPECT_EQ(doc["a"].as<uint64_t>(), 4294967297ULL);
+  EXPECT_EQ(doc["b"].as<uint64_t>(), 18446744073709551615ULL);
+  EXPECT_THROW((void)doc["b"].as<int64_t>(), std::exception);
+
+  // Quoted (string) values above the range of int64_t:
+  p["s"] = std::string("18446744073709551615");
+  EXPECT_EQ(p["s"].as<uint64_t>(), 18446744073709551615ULL);
+  EXPECT_THROW((void)p["s"].as<int64_t>(), std::exception);
+}
+MRPT_TEST_END()
+
 // clang-format off
 const auto testYamlParseEmit_1 =
 R"xxx(# comment line 1, and
@@ -1004,7 +1139,7 @@ MRPT_TEST(yaml, integerConversions)
     EXPECT_EQ(p["b1"].as<int>(), 12345);
     EXPECT_EQ(p["b2"].as<int>(), 12345);
     EXPECT_EQ(p["b3"].as<int>(), 12345);
-    EXPECT_EQ(p["b4"].as<int>(), 12345);
+    EXPECT_ANY_THROW((void)p["b4"].as<int>());  // trailing garbage
     EXPECT_ANY_THROW((void)p["b5_bad"].as<int>());
 
     p["c1"] = -12345;
@@ -1761,4 +1896,199 @@ TEST(yaml, parseErrorsThrowWithPosition)
   EXPECT_DOUBLE_EQ(j["b"]["c"].as<double>(), 3.5);
 }
 
+TEST(yaml, quotedScalarsAreStrings)
+{
+  const auto d = mrpt::containers::yaml::FromText(R"(
+plain_int: 123
+quoted_int: "123"
+quoted_bool: 'yes'
+quoted_null: "null"
+quoted_float: "1.50"
+literal: |
+  42
+)");
+  EXPECT_TRUE(std::holds_alternative<int64_t>(d["plain_int"].asScalar()));
+  EXPECT_EQ(d["quoted_int"].as<std::string>(), "123");
+  EXPECT_EQ(d["quoted_bool"].as<std::string>(), "yes");
+  EXPECT_EQ(d["quoted_null"].as<std::string>(), "null");
+  EXPECT_EQ(d["quoted_float"].as<std::string>(), "1.50");
+  EXPECT_EQ(d["literal"].as<std::string>(), "42\n");
+
+  // Typed getters still convert quoted numbers:
+  EXPECT_EQ(d["quoted_int"].as<int>(), 123);
+  EXPECT_DOUBLE_EQ(d["quoted_float"].as<double>(), 1.5);
+}
+
+TEST(yaml, printAsJSONRoundTrip)
+{
+  using mrpt::containers::yaml;
+
+  yaml d = yaml::Map();
+  d["str"] = std::string("a \"quoted\" \\ text\nwith\ttabs and \x01 control");
+  d["numeric_str"] = std::string("007");
+  d["i64"] = static_cast<int64_t>(-134397633498449645LL);
+  d["u64"] = std::numeric_limits<uint64_t>::max();
+  d["dbl"] = 0.1;
+  d["dbl_integral"] = 3.0;
+  d["nan"] = std::numeric_limits<double>::quiet_NaN();
+  d["pinf"] = std::numeric_limits<double>::infinity();
+  d["ninf"] = -std::numeric_limits<double>::infinity();
+  d["denorm"] = std::numeric_limits<double>::denorm_min();
+  d["flag"] = false;
+  d["empty_map"] = yaml::Map();
+  d["empty_seq"] = yaml::Sequence();
+  d["seq"] = yaml::Sequence({1, 2.5, "x"});
+  d["nested"]["a"]["b"] = 5;
+
+  for (const unsigned int indent : {0U, 2U})
+  {
+    std::stringstream ss;
+    d.printAsJSON(ss, indent);
+    const auto r = yaml::FromText(ss.str());
+
+    EXPECT_EQ(r["str"].as<std::string>(), d["str"].as<std::string>()) << ss.str();
+    EXPECT_EQ(r["numeric_str"].as<std::string>(), "007");
+    EXPECT_EQ(r["i64"].as<int64_t>(), -134397633498449645LL);
+    EXPECT_EQ(r["u64"].as<uint64_t>(), std::numeric_limits<uint64_t>::max());
+    EXPECT_EQ(r["dbl"].as<double>(), 0.1);
+    EXPECT_TRUE(std::holds_alternative<double>(r["dbl_integral"].asScalar()));
+    EXPECT_TRUE(std::isnan(r["nan"].as<double>()));
+    EXPECT_EQ(r["pinf"].as<double>(), std::numeric_limits<double>::infinity());
+    EXPECT_EQ(r["ninf"].as<double>(), -std::numeric_limits<double>::infinity());
+    EXPECT_TRUE(std::holds_alternative<double>(r["denorm"].asScalar())) << ss.str();
+    EXPECT_EQ(r["denorm"].as<double>(), std::numeric_limits<double>::denorm_min());
+    EXPECT_FALSE(r["flag"].as<bool>());
+    EXPECT_TRUE(r["empty_map"].isMap());
+    EXPECT_EQ(r["empty_map"].size(), 0U);
+    EXPECT_TRUE(r["empty_seq"].isSequence());
+    EXPECT_EQ(r["empty_seq"].size(), 0U);
+    ASSERT_EQ(r["seq"].size(), 3U);
+    EXPECT_EQ(r["seq"](0).as<int>(), 1);
+    EXPECT_EQ(r["seq"](1).as<double>(), 2.5);
+    EXPECT_EQ(r["seq"](2).as<std::string>(), "x");
+    EXPECT_EQ(r["nested"]["a"]["b"].as<int>(), 5);
+  }
+}
+
+TEST(yaml, printAsJSONCompact)
+{
+  using mrpt::containers::yaml;
+  yaml d = yaml::Map();
+  d["a"] = 1;
+  d["b"] = yaml::Sequence({true, "t"});
+  std::stringstream ss;
+  d.printAsJSON(ss, 0);
+  EXPECT_EQ(ss.str(), "{\"a\":1,\"b\":[true,\"t\"]}\n");
+}
+
+namespace
+{
+struct CommaDecimalPoint : std::numpunct<char>
+{
+  char do_decimal_point() const override { return ','; }
+};
+}  // namespace
+
+TEST(yaml, printAsJSONIgnoresStreamFormatting)
+{
+  using mrpt::containers::yaml;
+  yaml d = yaml::Map();
+  d["i"] = 255;
+  d["d"] = 1.5;
+  std::stringstream ss;
+  ss.imbue(std::locale(std::locale::classic(), new CommaDecimalPoint));
+  ss << std::hex << std::showbase;
+  d.printAsJSON(ss, 0);
+  EXPECT_EQ(ss.str(), "{\"i\":255,\"d\":1.5}\n");
+  // The caller's stream state is kept:
+  EXPECT_TRUE((ss.flags() & std::ios_base::hex) != 0);
+}
+
+namespace
+{
+/** Switches LC_NUMERIC to a locale with a decimal comma, if one is installed,
+ * and restores the previous one when destroyed. */
+class ScopedDecimalCommaLocale
+{
+ public:
+  ScopedDecimalCommaLocale() : m_old(std::setlocale(LC_NUMERIC, nullptr))
+  {
+    for (const char* name :
+         {"de_DE.UTF-8", "de_DE.utf8", "es_ES.UTF-8", "es_ES.utf8", "fr_FR.UTF-8", "fr_FR.utf8",
+          "de-DE", "German"})
+    {
+      if (std::setlocale(LC_NUMERIC, name) != nullptr &&
+          std::string(std::localeconv()->decimal_point) == ",")
+      {
+        m_active = true;
+        return;
+      }
+    }
+    std::setlocale(LC_NUMERIC, m_old.c_str());
+  }
+  ~ScopedDecimalCommaLocale() { std::setlocale(LC_NUMERIC, m_old.c_str()); }
+  ScopedDecimalCommaLocale(const ScopedDecimalCommaLocale&) = delete;
+  ScopedDecimalCommaLocale& operator=(const ScopedDecimalCommaLocale&) = delete;
+
+  [[nodiscard]] bool active() const { return m_active; }
+
+ private:
+  std::string m_old;
+  bool m_active = false;
+};
+}  // namespace
+
+// GUI toolkits set the C locale from the environment, which may use a decimal
+// comma: YAML and JSON numbers must not depend on it.
+TEST(yaml, numbersIgnoreDecimalCommaCLocale)
+{
+  const ScopedDecimalCommaLocale loc;
+  if (!loc.active())
+  {
+    GTEST_SKIP() << "No locale with a decimal comma is installed";
+  }
+  using mrpt::containers::yaml;
+
+  auto doc = yaml::FromText("a: 0.05\nb: -1.5e3\nc: 1,5\nd: '0.25'\n");
+  EXPECT_EQ(doc["a"].as<double>(), 0.05);
+  EXPECT_EQ(doc["b"].as<double>(), -1500.0);
+  EXPECT_EQ(doc["c"].as<std::string>(), "1,5");  // not a number
+  EXPECT_EQ(doc["d"].as<double>(), 0.25);        // quoted: a string, converted on access
+
+  std::stringstream js(R"({"x": [0.5, 1e-3]})");
+  auto jdoc = yaml::FromStream(js);
+  EXPECT_EQ(jdoc["x"](0).as<double>(), 0.5);
+  EXPECT_EQ(jdoc["x"](1).as<double>(), 1e-3);
+
+  yaml d = yaml::Map();
+  d["v"] = 0.05;
+  std::stringstream yss;
+  d.printAsYAML(yss);
+  EXPECT_NE(yss.str().find("v: 0.050000000000000003\n"), std::string::npos) << yss.str();
+  std::stringstream jss;
+  d.printAsJSON(jss);
+  EXPECT_NE(jss.str().find("0.050000000000000003"), std::string::npos) << jss.str();
+  EXPECT_EQ(d["v"].as<std::string>(), "0.050000000000000003");
+}
+
 #endif  // MRPT_HAS_FYAML
+
+TEST(yaml, stringToIntegerRequiresWholeString)
+{
+  using mrpt::containers::yaml;
+  yaml p = yaml::Map();
+  p["a"] = std::string("12abc");
+  p["b"] = std::string("12 ");
+  p["c"] = std::string("0x10");
+  p["d"] = std::string("2.5");
+  p["e"] = std::string("abc");
+  p["f"] = std::string("1e3");
+
+  EXPECT_THROW((void)p["a"].as<int>(), std::exception);
+  EXPECT_EQ(p["b"].as<int>(), 12);
+  EXPECT_EQ(p["c"].as<int>(), 16);
+  // Real numbers in strings truncate like numeric values do:
+  EXPECT_EQ(p["d"].as<int>(), 2);
+  EXPECT_THROW((void)p["e"].as<int>(), std::exception);
+  EXPECT_EQ(p["f"].as<uint16_t>(), 1000);
+}

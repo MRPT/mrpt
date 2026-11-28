@@ -2,6 +2,11 @@
 Changelog for package mrpt_graphs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.0 (2026-11-28)
+------------------
+* SpectralBisection() rejects graphs with fewer than two nodes instead of reading out of bounds
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 * Merge pull request `#1506 <https://github.com/MRPT/mrpt/issues/1506>`_ from MRPT/feat/graphs-dijkstra-edge-weight

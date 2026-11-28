@@ -2,6 +2,19 @@
 Changelog for package mrpt_maps
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.7.0 (2026-11-28)
+------------------
+* COccupancyGridMap2D: continuous likelihood field, bilinearly interpolated between cells (`#1524 <https://github.com/MRPT/mrpt/issues/1524>`_)
+* COccupancyGridMap2D: setCell() and setRawCell() invalidate the likelihood cache (`#1524 <https://github.com/MRPT/mrpt/issues/1524>`_)
+* COccupancyGridMap2D: loadFromBitmap() applies the resolution and origin also when the cell count matches
+* COccupancyGridMap2D: grow to contain the sensor when inserting rays from outside the grid, and fix a subSample() heap over-read
+* CMultiMetricMap likelihood skips layers without a likelihood model (height, gas, wifi grids) instead of throwing
+* CPointsMap::boundingBox(): fix the maximum of clouds with all coordinates negative
+* CObservationPointCloud::getDescriptionAsText(): fix heap over-read for fields with only NaN values
+* CObservation3DRangeScan: color points through the intensity lens distortion, also from intensity images of another size (`#1512 <https://github.com/MRPT/mrpt/issues/1512>`_)
+* Docs: CPointsMap likelihood sigma_dist versus a per-point variance (`#1523 <https://github.com/MRPT/mrpt/issues/1523>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 * recolorize3Dpc: precise outlier percentiles with far outliers; honor pinned colormap limits (`#1509 <https://github.com/MRPT/mrpt/issues/1509>`_)
