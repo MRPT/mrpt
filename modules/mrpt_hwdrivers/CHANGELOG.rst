@@ -2,6 +2,12 @@
 Changelog for package mrpt_hwdrivers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* gps2rawlog: parse the whole input file
+* Fix GCC warnings
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 

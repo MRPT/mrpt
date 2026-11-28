@@ -2,6 +2,18 @@
 Changelog for package mrpt_containers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* yaml: new printAsJSON(), used by JSON schema archives instead of jsoncpp; quoted and block scalars are parsed as strings (`#1511 <https://github.com/MRPT/mrpt/issues/1511>`_)
+* yaml: YAML/JSON numbers are independent of the C locale and the stream state
+* yaml: resolve aliases instead of dropping them, and quote strings that would read back as a different structure
+* yaml: map keys like 1, on or ~ are parsed as strings, so lookups no longer throw
+* yaml as<T>() for integers throws on out-of-range values and on trailing garbage like "12abc", and no longer wraps values below the int64 range
+* bimap::insert() rejects a key and a value from different pairs
+* circular_buffer::push_ref() no longer empties a full buffer
+* Fix ts_hash_map iterator copies losing their parent map, and swapped pre/post increment of small-size vector iterators
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 

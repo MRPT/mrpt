@@ -2,6 +2,16 @@
 Changelog for package mrpt_apps_gui
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* robot-map-gui: save configs in the section it loads, remove the unconnected graph-slam action and Update button
+* simul-landmarks: show the 3D window, honor loadLandmarksFromFile and write the landmarks ground truth file again
+* kf-slam, pf-localization: live 3D views are shown again
+* mrpt-performance: document where --tables reads and writes, fail the icp-slam tests if their dataset is missing
+* graph-slam: help no longer mentions unsupported .graphbin files
+* SLAM apps: handle --help/-h and wrong arguments without throwing or waiting for a key
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 * Merge pull request `#1505 <https://github.com/MRPT/mrpt/issues/1505>`_ from MRPT/feat/turbo-colormap

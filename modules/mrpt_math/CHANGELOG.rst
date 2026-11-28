@@ -2,6 +2,14 @@
 Changelog for package mrpt_math
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Matrix text (also used in schema archives), loadFromTextFile() and loadVector() are independent of the C locale
+* ModelSearch::ransacSingleModel() returns false when no model had any inlier
+* distance(TLine2D, TLine2D): the parallelism test no longer depends on the scale of the coefficients
+* TOrientedBox: new set() for pose and size with a single cache reset
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 

@@ -2,6 +2,9 @@
 Changelog for package mrpt_kinematics
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+
 3.6.4 (2026-11-20)
 ------------------
 

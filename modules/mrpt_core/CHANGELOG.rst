@@ -2,6 +2,13 @@
 Changelog for package mrpt_core
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* aligned_malloc() returns nullptr instead of wrapping around for huge sizes; aligned_allocator_cpp11 throws std::bad_alloc
+* toNativeEndianness() takes its argument by value, fixing misaligned reads of packed fields
+* Fix empty minor version number in the MRPT_getVersion() string
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 

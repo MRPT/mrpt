@@ -2,6 +2,12 @@
 Changelog for package mrpt_examples_cpp
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Examples use JSON schema archives without jsoncpp (`#1511 <https://github.com/MRPT/mrpt/issues/1511>`_)
+* Fix GCC warning in core_exceptions_example
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 

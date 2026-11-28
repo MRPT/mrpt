@@ -2,6 +2,17 @@
 Changelog for package mrpt_poses
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Schema (JSON) serialization for CPose3DPDFGaussian (`#1526 <https://github.com/MRPT/mrpt/issues/1526>`_)
+* CPose2D: refresh cached cos/sin after schema deserialization (`#1510 <https://github.com/MRPT/mrpt/issues/1510>`_)
+* CPosePDFSOG::bayesianFusion() weights modes with the wrapped heading difference
+* CPoseRandomSampler no longer draws NaN samples from singular Gaussian covariances
+* CPose2DInterpolator::filter() filters phi too, instead of leaving it unchanged
+* saveParzenPDFToTextFile() writes one row per y value, not a single line
+* CPoses2DSequence::changePose(): fix writing to the wrong (or out of bounds) element
+* Contributors: Jose Luis Blanco-Claraco, Vishwa GW
+
 3.6.4 (2026-11-20)
 ------------------
 

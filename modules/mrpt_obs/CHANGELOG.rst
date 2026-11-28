@@ -2,6 +2,18 @@
 Changelog for package mrpt_obs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Schema (JSON) serialization for CObservationIMU and CObservationOdometry (`#1510 <https://github.com/MRPT/mrpt/issues/1510>`_), 7 more observation classes (`#1518 <https://github.com/MRPT/mrpt/issues/1518>`_), CObservationRobotPose and CObservationBearingRange (`#1526 <https://github.com/MRPT/mrpt/issues/1526>`_)
+* Schema lists are written without separate count fields, so empty lists are written as []
+* CObservation3DRangeScan: color points through the intensity lens distortion, also from intensity images of another size; new MRPT_HAS_3DSCAN_INTENSITY_PROJECTION macro (`#1512 <https://github.com/MRPT/mrpt/issues/1512>`_)
+* Novatel frames holding a std::vector are no longer packed, avoiding misaligned vectors
+* CARMEN log timestamps are seconds, not microseconds
+* CObservation2DRangeScan: fix filterByExclusionAngles() for left-to-right scans and an out-of-bounds write at the last ray
+* CObservationRange: the JSON reader rejects sensor IDs that do not fit in 16 bits
+* CObservationGasSensors: default-initialize TObservationENose::isActive
+* Contributors: Jose Luis Blanco-Claraco, Vishwa GW
+
 3.6.4 (2026-11-20)
 ------------------
 

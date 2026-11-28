@@ -2,6 +2,11 @@
 Changelog for package mrpt_expr
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Docs: update the unit test link of CRuntimeCompiledExpression
+* Contributors: Jose Luis Blanco-Claraco
+
 3.6.4 (2026-11-20)
 ------------------
 
