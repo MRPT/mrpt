@@ -835,8 +835,7 @@ float VisualObjectParams_TexturedTriangles::effectiveAlphaCutoff() const
   {
     return -1.0f;
   }
-  const auto mode = m_alphaMode == TAlphaMode::Auto ? m_detectedAlphaMode : m_alphaMode;
-  return mode == TAlphaMode::Mask ? m_alphaCutoff : 0.0f;
+  return effectiveAlphaMode() == TAlphaMode::Mask ? m_alphaCutoff : 0.0f;
 }
 
 void VisualObjectParams_TexturedTriangles::assignNormalMap(const mrpt::img::CImage& img)
