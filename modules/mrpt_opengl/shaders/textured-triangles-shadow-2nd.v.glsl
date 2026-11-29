@@ -33,8 +33,10 @@ void main()
     frag_detailUV      = vertexUV * detailUVScale;
     frag_vertexColor   = vertexColor;
 
-    // Transform tangent to world space
-    frag_tangent = vec4(normalize(tangentMatrix * vertexTangent.xyz), vertexTangent.w);
+    // Transform tangent to world space. A mirrored transformation (negative
+    // determinant) also mirrors the bitangent built in the fragment shader:
+    highp float handedness = determinant(tangentMatrix) < 0.0 ? -vertexTangent.w : vertexTangent.w;
+    frag_tangent = vec4(normalize(tangentMatrix * vertexTangent.xyz), handedness);
 
     gl_Position        = p_matrix * v_matrix * vPos;
 }

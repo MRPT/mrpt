@@ -842,6 +842,31 @@ shader_id_t TrianglesProxyBase::selectShader(bool isShadowMapPass) const
 // TexturedTrianglesProxyBase implementation
 // ============================================================================
 
+std::array<float, 4> mrpt::opengl::triangleTangent(const mrpt::viz::TTriangle& t)
+{
+  // Tangent (direction of increasing u) from the edge vectors and UV deltas:
+  const TVector3Df e1 = t.vertex(1) - t.vertex(0);
+  const TVector3Df e2 = t.vertex(2) - t.vertex(0);
+  const float du1 = t.u(1) - t.u(0);
+  const float dv1 = t.v(1) - t.v(0);
+  const float du2 = t.u(2) - t.u(0);
+  const float dv2 = t.v(2) - t.v(0);
+  const float det = du1 * dv2 - du2 * dv1;
+  if (std::abs(det) <= 1e-12f)
+  {
+    return {1.0f, 0.0f, 0.0f, 1.0f};  // degenerate UV: arbitrary tangent
+  }
+  const TVector3Df tangent = (e1 * dv2 - e2 * dv1) * (1.0f / det);
+
+  // Handedness: whether the bitangent (increasing v) agrees with cross(N, T).
+  // Since cross(T, B) = cross(e1, e2) / det, that is the sign of det, flipped
+  // if the vertex normals the shaders use are on the back side of the winding:
+  const float side =
+      e1.cross(e2).dot(t.vertices[0].normal + t.vertices[1].normal + t.vertices[2].normal);
+  const float handedness = ((side < 0) != (det < 0)) ? -1.0f : 1.0f;
+  return {tangent.x, tangent.y, tangent.z, handedness};
+}
+
 void TexturedTrianglesProxyBase::compile(const mrpt::viz::CVisualObject* sourceObj)
 {
 #if MRPT_HAS_OPENGL || MRPT_HAS_EGL
@@ -898,33 +923,7 @@ void TexturedTrianglesProxyBase::compile(const mrpt::viz::CVisualObject* sourceO
 
   for (const auto& tri : triangles)
   {
-    // Tangent and bitangent from edge vectors and UV deltas. The tangent is a
-    // fallback for vertices without one; the bitangent gives the handedness of
-    // the UV mapping (mirrored mappings need the bitangent flipped).
-    const auto& p0 = tri.vertices[0].xyzrgba.pt;
-    const auto& p1 = tri.vertices[1].xyzrgba.pt;
-    const auto& p2 = tri.vertices[2].xyzrgba.pt;
-    const TVector3Df e1(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
-    const TVector3Df e2(p2.x - p0.x, p2.y - p0.y, p2.z - p0.z);
-    const float du1 = tri.vertices[1].uv.x - tri.vertices[0].uv.x;
-    const float dv1 = tri.vertices[1].uv.y - tri.vertices[0].uv.y;
-    const float du2 = tri.vertices[2].uv.x - tri.vertices[0].uv.x;
-    const float dv2 = tri.vertices[2].uv.y - tri.vertices[0].uv.y;
-    const float det = du1 * dv2 - du2 * dv1;
-
-    TVector3Df triTangent(1.0f, 0.0f, 0.0f);  // degenerate UV: arbitrary tangent
-    float handedness = 1.0f;
-    if (std::abs(det) > 1e-12f)
-    {
-      const float r = 1.0f / det;
-      triTangent = (e1 * dv2 - e2 * dv1) * r;
-      const TVector3Df triBitangent = (e2 * du1 - e1 * du2) * r;
-      const auto cross = [](const TVector3Df& a, const TVector3Df& b)
-      { return TVector3Df(a.y * b.z - a.z * b.y, a.z * b.x - a.x * b.z, a.x * b.y - a.y * b.x); };
-      const TVector3Df NxT = cross(cross(e1, e2), triTangent);
-      const float dotB = NxT.x * triBitangent.x + NxT.y * triBitangent.y + NxT.z * triBitangent.z;
-      handedness = dotB < 0 ? -1.0f : 1.0f;
-    }
+    const std::array<float, 4> triTangent = triangleTangent(tri);
 
     for (int i = 0; i < 3; ++i)
     {
@@ -932,11 +931,16 @@ void TexturedTrianglesProxyBase::compile(const mrpt::viz::CVisualObject* sourceO
       normals.push_back(tri.vertices[i].normal);
       texCoords.emplace_back(tri.vertices[i].uv.x, tri.vertices[i].uv.y);
 
-      // Use per-vertex tangent if available, else the computed per-triangle tangent
+      // Use per-vertex tangent if available, else the per-triangle tangent
       const auto& vt = tri.vertices[i].tangent;
-      const bool hasVertexTangent = vt.x != 0 || vt.y != 0 || vt.z != 0;
-      const TVector3Df& t = hasVertexTangent ? vt : triTangent;
-      tangents.insert(tangents.end(), {t.x, t.y, t.z, handedness});
+      if (vt.x != 0 || vt.y != 0 || vt.z != 0)
+      {
+        tangents.insert(tangents.end(), {vt.x, vt.y, vt.z, triTangent[3]});
+      }
+      else
+      {
+        tangents.insert(tangents.end(), triTangent.begin(), triTangent.end());
+      }
 
       // rgba.r/g/b/a are uint8_t (TPointXYZfRGBAu8), use directly:
       const auto& rgba = tri.vertices[i].xyzrgba;
@@ -977,7 +981,7 @@ void TexturedTrianglesProxyBase::compile(const mrpt::viz::CVisualObject* sourceO
   glEnableVertexAttribArray(3);
   glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(mrpt::math::TPoint2Df), nullptr);
 
-  // Attribute 4: tangent (vec3) for normal mapping
+  // Attribute 4: tangent (vec4: xyz, and the handedness in w) for normal mapping
   m_tangentBuffer.createOnce();
   m_tangentBuffer.bind();
   m_tangentBuffer.allocate(tangents.data(), static_cast<int>(sizeof(float) * tangents.size()));

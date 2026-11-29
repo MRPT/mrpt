@@ -23,7 +23,9 @@
 #include <mrpt/opengl/VertexArrayObject.h>
 #include <mrpt/viz/CVisualObject.h>
 #include <mrpt/viz/TLightParameters.h>
+#include <mrpt/viz/TTriangle.h>
 
+#include <array>
 #include <cmath>
 #include <memory>
 #include <optional>
@@ -547,6 +549,19 @@ class TrianglesProxyBase : public RenderableProxy
   /** Determines which shader to use based on lighting and shadow settings */
   shader_id_t selectShader(bool isShadowMapPass) const;
 };
+
+/** Tangent of the texture mapping of a triangle (direction of increasing u)
+ * as (x,y,z), and its handedness (+1 or -1) as w, for normal mapping.
+ *
+ * The textured triangle shaders build the bitangent as cross(N, T) * w, with N
+ * the interpolated vertex normal, so the handedness is computed with the
+ * vertex normals, not with the triangle winding. If the vertex normals sum to
+ * zero, the winding decides; if they lie on both sides of the face, their sum
+ * (the normal at the centroid) decides. A degenerate mapping gives (1,0,0,1).
+ *
+ * \ingroup mrpt_opengl_grp
+ */
+[[nodiscard]] std::array<float, 4> triangleTangent(const mrpt::viz::TTriangle& t);
 
 /** Specialization for proxies that render textured triangles.
  *

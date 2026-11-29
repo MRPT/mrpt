@@ -438,14 +438,20 @@ out of the box.
 vector alongside the existing `normal` and `uv` fields. Assimp provides
 tangents via `aiProcess_CalcTangentSpace`; when tangents are missing
 (e.g. procedurally generated geometry), the proxy compilation step
-computes them from UV-coordinate deltas as a fallback.
+computes them from UV-coordinate deltas as a fallback. It also computes,
+per triangle, the handedness w (+1 or -1) of the UV mapping, passed as the
+tangent `w` component (see mrpt::opengl::triangleTangent()). It is computed
+with the vertex normals, which the shaders use, so the relief is right for
+mirrored UV mappings and for triangles whose winding disagrees with their
+normals (e.g. a CMesh with a decreasing X or Y range).
 
 **GPU pipeline**: The vertex shader transforms the tangent vector to
-world space (attribute location 4) and passes it to the fragment shader.
+world space (attribute location 4) and passes it to the fragment shader,
+flipping w if the model matrix is mirrored (negative determinant).
 The fragment shader:
 
 1. Re-orthogonalizes T with respect to N via Gram-Schmidt.
-2. Computes the bitangent as B = cross(N, T).
+2. Computes the bitangent as B = cross(N, T) * w.
 3. Builds the TBN matrix = mat3(T, B, N).
 4. Samples the normal map (texture unit 2, uniform `normalMapSampler`),
    decodes from [0,1] to [-1,1], and transforms the tangent-space normal
