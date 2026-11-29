@@ -60,7 +60,7 @@ void main()
         // that takes (0,0,1) to the main normal.
         highp vec3 t = normalize(tangentNormal) + vec3(0.0, 0.0, 1.0);
         highp vec3 u = normalize(detailNormal) * vec3(-1.0, -1.0, 1.0);
-        tangentNormal = t * dot(t, u) / t.z - u;
+        tangentNormal = t * dot(t, u) / max(t.z, 1e-4) - u;
     }
     highp vec3 normal = normalize(TBN * tangentNormal);
 
@@ -134,7 +134,7 @@ void main()
     }
 
     // material texture color:
-    lowp vec4 texCol = texture(textureSampler, frag_UV) * frag_vertexColor;
+    mediump vec4 texCol = texture(textureSampler, frag_UV) * frag_vertexColor;
     if (detailMapEnabled)
     {
         // A detail value of 0.5 keeps the color:

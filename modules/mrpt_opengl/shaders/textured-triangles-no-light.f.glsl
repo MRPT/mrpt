@@ -18,7 +18,7 @@ out lowp vec4 color;
 
 void main()
 {
-    lowp vec4 texCol = texture(textureSampler, frag_UV) * frag_vertexColor;
+    mediump vec4 texCol = texture(textureSampler, frag_UV) * frag_vertexColor;
     if (detailMapEnabled)
     {
         // A detail value of 0.5 keeps the color:

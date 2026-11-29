@@ -24,6 +24,9 @@
 #include <mrpt/viz/CSetOfTexturedTriangles.h>
 #include <mrpt/viz/CTexturedPlane.h>
 
+#include <cstring>
+#include <limits>
+
 #include "legacy_serialization.h"
 
 using namespace mrpt::viz;
@@ -62,17 +65,17 @@ void roundTrip(
 void expectSameDetailMaps(
     const VisualObjectParams_TexturedTriangles& a, const VisualObjectParams_TexturedTriangles& b)
 {
-  ASSERT_EQ(a.hasDetailMap(), b.hasDetailMap());
-  ASSERT_EQ(a.hasDetailNormalMap(), b.hasDetailNormalMap());
+  ASSERT_EQ(a.detailMapHasBeenAssigned(), b.detailMapHasBeenAssigned());
+  ASSERT_EQ(a.detailNormalMapHasBeenAssigned(), b.detailNormalMapHasBeenAssigned());
   EXPECT_EQ(a.detailMapUVScale(), b.detailMapUVScale());
-  if (a.hasDetailMap())
+  if (a.detailMapHasBeenAssigned())
   {
     EXPECT_EQ(a.getDetailMapImage().getWidth(), b.getDetailMapImage().getWidth());
     EXPECT_EQ(a.getDetailMapImage().getHeight(), b.getDetailMapImage().getHeight());
     EXPECT_EQ(
         a.getDetailMapImage().at<uint8_t>(1, 2, 0), b.getDetailMapImage().at<uint8_t>(1, 2, 0));
   }
-  if (a.hasDetailNormalMap())
+  if (a.detailNormalMapHasBeenAssigned())
   {
     EXPECT_EQ(a.getDetailNormalMapImage().getWidth(), b.getDetailNormalMapImage().getWidth());
     EXPECT_EQ(
@@ -97,6 +100,7 @@ CTexturedPlane::Ptr planeWithDetail(
   {
     plane->assignDetailNormalMap(detailNormal);
   }
+  plane->setDetailMapUVScale(uvScale);
   return plane;
 }
 }  // namespace
@@ -104,20 +108,20 @@ CTexturedPlane::Ptr planeWithDetail(
 TEST(DetailMaps, DefaultsAndAssignment)
 {
   auto plane = CTexturedPlane::Create();
-  EXPECT_FALSE(plane->hasDetailMap());
-  EXPECT_FALSE(plane->hasDetailNormalMap());
+  EXPECT_FALSE(plane->detailMapHasBeenAssigned());
+  EXPECT_FALSE(plane->detailNormalMapHasBeenAssigned());
   EXPECT_EQ(plane->detailMapUVScale(), mrpt::math::TPoint2Df(1.0f, 1.0f));
 
   plane->assignDetailMap(grayImage(16, 8, 128), {40.0f, 20.0f});
-  EXPECT_TRUE(plane->hasDetailMap());
-  EXPECT_FALSE(plane->hasDetailNormalMap());
+  EXPECT_TRUE(plane->detailMapHasBeenAssigned());
+  EXPECT_FALSE(plane->detailNormalMapHasBeenAssigned());
   EXPECT_EQ(plane->detailMapUVScale(), mrpt::math::TPoint2Df(40.0f, 20.0f));
   EXPECT_EQ(plane->getDetailMapImage().getWidth(), 16U);
   EXPECT_EQ(plane->getDetailMapImage().getHeight(), 8U);
 
   mrpt::img::CImage nm = grayImage(4, 4, 255);
   plane->assignDetailNormalMap(std::move(nm));
-  EXPECT_TRUE(plane->hasDetailNormalMap());
+  EXPECT_TRUE(plane->detailNormalMapHasBeenAssigned());
   EXPECT_EQ(plane->getDetailNormalMapImage().getWidth(), 4U);
 
   // The move overload of the detail map, and a scale change:
@@ -131,8 +135,8 @@ TEST(DetailMaps, DefaultsAndAssignment)
   EXPECT_FALSE(plane->emissiveMapHasBeenAssigned());
 
   plane->clearDetailMaps();
-  EXPECT_FALSE(plane->hasDetailMap());
-  EXPECT_FALSE(plane->hasDetailNormalMap());
+  EXPECT_FALSE(plane->detailMapHasBeenAssigned());
+  EXPECT_FALSE(plane->detailNormalMapHasBeenAssigned());
   EXPECT_TRUE(plane->getDetailMapImage().isEmpty());
   EXPECT_TRUE(plane->getDetailNormalMapImage().isEmpty());
   EXPECT_EQ(plane->detailMapUVScale(), mrpt::math::TPoint2Df(1.0f, 1.0f));
@@ -156,9 +160,44 @@ TEST(DetailMaps, ImagesAreShared)
 TEST(DetailMaps, InvalidScaleThrows)
 {
   auto plane = CTexturedPlane::Create();
-  EXPECT_ANY_THROW(plane->assignDetailMap(grayImage(2, 2, 128), {0.0f, 1.0f}));
-  EXPECT_ANY_THROW(plane->assignDetailMap(grayImage(2, 2, 128), {1.0f, -2.0f}));
-  EXPECT_FALSE(plane->hasDetailMap());
+  const float inf = std::numeric_limits<float>::infinity();
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  for (const mrpt::math::TPoint2Df bad :
+       {mrpt::math::TPoint2Df(0.0f, 1.0f), mrpt::math::TPoint2Df(1.0f, -2.0f),
+        mrpt::math::TPoint2Df(inf, 1.0f), mrpt::math::TPoint2Df(1.0f, nan)})
+  {
+    EXPECT_ANY_THROW(plane->assignDetailMap(grayImage(2, 2, 128), bad));
+    EXPECT_ANY_THROW(plane->setDetailMapUVScale(bad));
+  }
+  EXPECT_FALSE(plane->detailMapHasBeenAssigned());
+  EXPECT_EQ(plane->detailMapUVScale(), mrpt::math::TPoint2Df(1.0f, 1.0f));
+}
+
+TEST(DetailMaps, EmptyImagesThrow)
+{
+  auto plane = CTexturedPlane::Create();
+  const mrpt::img::CImage empty;
+  EXPECT_ANY_THROW(plane->assignDetailMap(empty, {2.0f, 2.0f}));
+  EXPECT_ANY_THROW(plane->assignDetailMap(mrpt::img::CImage(), {2.0f, 2.0f}));
+  EXPECT_ANY_THROW(plane->assignDetailNormalMap(empty));
+  EXPECT_ANY_THROW(plane->assignDetailNormalMap(mrpt::img::CImage()));
+  EXPECT_FALSE(plane->detailMapHasBeenAssigned());
+  EXPECT_FALSE(plane->detailNormalMapHasBeenAssigned());
+}
+
+// A detail normal map alone, tiled with its own scale:
+TEST(DetailMaps, NormalMapAloneWithScale)
+{
+  auto plane = CTexturedPlane::Create();
+  plane->assignDetailNormalMap(grayImage(4, 4, 128));
+  plane->setDetailMapUVScale({25.0f, 50.0f});
+  EXPECT_FALSE(plane->detailMapHasBeenAssigned());
+  EXPECT_TRUE(plane->detailNormalMapHasBeenAssigned());
+  EXPECT_EQ(plane->detailMapUVScale(), mrpt::math::TPoint2Df(25.0f, 50.0f));
+
+  // assignDetailMap() sets the scale too:
+  plane->assignDetailMap(grayImage(4, 4, 128), {3.0f, 4.0f});
+  EXPECT_EQ(plane->detailMapUVScale(), mrpt::math::TPoint2Df(3.0f, 4.0f));
 }
 
 TEST(DetailMaps, ChangesAreDataChanges)
@@ -184,6 +223,10 @@ TEST(DetailMaps, ChangesAreDataChanges)
   EXPECT_GT(plane->dataVersion(), v);
   v = plane->dataVersion();
 
+  plane->setDetailMapUVScale({7.0f, 8.0f});
+  EXPECT_GT(plane->dataVersion(), v);
+  v = plane->dataVersion();
+
   plane->clearDetailMaps();
   EXPECT_GT(plane->dataVersion(), v);
 }
@@ -197,7 +240,7 @@ TEST(DetailMaps, SerializationRoundTrip)
 
   const std::vector<CTexturedPlane::Ptr> sources = {
       planeWithDetail(detail, normal, {12.5f, 7.0f}), planeWithDetail(detail, none, {3.0f, 4.0f}),
-      planeWithDetail(none, normal, {1.0f, 1.0f}), planeWithDetail(none, none, {1.0f, 1.0f})};
+      planeWithDetail(none, normal, {20.0f, 30.0f}), planeWithDetail(none, none, {1.0f, 1.0f})};
 
   for (const auto& src : sources)
   {
@@ -275,7 +318,26 @@ TEST(DetailMaps, ReadsStreamsWithoutDetailMaps)
   EXPECT_TRUE(plane->textureImageHasBeenAssigned());
   EXPECT_EQ(plane->getTextureImage().getWidth(), 4U);
   EXPECT_TRUE(plane->textureLinearInterpolation());
-  EXPECT_FALSE(plane->hasDetailMap());
-  EXPECT_FALSE(plane->hasDetailNormalMap());
+  EXPECT_FALSE(plane->detailMapHasBeenAssigned());
+  EXPECT_FALSE(plane->detailNormalMapHasBeenAssigned());
   EXPECT_EQ(plane->detailMapUVScale(), mrpt::math::TPoint2Df(1.0f, 1.0f));
+}
+
+// Corrupt detail map scales are rejected when reading:
+TEST(DetailMaps, ReadingInvalidScaleThrows)
+{
+  auto src = planeWithDetail(grayImage(2, 2, 100), mrpt::img::CImage(), {4.0f, 4.0f});
+  mrpt::io::CMemoryStream buf;
+  auto arch = mrpt::serialization::archiveFrom(buf);
+  arch << *src;
+
+  // The scale (two floats) is the last field, before the end-of-object flag:
+  const auto n = static_cast<size_t>(buf.getTotalBytesCount());
+  ASSERT_GT(n, 9U);
+  auto* data = static_cast<uint8_t*>(buf.getRawBufferData());
+  std::memset(data + n - 9, 0, 4);  // uvScale.x = 0
+
+  buf.Seek(0);
+  CTexturedPlane dst;
+  EXPECT_ANY_THROW(arch >> dst);
 }

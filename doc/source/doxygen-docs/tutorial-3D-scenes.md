@@ -492,23 +492,28 @@ Large surfaces with a single texture stretched over them (e.g. terrains
 hundreds of meters wide, at 5-20 cm per texel) look blurry up close. As in
 game terrain rendering, a small high-resolution **detail map** tiled many
 times over the surface adds the missing fine grain, while the main texture
-breaks the visible repetition of the tile:
+breaks the visible repetition of the tile (new in MRPT 3.8.0, which changes
+the ABI of textured objects with respect to 3.7.x):
 
 ```cpp
 // One detail tile every 2 m over a 200x200 m CMesh terrain, whose texture
 // spans the whole mesh:
 terrain->assignDetailMap(detailImg, {100.0f, 100.0f});
 terrain->assignDetailNormalMap(detailNormalImg);  // optional
+// A detail normal map can also be used alone:
+// other->assignDetailNormalMap(img); other->setDetailMapUVScale({50, 50});
 ```
 
 - The detail maps are sampled at the main texture coordinates times
-  `uvScale` (repetitions per unit of u and v). In `CMesh`, u runs along +y and
-  v along +x.
+  `uvScale` (repetitions per unit of u and v; `setDetailMapUVScale()`). In
+  `CMesh`, u runs along +y and v along +x.
 - Color: `color = texture(uv) * vertexColor * 2 * detail(uv * uvScale)`. The
-  detail map is uploaded as linear data (no sRGB decoding), so a 50% gray
-  detail keeps the color, and one averaging 50% gray keeps the average
-  brightness. Far away, its mipmaps average out and the main texture
-  dominates. Alpha is not modified.
+  detail map is uploaded as linear data (no sRGB decoding), so 50% gray is
+  practically neutral (exactly 127.5; 128 brightens by 0.4%), and a detail
+  map averaging 50% gray keeps the average brightness. Far away, its mipmaps
+  average out and the main texture dominates. Alpha is not modified. Since
+  the product is in linear space, a detail image adds less visible contrast
+  than with gamma-space "detail x2" shaders (e.g. Unity legacy ones).
 - Normals: the detail normal map (same convention as normal maps) is combined
   with the main normal map, or the geometric normal if there is none, with
   Reoriented Normal Mapping (RNM, Barre-Brisebois and Hill, 2012):
@@ -516,9 +521,12 @@ terrain->assignDetailNormalMap(detailNormalImg);  // optional
   `n1` and `n2` the main and detail tangent-space normals.
 - The detail texture coordinates are computed per vertex in a `highp`
   varying (`frag_detailUV`), since they reach large values.
-- Shaders skip them with the `detailMapEnabled` / `detailNormalMapEnabled`
-  uniforms: objects without detail maps render exactly as before (1x1 default
-  textures are bound to units 7 and 8 just so all samplers have a texture).
+- Shaders sample them only if the `detailMapEnabled` /
+  `detailNormalMapEnabled` uniforms are set, which happens only when a detail
+  texture was uploaded; otherwise nothing is bound to units 7 and 8 (as for
+  the SSAO texture when SSAO is off), and objects render exactly as before.
+- Images are shallow copies: objects with the same detail image share one GPU
+  texture, within one OpenGL context (compiled scene), as other textures.
 - `MRPT_VIZ_HAS_DETAIL_MAPS` is defined in `CVisualObject.h` for user code
   that must also build with older versions.
 
@@ -902,8 +910,9 @@ minimized and restored, etc. see:
 - **Emission**: per-object emissive color and emissive maps (also loaded by
   CAssimpModel). See section 2.11.
 
-- **Detail maps**: small color and normal textures tiled over large textured
-  surfaces (e.g. terrains), for fine grain up close. See section 2.9.
+- **Detail maps** (MRPT 3.8.0): small color and normal textures tiled over
+  large textured surfaces (e.g. terrains), for fine grain up close. See
+  section 2.9.
 
 - **Hiding back-facing points**: point clouds with per-point normals or view
   directions can skip points seen from behind, on the GPU. See section 2.12.

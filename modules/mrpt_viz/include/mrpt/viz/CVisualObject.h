@@ -868,28 +868,30 @@ class VisualObjectParams_TexturedTriangles : public virtual CVisualObject
    * main texture is stretched over a large area (e.g. terrains), while far
    * away its mipmaps average out and the main texture dominates. The main
    * texture, in turn, hides the repetition of the tile.
+   *
+   * Images are shallow copies: objects assigned the same image share one GPU
+   * texture (within one OpenGL context or compiled scene, as other textures).
+   * Empty images are rejected.
+   *
+   * \note New in MRPT 3.8.0 (ABI change with respect to 3.7.x)
    * \sa MRPT_VIZ_HAS_DETAIL_MAPS
    * @{ */
 
-  /** Assigns a detail color map, sampled at the main texture coordinates
-   * times `uvScale`: it repeats `uvScale.x` times per unit of the main
-   * texture coordinate u, and `uvScale.y` times per unit of v (both must be
-   * positive). For example, a terrain whose texture spans the whole mesh (as
-   * in CMesh by default) gets one detail tile every `size / uvScale` meters.
+  /** Assigns a detail color map and its tiling scale (see
+   * setDetailMapUVScale()).
    *
    * The textured color is multiplied by twice the detail value:
    *
    *     color = texture(uv) * vertexColor * 2 * detail(uv * uvScale)
    *
    * Detail pixel values are used as linear factors in [0,1] (they are not
-   * decoded as sRGB), so mid-gray (128) leaves the color unchanged, and a
-   * detail map that averages 50% gray keeps the average brightness of the
-   * surface. Detail maps are usually grayscale. They do not change alpha.
+   * decoded as sRGB), so mid-gray is practically neutral (exactly 127.5; 128
+   * brightens by 0.4%), and a detail map that averages 50% gray keeps the
+   * average brightness of the surface. Since the product is done in linear
+   * space, a given image adds less visible contrast than gamma-space
+   * "detail x2" shaders (e.g. Unity legacy ones): increase its contrast if
+   * needed. Detail maps are usually grayscale. They do not change alpha.
    * Mipmaps and linear interpolation are always used for detail maps.
-   *
-   * \note The image is a shallow copy: objects assigned the same image share
-   * one GPU texture.
-   * \note New in MRPT 3.8.0
    * \sa assignDetailNormalMap(), clearDetailMaps() */
   void assignDetailMap(const mrpt::img::CImage& img, const mrpt::math::TPoint2Df& uvScale);
 
@@ -897,30 +899,37 @@ class VisualObjectParams_TexturedTriangles : public virtual CVisualObject
   void assignDetailMap(mrpt::img::CImage&& img, const mrpt::math::TPoint2Df& uvScale);
 
   /** Assigns a tangent-space detail normal map, in the same convention as
-   * assignNormalMap(), tiled with the scale given to assignDetailMap()
-   * (detailMapUVScale()). It is combined with the main normal map, or with
-   * the geometric normal if there is none, by Reoriented Normal Mapping
+   * assignNormalMap(), tiled with detailMapUVScale(). It can be used with or
+   * without a detail color map. It is combined with the main normal map, or
+   * with the geometric normal if there is none, by Reoriented Normal Mapping
    * (RNM, Barre-Brisebois and Hill, 2012): the detail normal is rotated by
    * the rotation that takes the unperturbed normal (0,0,1) to the main
    * normal. Hence, a flat detail normal (128,128,255) keeps the main normal.
-   * \note The image is a shallow copy, as in assignDetailMap().
-   * \note New in MRPT 3.8.0 */
+   */
   void assignDetailNormalMap(const mrpt::img::CImage& img);
 
   /** Similar to assignDetailNormalMap(), but with move semantics. */
   void assignDetailNormalMap(mrpt::img::CImage&& img);
+
+  /** Sets the tiling scale of the detail color and normal maps: they are
+   * sampled at the main texture coordinates times `uvScale`, so they repeat
+   * `uvScale.x` times per unit of the main texture coordinate u, and
+   * `uvScale.y` times per unit of v (both must be positive and finite). For
+   * example, a terrain whose texture spans the whole mesh (as in CMesh by
+   * default) gets one detail tile every `size / uvScale` meters.
+   * Default: (1,1). */
+  void setDetailMapUVScale(const mrpt::math::TPoint2Df& uvScale);
+
+  /** The tiling scale of the detail maps \sa setDetailMapUVScale() */
+  [[nodiscard]] mrpt::math::TPoint2Df detailMapUVScale() const { return m_detailMapUVScale; }
 
   /** Removes the detail color and normal maps, and resets the detail scale
    * to (1,1). Objects without detail maps render exactly as if this feature
    * did not exist. */
   void clearDetailMaps();
 
-  [[nodiscard]] bool hasDetailMap() const { return m_detailMapAssigned; }
-  [[nodiscard]] bool hasDetailNormalMap() const { return m_detailNormalMapAssigned; }
-
-  /** The tiling scale of the detail maps (default: (1,1)).
-   * \sa assignDetailMap() */
-  [[nodiscard]] mrpt::math::TPoint2Df detailMapUVScale() const { return m_detailMapUVScale; }
+  [[nodiscard]] bool detailMapHasBeenAssigned() const { return m_detailMapAssigned; }
+  [[nodiscard]] bool detailNormalMapHasBeenAssigned() const { return m_detailNormalMapAssigned; }
 
   [[nodiscard]] const mrpt::img::CImage& getDetailMapImage() const { return m_detailMapImage; }
   [[nodiscard]] const mrpt::img::CImage& getDetailNormalMapImage() const

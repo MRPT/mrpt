@@ -13,7 +13,8 @@
 */
 
 /** Offscreen rendering tests of detail maps on textured triangles: tiling
- *  period, brightness, detail normal maps, and identical output without them.
+ *  period, brightness, detail normal maps, updates, alpha, instancing, and
+ *  unchanged output without them.
  */
 
 #include <gtest/gtest.h>
@@ -21,6 +22,7 @@
 #include <mrpt/opengl/CFBORender.h>
 #include <mrpt/opengl/config.h>  // for MRPT_HAS_*
 #include <mrpt/viz/CMesh.h>
+#include <mrpt/viz/CSetOfObjects.h>
 #include <mrpt/viz/CTexturedPlane.h>
 #include <mrpt/viz/Scene.h>
 #include <mrpt/viz/Viewport.h>
@@ -29,6 +31,8 @@
 #include <cmath>
 #include <cstring>
 #include <memory>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "render_pixel_utils.h"
@@ -135,14 +139,14 @@ struct RenderOptions
 {
   bool lit = false;
   bool shadows = false;
+  /** Direction of the light rays (unit vector), coming from +X by default */
+  mrpt::math::TVector3Df lightDir{-0.894427f, 0.0f, -0.447214f};
 };
 
-/** Renders the objects seen from straight above (+X to the right, +Y up),
- *  over a blue background, lit by a directional light from +X. */
-mrpt::img::CImage renderTopView(
-    mrpt::opengl::CFBORender& r,
-    const std::vector<mrpt::viz::CVisualObject::Ptr>& objs,
-    const RenderOptions& ro)
+/** A scene with the objects seen from straight above (+X to the right, +Y
+ *  up), over a blue background, lit by one directional light. */
+mrpt::viz::Scene::Ptr topViewScene(
+    const std::vector<mrpt::viz::CVisualObject::Ptr>& objs, const RenderOptions& ro)
 {
   auto scene = mrpt::viz::Scene::Create();
   auto vp = scene->getViewport();
@@ -151,7 +155,7 @@ mrpt::img::CImage renderTopView(
   lp.lights.clear();
   mrpt::viz::TLight sun;
   sun.type = mrpt::viz::TLightType::Directional;
-  sun.direction = {-1.0f, 0.0f, -0.5f};
+  sun.direction = ro.lightDir;
   sun.diffuse = 1.0f;
   sun.specular = 0.0f;
   lp.lights.push_back(sun);
@@ -168,10 +172,22 @@ mrpt::img::CImage renderTopView(
   cam.setZoomDistance(4.5f);
   cam.setAzimuthDegrees(-90);
   cam.setElevationDegrees(90);
+  return scene;
+}
 
+mrpt::img::CImage render(mrpt::opengl::CFBORender& r, const mrpt::viz::Scene& scene)
+{
   mrpt::img::CImage frame(W, H, mrpt::img::CH_RGB);
-  r.render_RGB(*scene, frame);
+  r.render_RGB(scene, frame);
   return frame;
+}
+
+mrpt::img::CImage renderTopView(
+    mrpt::opengl::CFBORender& r,
+    const std::vector<mrpt::viz::CVisualObject::Ptr>& objs,
+    const RenderOptions& ro)
+{
+  return render(r, *topViewScene(objs, ro));
 }
 
 /** A plane spanning [-1,1]^2 with a solid texture of the given gray level */
@@ -183,21 +199,66 @@ mrpt::viz::CTexturedPlane::Ptr grayPlane(uint8_t gray, bool lit)
   return plane;
 }
 
+/** A flat CMesh spanning [-1,1]^2 with a solid texture. Its texture
+ *  coordinates are mirrored with respect to the plane: u along +y, v along
+ *  +x. */
+mrpt::viz::CMesh::Ptr grayMesh(uint8_t gray, bool lit)
+{
+  auto mesh = mrpt::viz::CMesh::Create(false, -1.0f, 1.0f, -1.0f, 1.0f);
+  mrpt::math::CMatrixFloat Z(8, 8);
+  Z.setZero();
+  mesh->assignImageAndZ(solidImage(gray, gray, gray), Z);
+  mesh->enableLight(lit);
+  return mesh;
+}
+
 bool isBackground(const RGB& p) { return p.b > p.r + 80; }
 
-/** Number of runs of pixels above/below `mid` along a horizontal (or
- *  vertical) line through the image center, within the rendered object.
- *  Pixels within +-margin of mid (cell borders) are skipped. */
-int countRuns(const mrpt::img::CImage& im, bool horizontal, int mid, int margin = 12)
+/** First and last non-background pixel along the central row (horizontal)
+ *  or column. */
+std::pair<int, int> objectExtent(const mrpt::img::CImage& im, bool horizontal)
 {
+  int first = -1;
+  int last = -1;
+  const int n = horizontal ? W : H;
+  for (int i = 0; i < n; i++)
+  {
+    const RGB p = horizontal ? pixelRGB(im, i, H / 2) : pixelRGB(im, W / 2, i);
+    if (!isBackground(p))
+    {
+      if (first < 0)
+      {
+        first = i;
+      }
+      last = i;
+    }
+  }
+  return {first, last};
+}
+
+/** Number of runs of pixels above/below `mid` along a horizontal (or
+ *  vertical) probe line across the objects. The probe line passes through
+ *  the middle of a checker cell, given the number of cells of the object
+ *  across the probe direction. Pixels within +-margin of mid (cell borders)
+ *  are skipped, and runs restart at the background. */
+int countRuns(
+    const mrpt::img::CImage& im, bool horizontal, int cellsAcross, int mid, int margin = 12)
+{
+  const auto [lo, hi] = objectExtent(im, !horizontal);
+  if (lo < 0)
+  {
+    return 0;
+  }
+  const int line = static_cast<int>(std::lround(lo + (hi - lo) * (0.5 + 0.5 / cellsAcross)));
   int runs = 0;
   int last = 0;
   const int n = horizontal ? W : H;
   for (int i = 0; i < n; i++)
   {
-    const RGB p = horizontal ? pixelRGB(im, i, H / 2) : pixelRGB(im, W / 2, i);
+    const RGB p = horizontal ? pixelRGB(im, i, line) : pixelRGB(im, line, i);
     if (isBackground(p))
     {
+      last = 0;
       continue;
     }
     const int v = (p.r + p.g + p.b) / 3;
@@ -223,6 +284,12 @@ double srgbToLinear(double c)
 {
   c /= 255.0;
   return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+}
+
+double linearToSrgb(double c)
+{
+  const double v = c <= 0.0031308 ? c * 12.92 : 1.055 * std::pow(c, 1 / 2.4) - 0.055;
+  return 255.0 * v;
 }
 
 /** Mean gray level (sRGB or linear) of the non-background pixels of the
@@ -265,29 +332,34 @@ double meanGray(const mrpt::img::CImage& im, int x0, int y0, int x1, int y1)
   return sum / n;
 }
 
-bool samePixels(const mrpt::img::CImage& a, const mrpt::img::CImage& b)
+/** Number of pixels in the region that differ from `ref` by more than tol */
+int differentPixels(
+    const mrpt::img::CImage& a, const mrpt::img::CImage& b, int x0, int x1, int tol = 0)
 {
-  if (a.getWidth() != b.getWidth() || a.getHeight() != b.getHeight() ||
-      a.channels() != b.channels())
+  int n = 0;
+  for (int y = 0; y < H; y++)
   {
-    return false;
-  }
-  const size_t rowBytes = a.getWidth() * a.channels();
-  for (int y = 0; y < static_cast<int>(a.getHeight()); y++)
-  {
-    if (std::memcmp(a.ptrLine<uint8_t>(y), b.ptrLine<uint8_t>(y), rowBytes) != 0)
+    for (int x = x0; x < x1; x++)
     {
-      return false;
+      if (!isNear(pixelRGB(a, x, y), pixelRGB(b, x, y), tol))
+      {
+        n++;
+      }
     }
   }
-  return true;
+  return n;
 }
 
 const std::vector<RenderOptions> allVariants = {
-    {false, false}, // unlit
-    { true, false}, // lit
-    { true,  true}, // lit with shadows
+    {false, false, {-0.894427f, 0.0f, -0.447214f}}, // unlit
+    { true, false, {-0.894427f, 0.0f, -0.447214f}}, // lit
+    { true,  true, {-0.894427f, 0.0f, -0.447214f}}, // lit with shadows
 };
+
+std::string variantName(const RenderOptions& ro)
+{
+  return std::string("lit=") + (ro.lit ? "1" : "0") + " shadows=" + (ro.shadows ? "1" : "0");
+}
 
 }  // namespace
 
@@ -308,17 +380,17 @@ TEST(CFBORender, DetailMapTilingPeriod)
     const auto ref = renderTopView(*r, {plane}, ro);
     const int mid = static_cast<int>(meanLevel(ref, false));
 
+    // Each period has two cells:
     plane->assignDetailMap(checker, {4.0f, 2.0f});
     auto im = renderTopView(*r, {plane}, ro);
-    // Each period has two cells:
-    EXPECT_EQ(countRuns(im, true, mid), 8) << "lit=" << ro.lit << " shadows=" << ro.shadows;
-    EXPECT_EQ(countRuns(im, false, mid), 4) << "lit=" << ro.lit << " shadows=" << ro.shadows;
+    EXPECT_EQ(countRuns(im, true, 4, mid), 8) << variantName(ro);
+    EXPECT_EQ(countRuns(im, false, 8, mid), 4) << variantName(ro);
 
     // With the main texture repeated twice along u, so is the detail map:
     plane->setTextureRepeat(2.0f, 1.0f);
     im = renderTopView(*r, {plane}, ro);
-    EXPECT_EQ(countRuns(im, true, mid), 16) << "lit=" << ro.lit << " shadows=" << ro.shadows;
-    EXPECT_EQ(countRuns(im, false, mid), 4) << "lit=" << ro.lit << " shadows=" << ro.shadows;
+    EXPECT_EQ(countRuns(im, true, 4, mid), 16) << variantName(ro);
+    EXPECT_EQ(countRuns(im, false, 16, mid), 4) << variantName(ro);
   }
 }
 
@@ -331,18 +403,14 @@ TEST(CFBORender, DetailMapTilingOnMesh)
   {
     GTEST_SKIP() << "No offscreen rendering context available";
   }
-  auto mesh = mrpt::viz::CMesh::Create(false, -1.0f, 1.0f, -1.0f, 1.0f);
-  mrpt::math::CMatrixFloat Z(8, 8);
-  Z.setZero();
-  mesh->assignImageAndZ(solidImage(128, 128, 128), Z);
-  mesh->enableLight(false);
+  auto mesh = grayMesh(128, false);
   const auto ref = renderTopView(*r, {mesh}, {});
   const int mid = static_cast<int>(meanLevel(ref, false));
 
   mesh->assignDetailMap(checkerImage(64, 192), {4.0f, 2.0f});
   const auto im = renderTopView(*r, {mesh}, {});
-  EXPECT_EQ(countRuns(im, true, mid), 4);   // along x: v
-  EXPECT_EQ(countRuns(im, false, mid), 8);  // along y: u
+  EXPECT_EQ(countRuns(im, true, 8, mid), 4);   // along x: v
+  EXPECT_EQ(countRuns(im, false, 4, mid), 8);  // along y: u
 }
 
 // A detail map with an average of 50% gray keeps the brightness:
@@ -361,30 +429,22 @@ TEST(CFBORender, DetailMapKeepsMeanBrightness)
     // A solid mid-gray detail map keeps every pixel:
     plane->assignDetailMap(solidImage(128, 128, 128), {8.0f, 8.0f});
     const auto gray = renderTopView(*r, {plane}, ro);
-    EXPECT_NEAR(meanLevel(gray, false), meanLevel(ref, false), 1.5)
-        << "lit=" << ro.lit << " shadows=" << ro.shadows;
-    for (int i = 0; i < 20; i++)
-    {
-      const int x = W / 4 + i * 5;
-      const int y = H / 4 + i * 3;
-      const RGB a = pixelRGB(ref, x, y);
-      const RGB b = pixelRGB(gray, x, y);
-      EXPECT_TRUE(isNear(a, b, 2)) << "x=" << x << " y=" << y;
-    }
+    EXPECT_NEAR(meanLevel(gray, false), meanLevel(ref, false), 1.5) << variantName(ro);
+    EXPECT_EQ(differentPixels(gray, ref, W / 4, 3 * W / 4, 2), 0) << variantName(ro);
 
     // A checker averaging 50% gray keeps the mean (linear) brightness, while
     // changing pixels:
     plane->assignDetailMap(checkerImage(64, 192), {8.0f, 8.0f});
     const auto checker = renderTopView(*r, {plane}, ro);
     const double refLin = meanLevel(ref, true);
-    EXPECT_NEAR(meanLevel(checker, true), refLin, 0.04 * refLin)
-        << "lit=" << ro.lit << " shadows=" << ro.shadows;
-    EXPECT_FALSE(samePixels(checker, ref));
+    EXPECT_NEAR(meanLevel(checker, true), refLin, 0.04 * refLin) << variantName(ro);
+    EXPECT_GT(differentPixels(checker, ref, 0, W), 0) << variantName(ro);
   }
 }
 
-// A dome detail normal map is lit on the side facing the light, also over a
-// main normal map:
+// A dome detail normal map is lit on the side facing the light, for lights
+// from +X and +Y (green-up convention), with plane and CMesh texture
+// coordinates (the latter, mirrored), alone or over a main normal map:
 TEST(CFBORender, DetailNormalMapShading)
 {
   auto r = makeRenderer();
@@ -392,27 +452,55 @@ TEST(CFBORender, DetailNormalMapShading)
   {
     GTEST_SKIP() << "No offscreen rendering context available";
   }
-  // Central square of the plane, split into the left/right halves:
+  // Central square of the object, split into halves:
   constexpr int c = W / 2;
   constexpr int d = W / 6;
+  const mrpt::math::TVector3Df fromX{-0.894427f, 0.0f, -0.447214f};
+  const mrpt::math::TVector3Df fromY{0.0f, -0.894427f, -0.447214f};
 
   for (const bool shadows : {false, true})
   {
-    const RenderOptions ro{true, shadows};
+    for (const bool mesh : {false, true})
+    {
+      const auto makeObj = [mesh]() -> mrpt::viz::CVisualObject::Ptr
+      {
+        if (mesh)
+        {
+          return grayMesh(200, true);
+        }
+        return grayPlane(200, true);
+      };
+      const std::string name =
+          std::string(mesh ? "mesh" : "plane") + " shadows=" + (shadows ? "1" : "0");
+      auto obj = makeObj();
+      auto* tt = dynamic_cast<mrpt::viz::VisualObjectParams_TexturedTriangles*>(obj.get());
+      ASSERT_TRUE(tt != nullptr);
+
+      const auto flat = renderTopView(*r, {obj}, {true, shadows, fromX});
+      EXPECT_NEAR(
+          meanGray(flat, c, c - d, c + d, c + d), meanGray(flat, c - d, c - d, c, c + d), 3.0)
+          << name;
+
+      // Without a detail color map (scale 1: one dome over the object):
+      tt->assignDetailNormalMap(domeNormalMap());
+      const auto domeX = renderTopView(*r, {obj}, {true, shadows, fromX});
+      EXPECT_GT(
+          meanGray(domeX, c, c - d, c + d, c + d), meanGray(domeX, c - d, c - d, c, c + d) + 30)
+          << name;
+
+      // Light from +Y (screen up, lower pixel rows):
+      const auto domeY = renderTopView(*r, {obj}, {true, shadows, fromY});
+      EXPECT_GT(
+          meanGray(domeY, c - d, c - d, c + d, c), meanGray(domeY, c - d, c, c + d, c + d) + 30)
+          << name;
+    }
+
+    // Over a main normal map tilted towards the light (+u, i.e. +X on the
+    // plane), the plane is brighter, but the dome is still visible:
+    const RenderOptions ro{true, shadows, fromX};
     auto plane = grayPlane(200, true);
-
-    const auto flat = renderTopView(*r, {plane}, ro);
-    EXPECT_NEAR(
-        meanGray(flat, c, c - d, c + d, c + d), meanGray(flat, c - d, c - d, c, c + d), 3.0);
-
-    // Without a detail color map (scale 1: one dome over the plane):
     plane->assignDetailNormalMap(domeNormalMap());
     const auto dome = renderTopView(*r, {plane}, ro);
-    EXPECT_GT(meanGray(dome, c, c - d, c + d, c + d), meanGray(dome, c - d, c - d, c, c + d) + 30)
-        << "shadows=" << shadows;
-
-    // Over a main normal map tilted towards the light, the whole plane is
-    // brighter, but the dome is still visible:
     plane->assignNormalMap(tiltedNormalMap());
     const auto both = renderTopView(*r, {plane}, ro);
     EXPECT_GT(meanGray(both, c, c - d, c + d, c + d), meanGray(both, c - d, c - d, c, c + d) + 20)
@@ -422,28 +510,74 @@ TEST(CFBORender, DetailNormalMapShading)
         << "shadows=" << shadows;
 
     // A flat detail normal map keeps the main normal map:
-    const auto mainOnly = [&]()
-    {
-      auto p = grayPlane(200, true);
-      p->assignNormalMap(tiltedNormalMap());
-      return renderTopView(*r, {p}, ro);
-    }();
+    auto mainOnly = grayPlane(200, true);
+    mainOnly->assignNormalMap(tiltedNormalMap());
+    const auto mainOnlyIm = renderTopView(*r, {mainOnly}, ro);
     plane->assignDetailNormalMap(solidImage(128, 128, 255));
     const auto flatDetail = renderTopView(*r, {plane}, ro);
     EXPECT_NEAR(
         meanGray(flatDetail, c - d, c - d, c + d, c + d),
-        meanGray(mainOnly, c - d, c - d, c + d, c + d), 2.0)
-        << "shadows=" << shadows;
-    EXPECT_GT(
-        meanGray(mainOnly, c - d, c - d, c + d, c + d),
-        meanGray(flat, c - d, c - d, c + d, c + d) + 20)
+        meanGray(mainOnlyIm, c - d, c - d, c + d, c + d), 2.0)
         << "shadows=" << shadows;
   }
 }
 
-// Without detail maps, the output is exactly the same as if they did not
-// exist, also after removing them, and for objects drawn after (or before)
-// one with detail maps:
+// Without detail maps, the output is the analytic one: exactly the texture
+// color if unlit, and Lambertian shading if lit:
+TEST(CFBORender, NoDetailMapsAbsoluteOutput)
+{
+  auto r = makeRenderer();
+  if (!r)
+  {
+    GTEST_SKIP() << "No offscreen rendering context available";
+  }
+  for (const bool lit : {false, true})
+  {
+    const RenderOptions ro{
+        lit, false, {-0.894427f, 0.0f, -0.447214f}
+    };
+    auto plane = grayPlane(170, lit);
+    const auto check = [&](const mrpt::img::CImage& im, const char* when)
+    {
+      // ambient (white hemisphere) + diffuse * cos(angle between the normal
+      // and the light):
+      const double expected = lit ? linearToSrgb(srgbToLinear(170) * (0.05 + 0.447214)) : 170.0;
+      int n = 0;
+      for (int y = H / 4; y < 3 * H / 4; y++)
+      {
+        for (int x = W / 4; x < 3 * W / 4; x++)
+        {
+          const RGB p = pixelRGB(im, x, y);
+          if (lit)
+          {
+            EXPECT_NEAR(p.r, expected, 1.0) << when << " x=" << x << " y=" << y;
+          }
+          else
+          {
+            EXPECT_EQ(p.r, 170) << when << " x=" << x << " y=" << y;
+          }
+          EXPECT_EQ(p.r, p.g);
+          EXPECT_EQ(p.r, p.b);
+          n++;
+          if (HasFailure())
+          {
+            return;
+          }
+        }
+      }
+      EXPECT_GT(n, 0);
+    };
+    check(renderTopView(*r, {plane}, ro), "never assigned");
+
+    plane->assignDetailMap(checkerImage(64, 192), {4.0f, 4.0f});
+    plane->assignDetailNormalMap(domeNormalMap());
+    plane->clearDetailMaps();
+    check(renderTopView(*r, {plane}, ro), "cleared");
+  }
+}
+
+// Without detail maps, the output does not change, also after removing them,
+// and for objects drawn after (or before) one with detail maps:
 TEST(CFBORender, NoDetailMapsKeepsOutputUnchanged)
 {
   auto r = makeRenderer();
@@ -460,11 +594,11 @@ TEST(CFBORender, NoDetailMapsKeepsOutputUnchanged)
     plane->assignDetailMap(checkerImage(64, 192), {4.0f, 4.0f});
     plane->assignDetailNormalMap(domeNormalMap());
     const auto withDetail = renderTopView(*r, {plane}, ro);
-    EXPECT_FALSE(samePixels(withDetail, ref));
+    EXPECT_GT(differentPixels(withDetail, ref, 0, W), 0);
 
     plane->clearDetailMaps();
     const auto cleared = renderTopView(*r, {plane}, ro);
-    EXPECT_TRUE(samePixels(cleared, ref)) << "lit=" << ro.lit << " shadows=" << ro.shadows;
+    EXPECT_EQ(differentPixels(cleared, ref, 0, W), 0) << variantName(ro);
 
     // Another object at the right half of the image, without and with detail
     // maps (same scene bounding box, hence the same shadow maps):
@@ -477,23 +611,107 @@ TEST(CFBORender, NoDetailMapsKeepsOutputUnchanged)
     {
       const auto im = otherFirst ? renderTopView(*r, {other, plane}, ro)
                                  : renderTopView(*r, {plane, other}, ro);
-      int differentPixels = 0;
-      for (int y = 0; y < H; y++)
-      {
-        for (int x = 0; x < W / 2; x++)
-        {
-          const RGB a = pixelRGB(im, x, y);
-          const RGB b = pixelRGB(refTwo, x, y);
-          if (a.r != b.r || a.g != b.g || a.b != b.b)
-          {
-            differentPixels++;
-          }
-        }
-      }
-      EXPECT_EQ(differentPixels, 0)
-          << "lit=" << ro.lit << " shadows=" << ro.shadows << " otherFirst=" << otherFirst;
+      EXPECT_EQ(differentPixels(im, refTwo, 0, W / 2), 0)
+          << variantName(ro) << " otherFirst=" << otherFirst;
     }
   }
+}
+
+// Changes of the detail maps of an object in an already compiled scene:
+TEST(CFBORender, DetailMapsUpdateCompiledScene)
+{
+  auto r = makeRenderer();
+  if (!r)
+  {
+    GTEST_SKIP() << "No offscreen rendering context available";
+  }
+  for (const auto& ro : allVariants)
+  {
+    auto plane = grayPlane(128, ro.lit);
+    const auto scene = topViewScene({plane}, ro);
+    const auto ref = render(*r, *scene);
+    const int mid = static_cast<int>(meanLevel(ref, false));
+
+    plane->assignDetailMap(checkerImage(64, 192), {4.0f, 2.0f});
+    auto im = render(*r, *scene);
+    EXPECT_EQ(countRuns(im, true, 4, mid), 8) << variantName(ro);
+
+    plane->setDetailMapUVScale({2.0f, 3.0f});
+    im = render(*r, *scene);
+    EXPECT_EQ(countRuns(im, true, 6, mid), 4) << variantName(ro);
+    EXPECT_EQ(countRuns(im, false, 4, mid), 6) << variantName(ro);
+
+    plane->assignDetailMap(solidImage(128, 128, 128), {2.0f, 3.0f});
+    im = render(*r, *scene);
+    EXPECT_EQ(differentPixels(im, ref, 0, W, 2), 0) << variantName(ro);
+
+    plane->clearDetailMaps();
+    im = render(*r, *scene);
+    EXPECT_EQ(differentPixels(im, ref, 0, W), 0) << variantName(ro);
+  }
+}
+
+// Detail maps do not change the alpha of blended textures:
+TEST(CFBORender, DetailMapKeepsAlpha)
+{
+  auto r = makeRenderer();
+  if (!r)
+  {
+    GTEST_SKIP() << "No offscreen rendering context available";
+  }
+  const auto halfAlpha = [](uint8_t gray)
+  {
+    auto plane = mrpt::viz::CTexturedPlane::Create(-1, 1, -1, 1);
+    mrpt::img::CImage alpha(8, 8, mrpt::img::CH_GRAY);
+    for (int y = 0; y < 8; y++)
+    {
+      for (int x = 0; x < 8; x++)
+      {
+        alpha.at<uint8_t>(x, y) = 128;
+      }
+    }
+    plane->assignImage(solidImage(gray, gray, gray), alpha);
+    return plane;
+  };
+  // A black detail map makes the plane color black, but it is still half
+  // transparent over the blue background:
+  const auto black = renderTopView(*r, {halfAlpha(0)}, {});
+  auto plane = halfAlpha(200);
+  plane->assignDetailMap(solidImage(0, 0, 0), {4.0f, 4.0f});
+  const auto detailed = renderTopView(*r, {plane}, {});
+  EXPECT_EQ(differentPixels(detailed, black, 0, W, 1), 0);
+  const RGB p = pixelRGB(detailed, W / 2, H / 2);
+  EXPECT_LT(p.r, 5);
+  EXPECT_GT(p.b, 100);
+  EXPECT_LT(p.b, 250);
+}
+
+// Several copies of one object with detail maps, drawn instanced:
+TEST(CFBORender, DetailMapOnInstancedCopies)
+{
+  auto r = makeRenderer();
+  if (!r)
+  {
+    GTEST_SKIP() << "No offscreen rendering context available";
+  }
+  auto plane = grayPlane(128, false);
+  plane->setPlaneCorners(-0.3f, 0.3f, -0.3f, 0.3f);
+  plane->setAlphaMode(mrpt::viz::TAlphaMode::Opaque);  // only opaque ones are instanced
+  std::vector<mrpt::viz::CVisualObject::Ptr> copies;
+  for (const double x : {-0.7, 0.0, 0.7})
+  {
+    auto grp = mrpt::viz::CSetOfObjects::Create();
+    grp->insert(plane);
+    grp->setLocation(x, 0, 0);
+    copies.push_back(grp);
+  }
+  const auto ref = renderTopView(*r, copies, {});
+  const int mid = static_cast<int>(meanLevel(ref, false));
+
+  plane->assignDetailMap(checkerImage(64, 192), {2.0f, 2.0f});
+  const auto im = renderTopView(*r, copies, {});
+  EXPECT_GT(r->compiledScene()->getViewport("main")->lastRenderStats().numInstancedDrawCalls, 0U);
+  EXPECT_EQ(countRuns(im, true, 4, mid), 3 * 4);
 }
 
 #endif  // RUN_OFFSCREEN_RENDER_TESTS

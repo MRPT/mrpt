@@ -95,6 +95,7 @@ class TexturedTrianglesProxy : public TexturedTrianglesProxyBase
     bool hasTransparency = false;
     float alphaCutoff = 0.0f;  //!< >0: cutout, <0: opaque, 0: blend
     bool hasNormalMap = false;
+    /** Whether a detail (normal) map texture was uploaded */
     bool hasDetailMap = false;
     bool hasDetailNormalMap = false;
     mrpt::math::TPoint2Df detailUVScale{1.0f, 1.0f};
@@ -112,7 +113,7 @@ class TexturedTrianglesProxy : public TexturedTrianglesProxyBase
   /** Owned emissive map texture object */
   std::unique_ptr<Texture> m_ownedEmissiveMapTexture;
 
-  /** Owned detail color and normal map texture objects */
+  /** Owned detail color and normal map texture objects (null if none) */
   std::unique_ptr<Texture> m_ownedDetailMapTexture;
   std::unique_ptr<Texture> m_ownedDetailNormalMapTexture;
 
@@ -136,8 +137,8 @@ class TexturedTrianglesProxy : public TexturedTrianglesProxyBase
 
   /** Assigns 1x1 textures that leave the object unchanged (white color,
    * flat normal map, white emissive map) when the object has no texture,
-   * normal map or emissive map. Missing detail maps also get 1x1 textures,
-   * so all samplers have a texture, but shaders do not sample them. */
+   * normal map or emissive map. Detail maps have no default textures: their
+   * sampling is disabled with uniforms instead. */
   void assignDefaultTexturesIfMissing();
 
   /** Helper: Setup texture state for rendering */

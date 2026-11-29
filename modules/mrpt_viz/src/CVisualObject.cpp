@@ -37,6 +37,15 @@ namespace
 {
 std::atomic<uint64_t> globalSceneChangeCount{1};
 std::atomic<uint64_t> globalSceneStructureChangeCount{1};
+
+void checkDetailMapUVScale(const mrpt::math::TPoint2Df& uvScale)
+{
+  ASSERTMSG_(
+      std::isfinite(uvScale.x) && std::isfinite(uvScale.y) && uvScale.x > 0 && uvScale.y > 0,
+      mrpt::format(
+          "Detail map scale must be positive and finite, got (%f, %f)",
+          static_cast<double>(uvScale.x), static_cast<double>(uvScale.y)));
+}
 }  // namespace
 
 uint64_t mrpt::viz::sceneChangeCount()
@@ -666,13 +675,16 @@ void VisualObjectParams_TexturedTriangles::readFromStreamTexturedObject(serializ
         if (m_detailMapAssigned)
         {
           in >> m_detailMapImage;
+          ASSERTMSG_(!m_detailMapImage.isEmpty(), "Detail map image is empty");
         }
         in >> m_detailNormalMapAssigned;
         if (m_detailNormalMapAssigned)
         {
           in >> m_detailNormalMapImage;
+          ASSERTMSG_(!m_detailNormalMapImage.isEmpty(), "Detail normal map image is empty");
         }
         in >> m_detailMapUVScale.x >> m_detailMapUVScale.y;
+        checkDetailMapUVScale(m_detailMapUVScale);
       }
     }
     break;
@@ -886,8 +898,8 @@ void VisualObjectParams_TexturedTriangles::assignDetailMap(
 {
   MRPT_START
 
-  ASSERT_GT_(uvScale.x, 0.0f);
-  ASSERT_GT_(uvScale.y, 0.0f);
+  ASSERTMSG_(!img.isEmpty(), "Detail map image is empty");
+  checkDetailMapUVScale(uvScale);
 
   CVisualObject::notifyChange();
 
@@ -905,10 +917,29 @@ void VisualObjectParams_TexturedTriangles::assignDetailNormalMap(const mrpt::img
 
 void VisualObjectParams_TexturedTriangles::assignDetailNormalMap(mrpt::img::CImage&& img)
 {
+  MRPT_START
+
+  ASSERTMSG_(!img.isEmpty(), "Detail normal map image is empty");
+
   CVisualObject::notifyChange();
 
   m_detailNormalMapImage = std::move(img);
   m_detailNormalMapAssigned = true;
+
+  MRPT_END
+}
+
+void VisualObjectParams_TexturedTriangles::setDetailMapUVScale(const mrpt::math::TPoint2Df& uvScale)
+{
+  MRPT_START
+
+  checkDetailMapUVScale(uvScale);
+
+  CVisualObject::notifyChange();
+
+  m_detailMapUVScale = uvScale;
+
+  MRPT_END
 }
 
 void VisualObjectParams_TexturedTriangles::clearDetailMaps()

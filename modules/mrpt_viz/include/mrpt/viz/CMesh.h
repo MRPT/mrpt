@@ -37,9 +37,9 @@ namespace mrpt::viz
  * setMeshTextureExtension().
  *
  * Texture coordinates follow the Z matrix layout: u (image columns) runs
- * along +y and v (image rows) along +x. Thus, the `uvScale` of detail maps
- * (assignDetailMap()) gives the number of detail tiles along (y, x) over the
- * texture extension (by default, the whole mesh).
+ * along +y and v (image rows) along +x. Thus, the scale of detail maps
+ * (setDetailMapUVScale()) gives the number of detail tiles along (y, x) over
+ * the texture extension (by default, the whole mesh).
  *
  * ![mrpt::viz::CMesh](preview_CMesh.png)
  *
