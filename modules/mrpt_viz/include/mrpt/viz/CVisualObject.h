@@ -62,7 +62,9 @@ enum class TCullFace : uint8_t
 enum class TAlphaMode : uint8_t
 {
   /** The default: Mask if the texture alpha is (nearly) binary, Opaque if it
-   * is fully opaque, or Blend otherwise. */
+   * is fully opaque (e.g. RGB textures), or Blend otherwise. Opaque textures
+   * are drawn as opaque objects (e.g. instanced, and before translucent
+   * ones), unless their vertex colors are translucent. */
   Auto = 0,
   /** Alpha is ignored. */
   Opaque,
@@ -821,6 +823,13 @@ class VisualObjectParams_TexturedTriangles : public virtual CVisualObject
   }
   [[nodiscard]] TAlphaMode alphaMode() const { return m_alphaMode; }
 
+  /** The alpha mode in use: alphaMode(), or the one detected from the
+   * texture for TAlphaMode::Auto (never Auto). */
+  [[nodiscard]] TAlphaMode effectiveAlphaMode() const
+  {
+    return m_alphaMode == TAlphaMode::Auto ? m_detectedAlphaMode : m_alphaMode;
+  }
+
   /** Alpha threshold for TAlphaMode::Mask (default: 0.5) */
   void setAlphaCutoff(float cutoff)
   {
@@ -832,6 +841,8 @@ class VisualObjectParams_TexturedTriangles : public virtual CVisualObject
   /** The alpha cutoff for the shaders: alphaCutoff() if the effective alpha
    * mode is Mask (set explicitly, or detected by Auto), a negative value if
    * Opaque was set explicitly (alpha is ignored), or 0 otherwise (blending).
+   * Renderers also draw textures detected as Opaque by Auto as opaque objects
+   * if their vertex colors are opaque too (see effectiveAlphaMode()).
    */
   [[nodiscard]] float effectiveAlphaCutoff() const;
 

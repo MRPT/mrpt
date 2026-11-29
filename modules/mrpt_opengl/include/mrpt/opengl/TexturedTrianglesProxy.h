@@ -72,7 +72,8 @@ class TexturedTrianglesProxy : public TexturedTrianglesProxyBase
   shader_id_t shadowMapShader() const override;
 
   /** Only alpha-blended textures are translucent: cutout and opaque ones
-   * write an alpha of one. */
+   * (also those detected as opaque by TAlphaMode::Auto, if their vertex
+   * colors are opaque) write an alpha of one. */
   [[nodiscard]] bool isTransparent() const override { return m_params.alphaCutoff == 0.0f; }
 
   [[nodiscard]] bool supportsInstancing() const override { return true; }

@@ -12,9 +12,10 @@
  SPDX-License-Identifier: BSD-3-Clause
 */
 
-/** Tests of texture alpha modes (TAlphaMode): automatic detection, and
- *  rendering of alpha cutout textures, which must not hide what is behind
- *  their transparent parts in any drawing order, nor cast shadows there.
+/** Tests of texture alpha modes (TAlphaMode): automatic detection, rendering
+ *  of alpha cutout textures, which must not hide what is behind their
+ *  transparent parts in any drawing order, nor cast shadows there, and
+ *  opaque textures (detected by Auto) drawn as opaque objects.
  */
 
 #include <gtest/gtest.h>
@@ -23,11 +24,14 @@
 #include <mrpt/opengl/config.h>  // for MRPT_HAS_*
 #include <mrpt/viz/CBox.h>
 #include <mrpt/viz/CCamera.h>
+#include <mrpt/viz/CSetOfObjects.h>
 #include <mrpt/viz/CTexturedPlane.h>
 #include <mrpt/viz/Scene.h>
 
+#include <cmath>
 #include <functional>
 #include <memory>
+#include <vector>
 
 #include "render_pixel_utils.h"
 
@@ -76,22 +80,32 @@ TEST(TAlphaMode, AutoDetectionFromTheTexture)
   // No alpha: no cutout
   obj->assignImage(solidImage(0, 255, 0));
   EXPECT_EQ(obj->effectiveAlphaCutoff(), 0.0f);
+  EXPECT_EQ(obj->effectiveAlphaMode(), mrpt::viz::TAlphaMode::Opaque);
+
+  // Fully opaque alpha:
+  obj->assignImage(
+      solidImage(0, 255, 0), alphaImage([](int) { return static_cast<uint8_t>(255); }));
+  EXPECT_EQ(obj->effectiveAlphaMode(), mrpt::viz::TAlphaMode::Opaque);
 
   // Binary alpha: cutout
   obj->assignImage(solidImage(0, 255, 0), halfTransparent());
   EXPECT_GT(obj->effectiveAlphaCutoff(), 0.0f);
+  EXPECT_EQ(obj->effectiveAlphaMode(), mrpt::viz::TAlphaMode::Mask);
 
   // Smooth alpha gradient: blending
   obj->assignImage(
       solidImage(0, 255, 0), alphaImage([](int x) { return static_cast<uint8_t>(x * 30 + 20); }));
   EXPECT_EQ(obj->effectiveAlphaCutoff(), 0.0f);
+  EXPECT_EQ(obj->effectiveAlphaMode(), mrpt::viz::TAlphaMode::Blend);
 
   // Explicit modes override the detected one:
   obj->setAlphaMode(mrpt::viz::TAlphaMode::Mask);
   obj->setAlphaCutoff(0.3f);
   EXPECT_FLOAT_EQ(obj->effectiveAlphaCutoff(), 0.3f);
+  EXPECT_EQ(obj->effectiveAlphaMode(), mrpt::viz::TAlphaMode::Mask);
   obj->setAlphaMode(mrpt::viz::TAlphaMode::Opaque);
   EXPECT_LT(obj->effectiveAlphaCutoff(), 0.0f);
+  EXPECT_EQ(obj->effectiveAlphaMode(), mrpt::viz::TAlphaMode::Opaque);
 }
 
 #if MRPT_HAS_OPENGL && MRPT_HAS_EGL
@@ -247,6 +261,161 @@ TEST(TAlphaMode, CutoutPartsCastNoShadows)
     {
       EXPECT_NEAR(underTransparent, underOpaque, 20);
     }
+  }
+}
+
+namespace
+{
+/** Copies (at different places) of one plane with the given texture, seen
+ *  from above. Returns the number of instanced draw calls. */
+size_t instancedDrawCallsOfCopies(
+    mrpt::opengl::CFBORender& r, const std::function<void(mrpt::viz::CTexturedPlane&)>& setTexture)
+{
+  auto scene = mrpt::viz::Scene::Create();
+  auto plane = mrpt::viz::CTexturedPlane::Create(-0.3f, 0.3f, -0.3f, 0.3f);
+  plane->enableLighting(false);
+  setTexture(*plane);
+  for (int i = 0; i < 3; i++)
+  {
+    auto grp = mrpt::viz::CSetOfObjects::Create();
+    grp->insert(plane);
+    grp->setLocation(-0.7 + 0.7 * i, 0, 0);
+    scene->insert(grp);
+  }
+  auto& cam = scene->getViewport()->getCamera();
+  cam.setPointingAt(0, 0, 0);
+  cam.setZoomDistance(5.0f);
+  cam.setAzimuthDegrees(-90);
+  cam.setElevationDegrees(90);
+
+  mrpt::img::CImage frame(W, H, mrpt::img::CH_RGB);
+  r.render_RGB(*scene, frame);
+  return r.compiledScene()->getViewport("main")->lastRenderStats().numInstancedDrawCalls;
+}
+
+double srgbToLinear(double c)
+{
+  c /= 255.0;
+  return c <= 0.04045 ? c / 12.92 : std::pow((c + 0.055) / 1.055, 2.4);
+}
+
+double linearToSrgb(double c)
+{
+  const double v = c <= 0.0031308 ? c * 12.92 : 1.055 * std::pow(c, 1 / 2.4) - 0.055;
+  return 255.0 * v;
+}
+
+/** A half-transparent red quad over a large gray textured ground, seen from a
+ *  camera much closer to the ground center than to the quad (so a depth sort
+ *  of both by their centers would draw the quad first). Returns the color at
+ *  the quad center. */
+RGB quadOverGround(mrpt::opengl::CFBORender& r, const mrpt::viz::CTexturedPlane::Ptr& quad)
+{
+  auto scene = mrpt::viz::Scene::Create();
+  scene->getViewport()->setCustomBackgroundColor({0.0f, 0.0f, 1.0f});
+
+  auto ground = mrpt::viz::CTexturedPlane::Create(-50, 50, -50, 50);
+  ground->assignImage(solidImage(128, 128, 128));
+  ground->enableLighting(false);
+  scene->insert(ground);
+
+  quad->setPlaneCorners(-2, 2, -2, 2);
+  quad->setLocation(20, 0, 0.5);
+  quad->enableLighting(false);
+  scene->insert(quad);
+
+  auto& cam = scene->getViewport()->getCamera();
+  cam.setPointingAt(20, 0, 0.5);
+  cam.setZoomDistance(18.0f);
+  cam.setAzimuthDegrees(180);
+  cam.setElevationDegrees(30);
+
+  mrpt::img::CImage frame(W, H, mrpt::img::CH_RGB);
+  r.render_RGB(*scene, frame);
+  return pixelRGB(frame, W / 2, H / 2);
+}
+}  // namespace
+
+// Copies of opaque textures (also detected by Auto, with RGB textures or an
+// alpha channel without transparent pixels) are drawn instanced, as opaque
+// objects:
+TEST(TAlphaMode, AutoOpaqueTexturesAreDrawnAsOpaque)
+{
+  auto r = makeRenderer();
+  if (!r)
+  {
+    GTEST_SKIP() << "No offscreen rendering context available";
+  }
+  EXPECT_GT(
+      instancedDrawCallsOfCopies(
+          *r, [](mrpt::viz::CTexturedPlane& p) { p.assignImage(solidImage(0, 255, 0)); }),
+      0U);
+  EXPECT_GT(
+      instancedDrawCallsOfCopies(
+          *r,
+          [](mrpt::viz::CTexturedPlane& p)
+          {
+            p.assignImage(
+                solidImage(0, 255, 0), alphaImage([](int) { return static_cast<uint8_t>(255); }));
+          }),
+      0U);
+  // Blended textures and translucent vertex colors are not:
+  EXPECT_EQ(
+      instancedDrawCallsOfCopies(
+          *r,
+          [](mrpt::viz::CTexturedPlane& p)
+          {
+            p.assignImage(
+                solidImage(0, 255, 0), alphaImage([](int) { return static_cast<uint8_t>(128); }));
+          }),
+      0U);
+  EXPECT_EQ(
+      instancedDrawCallsOfCopies(
+          *r,
+          [](mrpt::viz::CTexturedPlane& p)
+          {
+            p.assignImage(solidImage(0, 255, 0));
+            p.setColor_u8(0xff, 0xff, 0xff, 0x80);
+          }),
+      0U);
+}
+
+// A translucent object is blended over a large ground with an opaque texture
+// (Auto alpha mode), whatever their distances to the camera:
+TEST(TAlphaMode, TranslucentObjectOverAutoOpaqueGround)
+{
+  auto r = makeRenderer();
+  if (!r)
+  {
+    GTEST_SKIP() << "No offscreen rendering context available";
+  }
+  // Half of the red quad, half of the gray ground (blended in linear space):
+  const double a = 128.0 / 255.0;
+  const double groundLin = srgbToLinear(128);
+  const RGB expected{
+      static_cast<int>(std::lround(linearToSrgb(a + (1 - a) * groundLin))),
+      static_cast<int>(std::lround(linearToSrgb((1 - a) * groundLin))),
+      static_cast<int>(std::lround(linearToSrgb((1 - a) * groundLin)))};
+
+  // Opaque texture, translucent vertex color:
+  {
+    auto quad = mrpt::viz::CTexturedPlane::Create();
+    quad->assignImage(solidImage(0xff, 0xff, 0xff));
+    quad->setColor_u8(0xff, 0x00, 0x00, 0x80);
+    const RGB c = quadOverGround(*r, quad);
+    EXPECT_TRUE(isNear(c, expected, 3))
+        << "got (" << c.r << "," << c.g << "," << c.b << "), expected (" << expected.r << ","
+        << expected.g << "," << expected.b << ")";
+  }
+  // Translucent texture (blended by Auto):
+  {
+    auto quad = mrpt::viz::CTexturedPlane::Create();
+    quad->assignImage(
+        solidImage(0xff, 0x00, 0x00), alphaImage([](int) { return static_cast<uint8_t>(128); }));
+    const RGB c = quadOverGround(*r, quad);
+    EXPECT_TRUE(isNear(c, expected, 3))
+        << "got (" << c.r << "," << c.g << "," << c.b << "), expected (" << expected.r << ","
+        << expected.g << "," << expected.b << ")";
   }
 }
 

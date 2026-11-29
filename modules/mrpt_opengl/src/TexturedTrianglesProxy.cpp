@@ -77,8 +77,17 @@ void TexturedTrianglesProxy::compile(const CVisualObject* sourceObj)
   // Call base class to upload vertex/normal/color/texcoord data
   TexturedTrianglesProxyBase::compile(sourceObj);
 
-  // Create/update texture from source image
   const auto* texTriObj = dynamic_cast<const VisualObjectParams_TexturedTriangles*>(sourceObj);
+
+  // Opaque textures (detected by TAlphaMode::Auto) with opaque vertex colors
+  // are drawn as opaque objects, not alpha blended:
+  if (texTriObj && m_params.alphaCutoff == 0.0f && !m_transparent &&
+      texTriObj->effectiveAlphaMode() == TAlphaMode::Opaque)
+  {
+    m_params.alphaCutoff = -1.0f;
+  }
+
+  // Create/update texture from source image
   if (texTriObj)
   {
     if (texTriObj->textureImageHasBeenAssigned())
@@ -103,42 +112,8 @@ void TexturedTrianglesProxy::compile(const CVisualObject* sourceObj)
 
 void TexturedTrianglesProxy::updateBuffers(const CVisualObject* sourceObj)
 {
-#if MRPT_HAS_OPENGL || MRPT_HAS_EGL
-  MRPT_START
-
-  if (!sourceObj)
-  {
-    return;
-  }
-
-  // Update cached parameters
-  extractTextureParams(sourceObj);
-
-  // Update buffers via base class
-  TexturedTrianglesProxyBase::updateBuffers(sourceObj);
-
-  // Update texture if image changed
-  const auto* texTriObj = dynamic_cast<const VisualObjectParams_TexturedTriangles*>(sourceObj);
-  if (texTriObj)
-  {
-    if (texTriObj->textureImageHasBeenAssigned())
-    {
-      updateTexture(texTriObj);
-    }
-    if (texTriObj->normalMapHasBeenAssigned())
-    {
-      updateNormalMapTexture(texTriObj);
-    }
-    if (texTriObj->emissiveMapHasBeenAssigned())
-    {
-      updateEmissiveMapTexture(texTriObj);
-    }
-    updateDetailMapTextures(texTriObj);
-  }
-  assignDefaultTexturesIfMissing();
-
-  MRPT_END
-#endif
+  // compile() already updates the parameters, buffers and textures:
+  compile(sourceObj);
 }
 
 void TexturedTrianglesProxy::render(const RenderContext& rc) const
