@@ -184,6 +184,11 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
           "alphaCutoff",
           "normalMapSampler",
           "emissiveMapSampler",
+          "detailMapEnabled",
+          "detailMapSampler",
+          "detailNormalMapEnabled",
+          "detailNormalMapSampler",
+          "detailUVScale",
           "materialSpecular",
           "materialSpecularExponent",
           "materialEmissive",
@@ -207,7 +212,8 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
       fragment_shader =
 #include "../shaders/textured-triangles-no-light.f.glsl"
           ;
-      uniforms = {"pmv_matrix", "textureSampler", "alphaCutoff"};
+      uniforms = {"pmv_matrix",       "textureSampler",   "alphaCutoff",
+                  "detailMapEnabled", "detailMapSampler", "detailUVScale"};
       attribs = {"position", "vertexColor", "vertexUV"};
       break;
 
@@ -359,6 +365,11 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
           "alphaCutoff",
           "normalMapSampler",
           "emissiveMapSampler",
+          "detailMapEnabled",
+          "detailMapSampler",
+          "detailNormalMapEnabled",
+          "detailNormalMapSampler",
+          "detailUVScale",
           "fog_enabled",
           "fog_color",
           "fog_near",

@@ -26,11 +26,17 @@ uniform lowp sampler2D textureSampler;
 uniform mediump float alphaCutoff; // >0: cutout, <0: opaque, 0: blend
 uniform lowp sampler2D normalMapSampler;
 uniform lowp sampler2D emissiveMapSampler;
+// Detail maps, tiled at frag_detailUV (see assignDetailMap()):
+uniform bool detailMapEnabled;
+uniform mediump sampler2D detailMapSampler;
+uniform bool detailNormalMapEnabled;
+uniform mediump sampler2D detailNormalMapSampler;
 
 in highp vec3 frag_position, frag_normal;
 in mediump vec2 frag_UV; // Interpolated UV texture coords
 in lowp vec4 frag_vertexColor;
 in highp vec4 frag_tangent;
+in highp vec2 frag_detailUV;
 
 void main()
 {
@@ -46,6 +52,16 @@ void main()
     // Texture images have their first row at v=0, so the image "up" direction
     // (+Y in OpenGL-convention normal maps) runs along -v:
     tangentNormal.y = -tangentNormal.y;
+    if (detailNormalMapEnabled)
+    {
+        highp vec3 detailNormal = texture(detailNormalMapSampler, frag_detailUV).rgb * 2.0 - 1.0;
+        detailNormal.y = -detailNormal.y;
+        // Reoriented normal mapping: rotate the detail normal by the rotation
+        // that takes (0,0,1) to the main normal.
+        highp vec3 t = normalize(tangentNormal) + vec3(0.0, 0.0, 1.0);
+        highp vec3 u = normalize(detailNormal) * vec3(-1.0, -1.0, 1.0);
+        tangentNormal = t * dot(t, u) / max(t.z, 1e-4) - u;
+    }
     highp vec3 normal = normalize(TBN * tangentNormal);
 
     highp vec3 cam2frag = cam_position - frag_position;
@@ -118,7 +134,12 @@ void main()
     }
 
     // material texture color:
-    lowp vec4 texCol = texture(textureSampler, frag_UV) * frag_vertexColor;
+    mediump vec4 texCol = texture(textureSampler, frag_UV) * frag_vertexColor;
+    if (detailMapEnabled)
+    {
+        // A detail value of 0.5 keeps the color:
+        texCol.rgb *= 2.0 * texture(detailMapSampler, frag_detailUV).rgb;
+    }
     // alphaCutoff > 0: cutout (discard, and keep the rest opaque);
     // < 0: opaque; 0: alpha blending.
     if (texCol.a < alphaCutoff)

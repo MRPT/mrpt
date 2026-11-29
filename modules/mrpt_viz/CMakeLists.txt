@@ -103,6 +103,7 @@ set(LIB_UNIT_TEST_SOURCES
   tests/CPolyhedron_unittest.cpp
   tests/CSerializable_unittest.cpp
   tests/CVisualObject_unittest.cpp
+  tests/DetailMaps_unittest.cpp
   tests/ChangeTracking_unittest.cpp
   tests/legacy_serialization_unittest.cpp
   tests/MiscVisualObjects_unittest.cpp
