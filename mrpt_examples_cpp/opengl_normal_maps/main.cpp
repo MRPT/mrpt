@@ -15,12 +15,15 @@
 /**
  * \example opengl_normal_maps
  *
- * \brief Example showing normal map textures on 3D planes.
+ * \brief Example showing normal maps and detail maps on textured surfaces.
  *
  * This example demonstrates the use of normal maps for enhanced lighting
  * on textured surfaces. The scene shows:
  * - An asphalt ground plane (with normal map)
  * - Two brick walls side by side: one without a normal map, one with it
+ * - A large terrain around them, whose single low-resolution texture is
+ *   blurry up close: press "D" to cycle its detail maps (none, detail color
+ *   map, detail color and normal maps), small textures tiled every 2 meters
  * - A skybox
  * - Hemispheric ambient lighting
  *
@@ -33,15 +36,21 @@
 #include <mrpt/gui/CDisplayWindow3D.h>
 #include <mrpt/img/CImage.h>
 #include <mrpt/img/TColor.h>
+#include <mrpt/math/CMatrixDynamic.h>
 #include <mrpt/system/filesystem.h>
+#include <mrpt/viz/CMesh.h>
 #include <mrpt/viz/CSkyBox.h>
 #include <mrpt/viz/CText.h>
 #include <mrpt/viz/CTexturedPlane.h>
 #include <mrpt/viz/Viewport.h>
 
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
 #include <iostream>
 #include <string>
 #include <thread>
+#include <vector>
 
 namespace
 {
@@ -54,13 +63,20 @@ const char* URL_ASPHALT_COLOR =
     "Asphalt01_1K_BaseColor.png";
 const char* URL_ASPHALT_NORMAL =
     "https://mrpt.github.io/mvsim-models/textures-cgbookcase/"
-    "Asphalt01_1K_Normal.png";
+    "Asphalt01_1K_NormalGL.png";
 const char* URL_BRICK_COLOR =
     "https://mrpt.github.io/mvsim-models/textures-cgbookcase/"
     "BrickWall01_1K_BaseColor.png";
 const char* URL_BRICK_NORMAL =
     "https://mrpt.github.io/mvsim-models/textures-cgbookcase/"
-    "BrickWall01_1K_Normal.png";
+    "BrickWall01_1K_NormalGL.png";
+// Terrain detail maps:
+const char* URL_DIRT_COLOR =
+    "https://mrpt.github.io/mvsim-models/textures-cgbookcase/"
+    "Dirt02_1K_BaseColor.png";
+const char* URL_DIRT_NORMAL =
+    "https://mrpt.github.io/mvsim-models/textures-cgbookcase/"
+    "Dirt02_1K_NormalGL.png";
 
 // Skybox
 const char* URL_SKYBOX_ZIP = "https://mrpt.github.io/mvsim-models/skyboxes/SunSet.zip";
@@ -83,10 +99,12 @@ void downloadFile(const std::string& url, const std::string& destPath)
   int ret = ::system(mrpt::format(R"(wget  "%s" -O "%s")", url.c_str(), destPath.c_str()).c_str());
   if (ret != 0)
   {
-    ret = ::system(mrpt::format(R"(wget  "%s" -o "%s")", url.c_str(), destPath.c_str()).c_str());
+    ret = ::system(mrpt::format(R"(curl -fL "%s" -o "%s")", url.c_str(), destPath.c_str()).c_str());
   }
   if (ret != 0)
   {
+    // Do not leave an empty or partial file behind:
+    mrpt::system::deleteFile(destPath);
     THROW_EXCEPTION_FMT("Could not download file: %s", url.c_str());
   }
 }
@@ -120,6 +138,154 @@ void downloadSkybox()
 }
 
 // ---------------------------------------------------------------------------
+// Terrain: a large mesh with a single low-resolution texture over all of it,
+// as usual in simulations of large outdoor areas. Up close, it looks blurry:
+// detail maps (small textures tiled many times) add the missing fine grain.
+// ---------------------------------------------------------------------------
+constexpr float TERRAIN_HALF_SIZE = 60.0f;  // [m]
+constexpr float DETAIL_TILE_SIZE = 2.0f;    // [m]
+
+// Pseudo-random value in [0,1] for each integer lattice point
+double latticeNoise(int ix, int iy)
+{
+  uint32_t h = static_cast<uint32_t>(ix) * 374761393U + static_cast<uint32_t>(iy) * 668265263U;
+  h = (h ^ (h >> 13U)) * 1274126177U;
+  return static_cast<double>((h ^ (h >> 16U)) & 0xffffU) / 65535.0;
+}
+
+// Smooth noise in [0,1], with features of about 1 unit and smaller
+double fractalNoise(double x, double y)
+{
+  double sum = 0;
+  double amplitude = 0.5;
+  for (int octave = 0; octave < 4; octave++)
+  {
+    const double fx = std::floor(x);
+    const double fy = std::floor(y);
+    const int ix = static_cast<int>(fx);
+    const int iy = static_cast<int>(fy);
+    const double tx = (x - fx) * (x - fx) * (3 - 2 * (x - fx));
+    const double ty = (y - fy) * (y - fy) * (3 - 2 * (y - fy));
+    const double a = latticeNoise(ix, iy) + tx * (latticeNoise(ix + 1, iy) - latticeNoise(ix, iy));
+    const double b =
+        latticeNoise(ix, iy + 1) + tx * (latticeNoise(ix + 1, iy + 1) - latticeNoise(ix, iy + 1));
+    sum += amplitude * (a + ty * (b - a));
+    amplitude *= 0.5;
+    x *= 2;
+    y *= 2;
+  }
+  return sum / 0.9375;
+}
+
+// Flat (just below the asphalt) around the walls, and hills further away
+double terrainHeight(double x, double y)
+{
+  const double w = std::clamp((std::hypot(x, y) - 12.0) / 15.0, 0.0, 1.0);
+  return -0.05 + w * w * 5.0 * fractalNoise(x / 20.0, y / 20.0);
+}
+
+// The terrain texture: a single 512x512 image (~23 cm per pixel) with grass
+// and dirt patches. CMesh texture rows run along +x, and columns along +y.
+mrpt::img::CImage terrainTexture()
+{
+  constexpr int N = 512;
+  mrpt::img::CImage im(N, N, mrpt::img::CH_RGB);
+  for (int row = 0; row < N; row++)
+  {
+    for (int col = 0; col < N; col++)
+    {
+      const double x = (row + 0.5) / N * 2 * TERRAIN_HALF_SIZE - TERRAIN_HALF_SIZE;
+      const double y = (col + 0.5) / N * 2 * TERRAIN_HALF_SIZE - TERRAIN_HALF_SIZE;
+      const double dirt = std::clamp((fractalNoise(x / 9, y / 9) - 0.4) * 4.0, 0.0, 1.0);
+      const double shade = 0.75 + 0.5 * fractalNoise(x / 1.5 + 100, y / 1.5);
+      const double rgb[3] = {
+          shade * (90 + dirt * (125 - 90)), shade * (110 + dirt * (105 - 110)),
+          shade * (50 + dirt * (80 - 50))};
+      for (int8_t c = 0; c < 3; c++)
+      {
+        im.at<uint8_t>(col, row, c) = static_cast<uint8_t>(std::clamp(rgb[c], 0.0, 255.0));
+      }
+    }
+  }
+  return im;
+}
+
+mrpt::viz::CMesh::Ptr makeTerrain()
+{
+  constexpr int N = 121;  // 1 m cells
+  mrpt::math::CMatrixFloat Z(N, N);
+  for (int i = 0; i < N; i++)
+  {
+    for (int j = 0; j < N; j++)
+    {
+      const double x = -TERRAIN_HALF_SIZE + 2.0 * TERRAIN_HALF_SIZE * i / (N - 1);
+      const double y = -TERRAIN_HALF_SIZE + 2.0 * TERRAIN_HALF_SIZE * j / (N - 1);
+      Z(i, j) = static_cast<float>(terrainHeight(x, y));
+    }
+  }
+  auto terrain = mrpt::viz::CMesh::Create(
+      false, -TERRAIN_HALF_SIZE, TERRAIN_HALF_SIZE, -TERRAIN_HALF_SIZE, TERRAIN_HALF_SIZE);
+  terrain->assignImageAndZ(terrainTexture(), Z);
+  terrain->enableTextureLinearInterpolation(true);
+  return terrain;
+}
+
+// Detail maps are usually grayscale, averaging 50% gray so they keep the
+// average color of the main texture. This converts a photo into one.
+mrpt::img::CImage toDetailMap(const mrpt::img::CImage& photo)
+{
+  const int w = static_cast<int>(photo.getWidth());
+  const int h = static_cast<int>(photo.getHeight());
+  std::vector<double> lum(static_cast<size_t>(w) * static_cast<size_t>(h));
+  double mean = 0;
+  for (int y = 0; y < h; y++)
+  {
+    for (int x = 0; x < w; x++)
+    {
+      const double l = 0.299 * photo.at<uint8_t>(x, y, 0) + 0.587 * photo.at<uint8_t>(x, y, 1) +
+                       0.114 * photo.at<uint8_t>(x, y, 2);
+      lum[static_cast<size_t>(y * w + x)] = l;
+      mean += l;
+    }
+  }
+  mean /= static_cast<double>(lum.size());
+
+  mrpt::img::CImage detail(w, h, mrpt::img::CH_GRAY);
+  for (int y = 0; y < h; y++)
+  {
+    for (int x = 0; x < w; x++)
+    {
+      // Value 128 for the mean, with the contrast enhanced:
+      const double v = 128.0 + 1.5 * 128.0 * (lum[static_cast<size_t>(y * w + x)] / mean - 1.0);
+      detail.at<uint8_t>(x, y) = static_cast<uint8_t>(std::clamp(v, 0.0, 255.0));
+    }
+  }
+  return detail;
+}
+
+// Detail modes cycled with the "D" key:
+const char* DETAIL_MODE_NAMES[3] = {"OFF", "detail color map", "detail color + normal maps"};
+
+void applyDetailMode(
+    mrpt::viz::CMesh& terrain,
+    int mode,
+    const mrpt::img::CImage& detailMap,
+    const mrpt::img::CImage& detailNormalMap)
+{
+  terrain.clearDetailMaps();
+  if (mode >= 1)
+  {
+    // Repetitions over the texture extension (here, the whole terrain):
+    const float reps = 2 * TERRAIN_HALF_SIZE / DETAIL_TILE_SIZE;
+    terrain.assignDetailMap(detailMap, {reps, reps});
+  }
+  if (mode >= 2)
+  {
+    terrain.assignDetailNormalMap(detailNormalMap);
+  }
+}
+
+// ---------------------------------------------------------------------------
 // Main demo
 // ---------------------------------------------------------------------------
 void TestNormalMaps()
@@ -129,6 +295,8 @@ void TestNormalMaps()
   downloadFile(URL_ASPHALT_NORMAL, "asphalt_normal.png");
   downloadFile(URL_BRICK_COLOR, "brick_color.png");
   downloadFile(URL_BRICK_NORMAL, "brick_normal.png");
+  downloadFile(URL_DIRT_COLOR, "dirt_color.png");
+  downloadFile(URL_DIRT_NORMAL, "dirt_normal.png");
   downloadSkybox();
 
   // -----------------------------------------------------------------------
@@ -241,6 +409,16 @@ void TestNormalMaps()
     theScene->insert(wall);
   }
 
+  // -----------------------------------------------------------------------
+  // Terrain around the scene, with detail maps
+  // -----------------------------------------------------------------------
+  const auto detailMap = toDetailMap(mrpt::img::CImage::LoadFromFile("dirt_color.png"));
+  const auto detailNormalMap = mrpt::img::CImage::LoadFromFile("dirt_normal.png");
+  auto terrain = makeTerrain();
+  int detailMode = 2;
+  applyDetailMode(*terrain, detailMode, detailMap, detailNormalMap);
+  theScene->insert(terrain);
+
   // IMPORTANT: unlock before adding 2D text messages
   win.unlockAccess3DScene();
 
@@ -257,6 +435,13 @@ void TestNormalMaps()
   fp2.vfont_scale = 13;
   win.addTextMessage(0.02, 0.04, "Left wall:  NO normal map", 1, fp2);
   win.addTextMessage(0.02, 0.08, "Right wall: WITH normal map", 2, fp2);
+  const auto showDetailMode = [&]()
+  {
+    win.addTextMessage(
+        0.02, 0.12, mrpt::format("Terrain: %s (press D to change)", DETAIL_MODE_NAMES[detailMode]),
+        3, fp2);
+  };
+  showDetailMode();
 
   // -----------------------------------------------------------------------
   // Camera
@@ -274,8 +459,10 @@ void TestNormalMaps()
   std::cout << "  Left wall : brick texture WITHOUT normal map\n";
   std::cout << "  Right wall: brick texture WITH normal map\n";
   std::cout << "  Ground           : asphalt WITH normal map\n";
+  std::cout << "  Terrain          : one low-resolution texture, plus detail maps\n";
   std::cout << "  Lights           : directional sun + warm point light\n";
-  std::cout << "\nPress ESC or any key to exit.\n";
+  std::cout << "\nZoom in close to the terrain, and press D to cycle its detail maps.\n";
+  std::cout << "Press ESC to exit.\n";
 
   // -----------------------------------------------------------------------
   // Event loop
@@ -291,6 +478,15 @@ void TestNormalMaps()
       if (key == mrpt::gui::MRPTK_ESCAPE)
       {
         break;
+      }
+      if (key == 'd' || key == 'D')
+      {
+        detailMode = (detailMode + 1) % 3;
+        win.get3DSceneAndLock();
+        applyDetailMode(*terrain, detailMode, detailMap, detailNormalMap);
+        win.unlockAccess3DScene();
+        showDetailMode();
+        win.forceRepaint();
       }
     }
   }
