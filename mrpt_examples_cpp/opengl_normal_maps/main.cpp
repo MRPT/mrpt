@@ -45,6 +45,7 @@
 #include <mrpt/viz/Viewport.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <iostream>
@@ -56,7 +57,8 @@ namespace
 {
 
 // ---------------------------------------------------------------------------
-// Texture URLs
+// Texture URLs. The material textures are from cgbookcase.com (CC0 1.0,
+// public domain), mirrored in the MVSim models repository.
 // ---------------------------------------------------------------------------
 const char* URL_ASPHALT_COLOR =
     "https://mrpt.github.io/mvsim-models/textures-cgbookcase/"
@@ -84,29 +86,33 @@ const char* SKYBOX_DIR = "./SunSet/";
 const char* SKYBOX_FILE_PATTERN = "./SunSet/SunSet%s.jpg";
 
 // ---------------------------------------------------------------------------
-// Helper: download a single file if not already present
+// Helper: downloads a file into the current directory, named as in the URL,
+// unless it is already there. Returns its local path.
 // ---------------------------------------------------------------------------
-void downloadFile(const std::string& url, const std::string& destPath)
+std::string downloadFile(const std::string& url)
 {
+  const std::string destPath = url.substr(url.find_last_of('/') + 1);
   if (mrpt::system::fileExists(destPath))
   {
-    return;
+    return destPath;
   }
 
   std::cout << "Downloading: " << url << " -> " << destPath << "\n";
 
-  // Try wget first, fall back to curl
-  int ret = ::system(mrpt::format(R"(wget  "%s" -O "%s")", url.c_str(), destPath.c_str()).c_str());
+  // Download to a temporary name, renamed only on success, so failed
+  // downloads do not leave a broken file behind. Try wget first, then curl:
+  const std::string tmpPath = destPath + ".part";
+  int ret = ::system(mrpt::format(R"(wget "%s" -O "%s")", url.c_str(), tmpPath.c_str()).c_str());
   if (ret != 0)
   {
-    ret = ::system(mrpt::format(R"(curl -fL "%s" -o "%s")", url.c_str(), destPath.c_str()).c_str());
+    ret = ::system(mrpt::format(R"(curl -fL "%s" -o "%s")", url.c_str(), tmpPath.c_str()).c_str());
   }
-  if (ret != 0)
+  if (ret != 0 || !mrpt::system::renameFile(tmpPath, destPath))
   {
-    // Do not leave an empty or partial file behind:
-    mrpt::system::deleteFile(destPath);
+    mrpt::system::deleteFile(tmpPath);
     THROW_EXCEPTION_FMT("Could not download file: %s", url.c_str());
   }
+  return destPath;
 }
 
 // ---------------------------------------------------------------------------
@@ -119,19 +125,8 @@ void downloadSkybox()
     return;
   }
 
-  std::cout << "Downloading skybox...\n";
-  int ret = ::system(mrpt::format("wget -q \"%s\" -O skybox.zip", URL_SKYBOX_ZIP).c_str());
-  if (ret != 0)
-  {
-    ret = ::system(mrpt::format("wget -q \"%s\" -o skybox.zip", URL_SKYBOX_ZIP).c_str());
-  }
-  if (ret != 0)
-  {
-    THROW_EXCEPTION("Could not download skybox zip.");
-  }
-
-  ret = ::system("unzip -q skybox.zip");
-  if (ret != 0)
+  const std::string zipFile = downloadFile(URL_SKYBOX_ZIP);
+  if (::system(mrpt::format(R"(unzip -q "%s")", zipFile.c_str()).c_str()) != 0)
   {
     THROW_EXCEPTION("Could not unzip skybox.");
   }
@@ -236,19 +231,22 @@ mrpt::img::CImage toDetailMap(const mrpt::img::CImage& photo)
 {
   const int w = static_cast<int>(photo.getWidth());
   const int h = static_cast<int>(photo.getHeight());
+  const bool isColor = photo.channels() >= 3;
   std::vector<double> lum(static_cast<size_t>(w) * static_cast<size_t>(h));
   double mean = 0;
   for (int y = 0; y < h; y++)
   {
     for (int x = 0; x < w; x++)
     {
-      const double l = 0.299 * photo.at<uint8_t>(x, y, 0) + 0.587 * photo.at<uint8_t>(x, y, 1) +
-                       0.114 * photo.at<uint8_t>(x, y, 2);
+      const double l = isColor ? 0.299 * photo.at<uint8_t>(x, y, 0) +
+                                     0.587 * photo.at<uint8_t>(x, y, 1) +
+                                     0.114 * photo.at<uint8_t>(x, y, 2)
+                               : photo.at<uint8_t>(x, y, 0);
       lum[static_cast<size_t>(y * w + x)] = l;
       mean += l;
     }
   }
-  mean /= static_cast<double>(lum.size());
+  mean = std::max(1.0, mean / static_cast<double>(lum.size()));
 
   mrpt::img::CImage detail(w, h, mrpt::img::CH_GRAY);
   for (int y = 0; y < h; y++)
@@ -264,7 +262,8 @@ mrpt::img::CImage toDetailMap(const mrpt::img::CImage& photo)
 }
 
 // Detail modes cycled with the "D" key:
-const char* DETAIL_MODE_NAMES[3] = {"OFF", "detail color map", "detail color + normal maps"};
+constexpr std::array<const char*, 3> DETAIL_MODE_NAMES = {
+    "OFF", "detail color map", "detail color + normal maps"};
 
 void applyDetailMode(
     mrpt::viz::CMesh& terrain,
@@ -291,12 +290,12 @@ void applyDetailMode(
 void TestNormalMaps()
 {
   // Download textures
-  downloadFile(URL_ASPHALT_COLOR, "asphalt_color.png");
-  downloadFile(URL_ASPHALT_NORMAL, "asphalt_normal.png");
-  downloadFile(URL_BRICK_COLOR, "brick_color.png");
-  downloadFile(URL_BRICK_NORMAL, "brick_normal.png");
-  downloadFile(URL_DIRT_COLOR, "dirt_color.png");
-  downloadFile(URL_DIRT_NORMAL, "dirt_normal.png");
+  const std::string asphaltColorFile = downloadFile(URL_ASPHALT_COLOR);
+  const std::string asphaltNormalFile = downloadFile(URL_ASPHALT_NORMAL);
+  const std::string brickColorFile = downloadFile(URL_BRICK_COLOR);
+  const std::string brickNormalFile = downloadFile(URL_BRICK_NORMAL);
+  const std::string dirtColorFile = downloadFile(URL_DIRT_COLOR);
+  const std::string dirtNormalFile = downloadFile(URL_DIRT_NORMAL);
   downloadSkybox();
 
   // -----------------------------------------------------------------------
@@ -367,8 +366,8 @@ void TestNormalMaps()
     auto ground = mrpt::viz::CTexturedPlane::Create(-halfSize, halfSize, -halfSize, halfSize);
     ground->enableLighting(true);
 
-    ground->assignImage(mrpt::img::CImage::LoadFromFile("asphalt_color.png"));
-    ground->assignNormalMap(mrpt::img::CImage::LoadFromFile("asphalt_normal.png"));
+    ground->assignImage(mrpt::img::CImage::LoadFromFile(asphaltColorFile));
+    ground->assignNormalMap(mrpt::img::CImage::LoadFromFile(asphaltNormalFile));
     ground->setTextureRepeat(4.0f, 4.0f);
 
     // Ground lies in XY plane at Z=0 by default — no pose change needed
@@ -388,10 +387,10 @@ void TestNormalMaps()
     auto wall = mrpt::viz::CTexturedPlane::Create(-wallW, wallW, 0.0f, wallH);
     wall->enableLighting(true);
 
-    wall->assignImage(mrpt::img::CImage::LoadFromFile("brick_color.png"));
+    wall->assignImage(mrpt::img::CImage::LoadFromFile(brickColorFile));
     if (withNormalMap)
     {
-      wall->assignNormalMap(mrpt::img::CImage::LoadFromFile("brick_normal.png"));
+      wall->assignNormalMap(mrpt::img::CImage::LoadFromFile(brickNormalFile));
     }
     wall->setTextureRepeat(4.0f, 1.5f);
 
@@ -412,8 +411,8 @@ void TestNormalMaps()
   // -----------------------------------------------------------------------
   // Terrain around the scene, with detail maps
   // -----------------------------------------------------------------------
-  const auto detailMap = toDetailMap(mrpt::img::CImage::LoadFromFile("dirt_color.png"));
-  const auto detailNormalMap = mrpt::img::CImage::LoadFromFile("dirt_normal.png");
+  const auto detailMap = toDetailMap(mrpt::img::CImage::LoadFromFile(dirtColorFile));
+  const auto detailNormalMap = mrpt::img::CImage::LoadFromFile(dirtNormalFile);
   auto terrain = makeTerrain();
   int detailMode = 2;
   applyDetailMode(*terrain, detailMode, detailMap, detailNormalMap);
@@ -438,7 +437,10 @@ void TestNormalMaps()
   const auto showDetailMode = [&]()
   {
     win.addTextMessage(
-        0.02, 0.12, mrpt::format("Terrain: %s (press D to change)", DETAIL_MODE_NAMES[detailMode]),
+        0.02, 0.12,
+        mrpt::format(
+            "Terrain: %s (press D to change)",
+            DETAIL_MODE_NAMES.at(static_cast<size_t>(detailMode))),
         3, fp2);
   };
   showDetailMode();
