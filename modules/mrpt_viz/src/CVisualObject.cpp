@@ -538,7 +538,7 @@ mrpt::math::TBoundingBoxf VisualObjectParams_TexturedTriangles::trianglesBoundin
 void VisualObjectParams_TexturedTriangles::writeToStreamTexturedObject(
     serialization::CArchive& out) const
 {
-  uint8_t ver = 6;
+  uint8_t ver = 7;
 
   out << ver;
   out << m_enableTransparency << m_textureInterpolate << m_textureUseMipMaps;
@@ -563,6 +563,18 @@ void VisualObjectParams_TexturedTriangles::writeToStreamTexturedObject(
   {
     out << m_emissiveMapImage;
   }
+  // v7: detail maps
+  out << m_detailMapAssigned;
+  if (m_detailMapAssigned)
+  {
+    out << m_detailMapImage;
+  }
+  out << m_detailNormalMapAssigned;
+  if (m_detailNormalMapAssigned)
+  {
+    out << m_detailNormalMapImage;
+  }
+  out << m_detailMapUVScale.x << m_detailMapUVScale.y;
 }
 
 void VisualObjectParams_TexturedTriangles::readFromStreamTexturedObject(serialization::CArchive& in)
@@ -579,6 +591,7 @@ void VisualObjectParams_TexturedTriangles::readFromStreamTexturedObject(serializ
     case 4:
     case 5:
     case 6:
+    case 7:
     {
       in >> m_enableTransparency >> m_textureInterpolate;
       if (version >= 3)
@@ -645,6 +658,21 @@ void VisualObjectParams_TexturedTriangles::readFromStreamTexturedObject(serializ
       else
       {
         m_emissiveMapAssigned = false;
+      }
+      clearDetailMaps();
+      if (version >= 7)
+      {
+        in >> m_detailMapAssigned;
+        if (m_detailMapAssigned)
+        {
+          in >> m_detailMapImage;
+        }
+        in >> m_detailNormalMapAssigned;
+        if (m_detailNormalMapAssigned)
+        {
+          in >> m_detailNormalMapImage;
+        }
+        in >> m_detailMapUVScale.x >> m_detailMapUVScale.y;
       }
     }
     break;
@@ -845,4 +873,51 @@ void VisualObjectParams_TexturedTriangles::assignEmissiveMap(mrpt::img::CImage&&
   m_emissiveMapAssigned = true;
 
   MRPT_END
+}
+
+void VisualObjectParams_TexturedTriangles::assignDetailMap(
+    const mrpt::img::CImage& img, const mrpt::math::TPoint2Df& uvScale)
+{
+  assignDetailMap(mrpt::img::CImage(img), uvScale);
+}
+
+void VisualObjectParams_TexturedTriangles::assignDetailMap(
+    mrpt::img::CImage&& img, const mrpt::math::TPoint2Df& uvScale)
+{
+  MRPT_START
+
+  ASSERT_GT_(uvScale.x, 0.0f);
+  ASSERT_GT_(uvScale.y, 0.0f);
+
+  CVisualObject::notifyChange();
+
+  m_detailMapImage = std::move(img);
+  m_detailMapAssigned = true;
+  m_detailMapUVScale = uvScale;
+
+  MRPT_END
+}
+
+void VisualObjectParams_TexturedTriangles::assignDetailNormalMap(const mrpt::img::CImage& img)
+{
+  assignDetailNormalMap(mrpt::img::CImage(img));
+}
+
+void VisualObjectParams_TexturedTriangles::assignDetailNormalMap(mrpt::img::CImage&& img)
+{
+  CVisualObject::notifyChange();
+
+  m_detailNormalMapImage = std::move(img);
+  m_detailNormalMapAssigned = true;
+}
+
+void VisualObjectParams_TexturedTriangles::clearDetailMaps()
+{
+  CVisualObject::notifyChange();
+
+  m_detailMapAssigned = false;
+  m_detailMapImage = mrpt::img::CImage();
+  m_detailNormalMapAssigned = false;
+  m_detailNormalMapImage = mrpt::img::CImage();
+  m_detailMapUVScale = {1.0f, 1.0f};
 }

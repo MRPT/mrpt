@@ -85,6 +85,12 @@ static constexpr int EMISSIVE_MAP_TEXTURE_UNIT = 5;
 // Use GL_TEXTURE6 for the cube shadow maps of point/spot lights:
 static constexpr int POINT_SHADOW_MAP_TEXTURE_UNIT = 6;
 
+// Use GL_TEXTURE7 for detail (tiled) color maps of textured triangles:
+static constexpr int DETAIL_MAP_TEXTURE_UNIT = 7;
+
+// Use GL_TEXTURE8 for detail (tiled) normal maps of textured triangles:
+static constexpr int DETAIL_NORMAL_MAP_TEXTURE_UNIT = 8;
+
 /** First of the 4 consecutive vertex attribute locations of the per-instance
  * model matrix (a mat4, one column per location) of the triangle shaders.
  * Outside instanced draws, its arrays are disabled and their constant value is
