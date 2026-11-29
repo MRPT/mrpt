@@ -201,10 +201,11 @@ mrpt::viz::CTexturedPlane::Ptr grayPlane(uint8_t gray, bool lit)
 
 /** A flat CMesh spanning [-1,1]^2 with a solid texture. Its texture
  *  coordinates are mirrored with respect to the plane: u along +y, v along
- *  +x. */
-mrpt::viz::CMesh::Ptr grayMesh(uint8_t gray, bool lit)
+ *  +x (or -x, with reversedX, which also makes its triangles clockwise). */
+mrpt::viz::CMesh::Ptr grayMesh(uint8_t gray, bool lit, bool reversedX = false)
 {
-  auto mesh = mrpt::viz::CMesh::Create(false, -1.0f, 1.0f, -1.0f, 1.0f);
+  const float x0 = reversedX ? 1.0f : -1.0f;
+  auto mesh = mrpt::viz::CMesh::Create(false, x0, -x0, -1.0f, 1.0f);
   mrpt::math::CMatrixFloat Z(8, 8);
   Z.setZero();
   mesh->assignImageAndZ(solidImage(gray, gray, gray), Z);
@@ -444,7 +445,8 @@ TEST(CFBORender, DetailMapKeepsMeanBrightness)
 
 // A dome detail normal map is lit on the side facing the light, for lights
 // from +X and +Y (green-up convention), with plane and CMesh texture
-// coordinates (the latter, mirrored), alone or over a main normal map:
+// coordinates (the latter, mirrored), alone or over a main normal map. Also
+// on a mesh with clockwise triangles, since the relief follows the normals:
 TEST(CFBORender, DetailNormalMapShading)
 {
   auto r = makeRenderer();
@@ -460,18 +462,17 @@ TEST(CFBORender, DetailNormalMapShading)
 
   for (const bool shadows : {false, true})
   {
-    for (const bool mesh : {false, true})
+    for (const std::string kind : {"plane", "mesh", "reversed mesh"})
     {
-      const auto makeObj = [mesh]() -> mrpt::viz::CVisualObject::Ptr
+      const auto makeObj = [&kind]() -> mrpt::viz::CVisualObject::Ptr
       {
-        if (mesh)
+        if (kind == "plane")
         {
-          return grayMesh(200, true);
+          return grayPlane(200, true);
         }
-        return grayPlane(200, true);
+        return grayMesh(200, true, kind == "reversed mesh");
       };
-      const std::string name =
-          std::string(mesh ? "mesh" : "plane") + " shadows=" + (shadows ? "1" : "0");
+      const std::string name = kind + " shadows=" + (shadows ? "1" : "0");
       auto obj = makeObj();
       auto* tt = dynamic_cast<mrpt::viz::VisualObjectParams_TexturedTriangles*>(obj.get());
       ASSERT_TRUE(tt != nullptr);
