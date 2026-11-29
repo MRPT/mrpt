@@ -844,8 +844,7 @@ shader_id_t TrianglesProxyBase::selectShader(bool isShadowMapPass) const
 
 std::array<float, 4> mrpt::opengl::triangleTangent(const mrpt::viz::TTriangle& t)
 {
-  // Tangent and bitangent (directions of increasing u and v) from the edge
-  // vectors and UV deltas:
+  // Tangent (direction of increasing u) from the edge vectors and UV deltas:
   const TVector3Df e1 = t.vertex(1) - t.vertex(0);
   const TVector3Df e2 = t.vertex(2) - t.vertex(0);
   const float du1 = t.u(1) - t.u(0);
@@ -857,19 +856,14 @@ std::array<float, 4> mrpt::opengl::triangleTangent(const mrpt::viz::TTriangle& t
   {
     return {1.0f, 0.0f, 0.0f, 1.0f};  // degenerate UV: arbitrary tangent
   }
-  const float r = 1.0f / det;
-  const TVector3Df tangent = (e1 * dv2 - e2 * dv1) * r;
-  const TVector3Df bitangent = (e2 * du1 - e1 * du2) * r;
+  const TVector3Df tangent = (e1 * dv2 - e2 * dv1) * (1.0f / det);
 
-  // Handedness: whether the bitangent agrees with cross(N, T) (mirrored
-  // mappings need it flipped), with N the face normal on the side of the
-  // vertex normals, which the shaders use, whatever the triangle winding:
-  TVector3Df n = e1.cross(e2);
-  if (n.dot(t.vertices[0].normal + t.vertices[1].normal + t.vertices[2].normal) < 0)
-  {
-    n = -n;
-  }
-  const float handedness = n.cross(tangent).dot(bitangent) < 0 ? -1.0f : 1.0f;
+  // Handedness: whether the bitangent (increasing v) agrees with cross(N, T).
+  // Since cross(T, B) = cross(e1, e2) / det, that is the sign of det, flipped
+  // if the vertex normals the shaders use are on the back side of the winding:
+  const float side =
+      e1.cross(e2).dot(t.vertices[0].normal + t.vertices[1].normal + t.vertices[2].normal);
+  const float handedness = ((side < 0) != (det < 0)) ? -1.0f : 1.0f;
   return {tangent.x, tangent.y, tangent.z, handedness};
 }
 
@@ -987,7 +981,7 @@ void TexturedTrianglesProxyBase::compile(const mrpt::viz::CVisualObject* sourceO
   glEnableVertexAttribArray(3);
   glVertexAttribPointer(3, 2, GL_FLOAT, GL_FALSE, sizeof(mrpt::math::TPoint2Df), nullptr);
 
-  // Attribute 4: tangent (vec3) for normal mapping
+  // Attribute 4: tangent (vec4: xyz, and the handedness in w) for normal mapping
   m_tangentBuffer.createOnce();
   m_tangentBuffer.bind();
   m_tangentBuffer.allocate(tangents.data(), static_cast<int>(sizeof(float) * tangents.size()));

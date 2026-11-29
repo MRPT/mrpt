@@ -554,14 +554,14 @@ class TrianglesProxyBase : public RenderableProxy
  * as (x,y,z), and its handedness (+1 or -1) as w, for normal mapping.
  *
  * The textured triangle shaders build the bitangent as cross(N, T) * w, with N
- * the interpolated vertex normal, so the handedness is computed with the face
- * normal on the side of the vertex normals (as is, if they are zero). Hence,
- * it does not depend on the triangle winding. A degenerate mapping gives
- * (1,0,0,1).
+ * the interpolated vertex normal, so the handedness is computed with the
+ * vertex normals, not with the triangle winding. If the vertex normals sum to
+ * zero, the winding decides; if they lie on both sides of the face, their sum
+ * (the normal at the centroid) decides. A degenerate mapping gives (1,0,0,1).
  *
  * \ingroup mrpt_opengl_grp
  */
-std::array<float, 4> triangleTangent(const mrpt::viz::TTriangle& t);
+[[nodiscard]] std::array<float, 4> triangleTangent(const mrpt::viz::TTriangle& t);
 
 /** Specialization for proxies that render textured triangles.
  *

@@ -446,7 +446,8 @@ mirrored UV mappings and for triangles whose winding disagrees with their
 normals (e.g. a CMesh with a decreasing X or Y range).
 
 **GPU pipeline**: The vertex shader transforms the tangent vector to
-world space (attribute location 4) and passes it to the fragment shader.
+world space (attribute location 4) and passes it to the fragment shader,
+flipping w if the model matrix is mirrored (negative determinant).
 The fragment shader:
 
 1. Re-orthogonalizes T with respect to N via Gram-Schmidt.

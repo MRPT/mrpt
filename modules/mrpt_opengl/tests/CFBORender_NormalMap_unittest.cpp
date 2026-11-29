@@ -17,6 +17,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <mrpt/core/config.h>  // MRPT_IS_BIG_ENDIAN
 #include <mrpt/math/CMatrixDynamic.h>
 #include <mrpt/opengl/CFBORender.h>
 #include <mrpt/opengl/config.h>  // for MRPT_HAS_*
@@ -33,6 +34,7 @@
 #include <memory>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "render_pixel_utils.h"
 
@@ -108,12 +110,14 @@ mrpt::img::CImage domeNormalMap()
 /** Objects spanning [-1,1]^2 with up normals, to be tested: */
 enum class Surface
 {
-  Plane,          //!< CTexturedPlane
-  MirroredUV,     //!< triangles with the texture u/v axes swapped
-  ClockwiseTris,  //!< triangles wound clockwise seen from above
-  Mesh,           //!< CMesh (u along +y, v along +x)
-  MeshReversedX,  //!< CMesh with a decreasing x range (clockwise triangles)
-  MeshReversedY   //!< CMesh with a decreasing y range (clockwise triangles)
+  Plane,              //!< CTexturedPlane (u along +x, v along +y)
+  MirroredPlane,      //!< CTexturedPlane, mirrored by its scale (-1,1,1)
+  MirroredUV,         //!< triangles with u along +y, v along +x
+  ClockwiseTris,      //!< triangles wound clockwise seen from above, mapped as Plane
+  ClockwiseTangents,  //!< ClockwiseTris, with per-vertex tangents
+  Mesh,               //!< CMesh (u along +y, v along +x)
+  MeshReversedX,      //!< CMesh with a decreasing x range (clockwise triangles)
+  MeshReversedY       //!< CMesh with a decreasing y range (clockwise triangles)
 };
 
 /** Renders a white square (with or without the dome normal map) seen from
@@ -138,7 +142,7 @@ mrpt::img::CImage renderPlane(
   lp.ambient = 0.05f;
   vp->enableShadowCasting(shadows);
 
-  if (surface == Surface::Plane)
+  if (surface == Surface::Plane || surface == Surface::MirroredPlane)
   {
     auto plane = mrpt::viz::CTexturedPlane::Create(-1, 1, -1, 1);
     plane->enableLighting(true);
@@ -147,13 +151,20 @@ mrpt::img::CImage renderPlane(
     {
       plane->assignNormalMap(domeNormalMap());
     }
+    if (surface == Surface::MirroredPlane)
+    {
+      plane->setScale(-1.0f, 1.0f, 1.0f);
+    }
     scene->insert(plane);
   }
-  else if (surface == Surface::MirroredUV || surface == Surface::ClockwiseTris)
+  else if (
+      surface == Surface::MirroredUV || surface == Surface::ClockwiseTris ||
+      surface == Surface::ClockwiseTangents)
   {
     const bool mirrored = surface == Surface::MirroredUV;
+    const bool withTangents = surface == Surface::ClockwiseTangents;
     auto obj = mrpt::viz::CSetOfTexturedTriangles::Create();
-    const auto addTri = [&obj, mirrored](std::array<mrpt::math::TPoint2Df, 3> xy)
+    const auto addTri = [&obj, mirrored, withTangents](std::array<mrpt::math::TPoint2Df, 3> xy)
     {
       if (!mirrored)
       {
@@ -170,9 +181,12 @@ mrpt::img::CImage renderPlane(
         }
         else
         {
-          // As in CTexturedPlane:
-          t.vertices[i].uv = {(xy[i].x + 1) * 0.5f, (1 - xy[i].y) * 0.5f};
+          t.vertices[i].uv = {(xy[i].x + 1) * 0.5f, (xy[i].y + 1) * 0.5f};
         }
+      }
+      if (withTangents)
+      {
+        t.computeTangents();
       }
       t.setColor(mrpt::img::TColor(0xff, 0xff, 0xff));
       obj->insertTriangle(t);
@@ -287,24 +301,43 @@ RGB renderColoredPlaneCenter(mrpt::opengl::CFBORender& r, bool shadows)
 
 TEST(CFBORender, NormalMapDomeLitFromLightSide) { checkDomeShading(false); }
 
-TEST(CFBORender, NormalMapDomeLitFromLightSideWithShadows) { checkDomeShading(true); }
+TEST(CFBORender, NormalMapDomeLitFromLightSideWithShadows)
+{
+#if MRPT_IS_BIG_ENDIAN
+  GTEST_SKIP() << "Shadows rendering not tested on big-endian hosts";
+#endif
+  checkDomeShading(true);
+}
 
 TEST(CFBORender, NormalMapDomeLitFromLightSideMirroredUV)
 {
   checkDomeShading(false, Surface::MirroredUV);
 }
 
+// A mirrored model matrix mirrors the relief too, keeping it lit correctly:
+TEST(CFBORender, NormalMapDomeLitFromLightSideMirroredScale)
+{
+  checkDomeShading(false, Surface::MirroredPlane);
+}
+
 // The relief follows the vertex normals, not the triangle winding:
 TEST(CFBORender, NormalMapDomeLitFromLightSideClockwise)
 {
   checkDomeShading(false, Surface::ClockwiseTris);
+  SCOPED_TRACE("with per-vertex tangents");
+  checkDomeShading(false, Surface::ClockwiseTangents);
 }
 
 TEST(CFBORender, NormalMapDomeLitFromLightSideOnMesh)
 {
-  for (const auto s : {Surface::Mesh, Surface::MeshReversedX, Surface::MeshReversedY})
+  const std::vector<std::pair<Surface, std::string>> meshes = {
+      {         Surface::Mesh,            "mesh"},
+      {Surface::MeshReversedX, "mesh reversed x"},
+      {Surface::MeshReversedY, "mesh reversed y"}
+  };
+  for (const auto& [s, name] : meshes)
   {
-    SCOPED_TRACE("surface: " + std::to_string(static_cast<int>(s)));
+    SCOPED_TRACE(name);
     checkDomeShading(false, s);
   }
 }
@@ -319,6 +352,12 @@ TEST(CFBORender, UntexturedPlaneKeepsItsColorWhenLit)
   }
   for (const bool shadows : {false, true})
   {
+#if MRPT_IS_BIG_ENDIAN
+    if (shadows)
+    {
+      continue;  // shadows rendering not tested on big-endian hosts
+    }
+#endif
     const RGB c = renderColoredPlaneCenter(*r, shadows);
     EXPECT_GT(c.g, c.r + 60) << "shadows: " << shadows;
     EXPECT_GT(c.g, c.b + 60) << "shadows: " << shadows;

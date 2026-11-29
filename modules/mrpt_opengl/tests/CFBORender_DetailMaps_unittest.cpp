@@ -18,6 +18,7 @@
  */
 
 #include <gtest/gtest.h>
+#include <mrpt/core/config.h>  // MRPT_IS_BIG_ENDIAN
 #include <mrpt/math/CMatrixDynamic.h>
 #include <mrpt/opengl/CFBORender.h>
 #include <mrpt/opengl/config.h>  // for MRPT_HAS_*
@@ -351,10 +352,20 @@ int differentPixels(
   return n;
 }
 
+// Shadows are not tested on big-endian hosts, whose software renderer hangs in
+// shadow passes:
+#if MRPT_IS_BIG_ENDIAN
+const std::vector<bool> shadowOptions = {false};
+#else
+const std::vector<bool> shadowOptions = {false, true};
+#endif
+
 const std::vector<RenderOptions> allVariants = {
     {false, false, {-0.894427f, 0.0f, -0.447214f}}, // unlit
     { true, false, {-0.894427f, 0.0f, -0.447214f}}, // lit
+#if !MRPT_IS_BIG_ENDIAN
     { true,  true, {-0.894427f, 0.0f, -0.447214f}}, // lit with shadows
+#endif
 };
 
 std::string variantName(const RenderOptions& ro)
@@ -460,7 +471,7 @@ TEST(CFBORender, DetailNormalMapShading)
   const mrpt::math::TVector3Df fromX{-0.894427f, 0.0f, -0.447214f};
   const mrpt::math::TVector3Df fromY{0.0f, -0.894427f, -0.447214f};
 
-  for (const bool shadows : {false, true})
+  for (const bool shadows : shadowOptions)
   {
     for (const std::string kind : {"plane", "mesh", "reversed mesh"})
     {

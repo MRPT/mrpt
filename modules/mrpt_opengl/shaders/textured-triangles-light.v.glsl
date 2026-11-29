@@ -34,8 +34,10 @@ void main()
     frag_position = vec3(m_matrix * (instanceMatrix * vec4(position, 1.0)));
     frag_normal   = normalize(normal_matrix * (mat3(instanceMatrix) * vertexNormal));
 
-    // Transform tangent to world space (if tangent is valid)
-    frag_tangent = vec4(normalize(tangentMatrix * vertexTangent.xyz), vertexTangent.w);
+    // Transform tangent to world space. A mirrored transformation (negative
+    // determinant) also mirrors the bitangent built in the fragment shader:
+    highp float handedness = determinant(tangentMatrix) < 0.0 ? -vertexTangent.w : vertexTangent.w;
+    frag_tangent = vec4(normalize(tangentMatrix * vertexTangent.xyz), handedness);
 
     gl_Position = p_matrix * v_matrix * vec4(frag_position, 1.0);
 }
