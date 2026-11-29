@@ -61,10 +61,14 @@ enum class TCullFace : uint8_t
  */
 enum class TAlphaMode : uint8_t
 {
-  /** The default: Mask if the texture alpha is (nearly) binary, Opaque if it
-   * is fully opaque (e.g. RGB textures), or Blend otherwise. Opaque textures
-   * are drawn as opaque objects (e.g. instanced, and before translucent
-   * ones), unless their vertex colors are translucent. */
+  /** The default, detected from the texture by assignImage(): Opaque if all
+   * its alpha values are at least 248 (e.g. RGB textures), or if there is no
+   * texture; Mask if the alpha is (nearly) binary: below 8, or at least 248
+   * for all but 5% of the texels; Blend otherwise. Opaque ones are drawn as
+   * opaque objects (e.g. instanced, and before translucent ones) and their
+   * texture alpha is ignored, unless their vertex colors are translucent.
+   * After changing the alpha of an assigned image in place (e.g. a shared
+   * CImage), call assignImage() again to detect it again. */
   Auto = 0,
   /** Alpha is ignored. */
   Opaque,
@@ -772,6 +776,9 @@ class VisualObjectParams_TexturedTriangles : public virtual CVisualObject
    * the images are not 2^N x 2^M, they will be internally filled to its
    * dimensions to be powers of two)
    * \note Images are copied, the original ones can be deleted.
+   * \note It detects the alpha mode for TAlphaMode::Auto: after changing the
+   * alpha of the image in place, call it again (notifyChange() is not
+   * enough).
    */
   void assignImage(const mrpt::img::CImage& img, const mrpt::img::CImage& imgAlpha);
 
@@ -823,8 +830,9 @@ class VisualObjectParams_TexturedTriangles : public virtual CVisualObject
   }
   [[nodiscard]] TAlphaMode alphaMode() const { return m_alphaMode; }
 
-  /** The alpha mode in use: alphaMode(), or the one detected from the
-   * texture for TAlphaMode::Auto (never Auto). */
+  /** The texture alpha mode in use: alphaMode(), or the one detected from
+   * the texture for TAlphaMode::Auto (never Auto). Translucent vertex colors
+   * may still make the object blended. */
   [[nodiscard]] TAlphaMode effectiveAlphaMode() const
   {
     return m_alphaMode == TAlphaMode::Auto ? m_detectedAlphaMode : m_alphaMode;
@@ -841,8 +849,9 @@ class VisualObjectParams_TexturedTriangles : public virtual CVisualObject
   /** The alpha cutoff for the shaders: alphaCutoff() if the effective alpha
    * mode is Mask (set explicitly, or detected by Auto), a negative value if
    * Opaque was set explicitly (alpha is ignored), or 0 otherwise (blending).
-   * Renderers also draw textures detected as Opaque by Auto as opaque objects
-   * if their vertex colors are opaque too (see effectiveAlphaMode()).
+   * Renderers also draw textures detected as Opaque by Auto (or no texture)
+   * as opaque objects if their vertex colors are opaque too, ignoring the
+   * texture alpha (see effectiveAlphaMode()).
    */
   [[nodiscard]] float effectiveAlphaCutoff() const;
 

@@ -79,8 +79,9 @@ void TexturedTrianglesProxy::compile(const CVisualObject* sourceObj)
 
   const auto* texTriObj = dynamic_cast<const VisualObjectParams_TexturedTriangles*>(sourceObj);
 
-  // Opaque textures (detected by TAlphaMode::Auto) with opaque vertex colors
-  // are drawn as opaque objects, not alpha blended:
+  // Opaque textures (or no texture), as detected by TAlphaMode::Auto, with
+  // opaque vertex colors are drawn as opaque objects, ignoring the texture
+  // alpha (all texels at least 248), not alpha blended:
   if (texTriObj && m_params.alphaCutoff == 0.0f && !m_transparent &&
       texTriObj->effectiveAlphaMode() == TAlphaMode::Opaque)
   {
