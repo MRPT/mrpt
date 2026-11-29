@@ -28,9 +28,9 @@ uniform lowp sampler2D normalMapSampler;
 uniform lowp sampler2D emissiveMapSampler;
 // Detail maps, tiled at frag_detailUV (see assignDetailMap()):
 uniform bool detailMapEnabled;
-uniform lowp sampler2D detailMapSampler;
+uniform mediump sampler2D detailMapSampler;
 uniform bool detailNormalMapEnabled;
-uniform lowp sampler2D detailNormalMapSampler;
+uniform mediump sampler2D detailNormalMapSampler;
 uniform highp vec3 cam_position;
 // Unit vector towards an orthogonal camera, or zero for projective ones: the
 // view direction is then the same for all fragments.

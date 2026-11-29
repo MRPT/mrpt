@@ -28,9 +28,9 @@ uniform lowp sampler2D normalMapSampler;
 uniform lowp sampler2D emissiveMapSampler;
 // Detail maps, tiled at frag_detailUV (see assignDetailMap()):
 uniform bool detailMapEnabled;
-uniform lowp sampler2D detailMapSampler;
+uniform mediump sampler2D detailMapSampler;
 uniform bool detailNormalMapEnabled;
-uniform lowp sampler2D detailNormalMapSampler;
+uniform mediump sampler2D detailNormalMapSampler;
 
 in highp vec3 frag_position, frag_normal;
 in mediump vec2 frag_UV; // Interpolated UV texture coords

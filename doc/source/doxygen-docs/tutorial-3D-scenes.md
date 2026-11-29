@@ -477,9 +477,10 @@ sRGB-to-linear decode that would distort the encoded normal directions.
 | 7 | `DETAIL_MAP_TEXTURE_UNIT` | Detail (tiled) color map |
 | 8 | `DETAIL_NORMAL_MAP_TEXTURE_UNIT` | Detail (tiled) normal map |
 
-Every sampler a shader declares is set to its own unit, even when unused:
+Every sampler a shader declares is set to a texture unit, even when unused:
 samplers of different types (e.g. a shadow sampler and a color one) must not
-share a texture unit.
+share a texture unit. Disabled detail map samplers point to unit 0, which
+always holds a `sampler2D` texture.
 
 ### Performance
 
@@ -523,8 +524,9 @@ terrain->assignDetailNormalMap(detailNormalImg);  // optional
   varying (`frag_detailUV`), since they reach large values.
 - Shaders sample them only if the `detailMapEnabled` /
   `detailNormalMapEnabled` uniforms are set, which happens only when a detail
-  texture was uploaded; otherwise nothing is bound to units 7 and 8 (as for
-  the SSAO texture when SSAO is off), and objects render exactly as before.
+  texture was uploaded; otherwise nothing is bound to units 7 and 8, their
+  samplers point to unit 0 (same `sampler2D` type, always bound, so WebGL
+  does not warn about empty units), and objects render exactly as before.
 - Images are shallow copies: objects with the same detail image share one GPU
   texture, within one OpenGL context (compiled scene), as other textures.
 - `MRPT_VIZ_HAS_DETAIL_MAPS` is defined in `CVisualObject.h` for user code

@@ -269,14 +269,17 @@ void TexturedTrianglesProxy::uploadTextureUniforms(const RenderContext& rc) cons
   }
 
   // Detail maps: the flags are always set, since shader programs are shared
-  // by all objects. Samplers get their own units even if unused.
+  // by all objects. Disabled samplers point to the diffuse map unit (same
+  // sampler type, always bound), so no sampler refers to an empty unit.
   if (rc.shader->hasUniform("detailMapEnabled"))
   {
     uploadInt(rc, "detailMapEnabled", m_params.hasDetailMap ? 1 : 0);
   }
   if (rc.shader->hasUniform("detailMapSampler"))
   {
-    uploadInt(rc, "detailMapSampler", DETAIL_MAP_TEXTURE_UNIT);
+    uploadInt(
+        rc, "detailMapSampler",
+        m_params.hasDetailMap ? DETAIL_MAP_TEXTURE_UNIT : MATERIAL_DIFFUSE_TEXTURE_UNIT);
   }
   if (rc.shader->hasUniform("detailNormalMapEnabled"))
   {
@@ -284,7 +287,10 @@ void TexturedTrianglesProxy::uploadTextureUniforms(const RenderContext& rc) cons
   }
   if (rc.shader->hasUniform("detailNormalMapSampler"))
   {
-    uploadInt(rc, "detailNormalMapSampler", DETAIL_NORMAL_MAP_TEXTURE_UNIT);
+    uploadInt(
+        rc, "detailNormalMapSampler",
+        m_params.hasDetailNormalMap ? DETAIL_NORMAL_MAP_TEXTURE_UNIT
+                                    : MATERIAL_DIFFUSE_TEXTURE_UNIT);
   }
   if ((m_params.hasDetailMap || m_params.hasDetailNormalMap) &&
       rc.shader->hasUniform("detailUVScale"))

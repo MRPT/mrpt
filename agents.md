@@ -193,8 +193,8 @@ mrpt_add_library(
   apply the `instanceMatrix` attribute (`INSTANCE_MATRIX_ATTRIB_LOCATION`,
   identity outside instanced draws).
   Texture units are fixed in `DefaultShaders.h`; every sampler a shader
-  declares must be set to its own unit even when unused (samplers of different
-  types sharing a unit is a GL error). The cube face convention of point light
+  declares must be set to a unit even when unused, never one used by a sampler
+  of another type (a GL error); disabled `sampler2D`s may point to unit 0. The cube face convention of point light
   shadow maps is duplicated in `CompiledViewport.cpp` and
   `shadow-calculation.f.glsl`: change both. Each cube face is cached by a
   hash of the `m_changeCount` of the proxies in its frustum, so
