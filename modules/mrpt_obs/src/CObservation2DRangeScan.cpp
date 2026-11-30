@@ -18,6 +18,9 @@
 #include <mrpt/obs/CObservation2DRangeScan.h>
 #include <mrpt/poses/CPosePDF.h>
 #include <mrpt/serialization/CArchive.h>
+#include <mrpt/serialization/CSchemeArchiveBase.h>
+
+#include "schema_base64_array.h"
 
 #include <algorithm>
 #include <utility>
@@ -194,6 +197,85 @@ void CObservation2DRangeScan::serializeFrom(mrpt::serialization::CArchive& in, u
     default:
       MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
   };
+
+  auto lck = mrpt::lockHelper(m_cachedMapMtx.data);
+  m_cachedMap.reset();
+}
+
+void CObservation2DRangeScan::serializeTo(mrpt::serialization::CSchemeArchiveBase& out) const
+{
+  ASSERT_EQUAL_(m_validRange.size(), m_scan.size());
+  if (hasIntensity())
+  {
+    ASSERT_EQUAL_(m_intensity.size(), m_scan.size());
+  }
+
+  SCHEMA_SERIALIZE_DATATYPE_VERSION(1);
+  schemaSerializeCommon(out);
+  out["aperture"] = aperture;
+  out["rightToLeft"] = rightToLeft;
+  out["maxRange"] = maxRange;
+  out["sensorPose"] = sensorPose;
+  out["stdError"] = stdError;
+  out["beamAperture"] = beamAperture;
+  out["deltaPitch"] = deltaPitch;
+  out["sweepDuration"] = sweepDuration;
+  // Per-beam arrays as base64 blobs (see class docs):
+  internal::writeBase64Array(out["scan"], m_scan);
+  internal::writeBase64Array(out["validRange"], m_validRange);
+  out["hasIntensity"] = hasIntensity();
+  if (hasIntensity())
+  {
+    internal::writeBase64Array(out["intensity"], m_intensity);
+  }
+}
+
+void CObservation2DRangeScan::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
+{
+  int version = 0;
+  SCHEMA_DESERIALIZE_DATATYPE_VERSION();
+  switch (version)
+  {
+    case 1:
+    {
+      schemaDeserializeCommon(in);
+      aperture = static_cast<float>(in["aperture"]);
+      rightToLeft = static_cast<bool>(in["rightToLeft"]);
+      maxRange = static_cast<float>(in["maxRange"]);
+      in["sensorPose"].readTo(sensorPose);
+      stdError = static_cast<float>(in["stdError"]);
+      beamAperture = static_cast<float>(in["beamAperture"]);
+      deltaPitch = static_cast<double>(in["deltaPitch"]);
+      sweepDuration = static_cast<float>(in["sweepDuration"]);
+
+      internal::readBase64Array(in["scan"], m_scan);
+      const size_t N = m_scan.size();
+      internal::readBase64Array(in["validRange"], m_validRange);
+      ASSERTMSG_(
+          m_validRange.size() == N,
+          mrpt::format(
+              "CObservation2DRangeScan: %zu validRange values for %zu ranges", m_validRange.size(),
+              N));
+
+      setScanHasIntensity(static_cast<bool>(in["hasIntensity"]));
+      if (hasIntensity())
+      {
+        internal::readBase64Array(in["intensity"], m_intensity);
+        ASSERTMSG_(
+            m_intensity.size() == N,
+            mrpt::format(
+                "CObservation2DRangeScan: %zu intensity values for %zu ranges", m_intensity.size(),
+                N));
+      }
+      else
+      {
+        m_intensity.assign(N, 0);
+      }
+    }
+    break;
+    default:
+      MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
+  }
 
   auto lck = mrpt::lockHelper(m_cachedMapMtx.data);
   m_cachedMap.reset();

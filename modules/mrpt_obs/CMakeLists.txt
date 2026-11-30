@@ -69,6 +69,7 @@ set(LIB_SOURCES
   src/registerAllClasses.cpp
   src/sample_image1.h
   src/sample_image2.h
+  src/schema_base64_array.h
   src/stock_observations.cpp
   src/TMetricMapInitializer.cpp
   src/TMetricMapTypesRegistry.cpp
