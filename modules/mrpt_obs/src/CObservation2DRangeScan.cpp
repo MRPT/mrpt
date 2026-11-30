@@ -20,10 +20,10 @@
 #include <mrpt/serialization/CArchive.h>
 #include <mrpt/serialization/CSchemeArchiveBase.h>
 
-#include "schema_base64_array.h"
-
 #include <algorithm>
 #include <utility>
+
+#include "schema_base64_array.h"
 
 using namespace std;
 using namespace mrpt::obs;
