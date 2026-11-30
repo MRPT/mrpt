@@ -163,6 +163,8 @@ mrpt_add_library(
 * **mrpt_serialization**: in schema (JSON) archives, write lists with
   `resize(n)` and then `[i]`, and read their length with `size()`; never
   store a separate count field. Missing entries read as 0, `false` or `""`.
+  Large per-element arrays in `mrpt_obs` use the base64 blobs of
+  `src/schema_base64_array.h` (`{"dtype": "<f4", "base64": ...}`) instead.
 * **mrpt_img**: `CImage::at<T>()` is a raw `reinterpret_cast`; for 3-channel
   images use `at<uint8_t>(x, y, channel)`, not `at<TColor>()`.
   `scaleHalf()`/`grayscale()` dispatch to SSE2/SSSE3 kernels and return whether

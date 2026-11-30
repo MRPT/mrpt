@@ -16,6 +16,7 @@
 
 #include <gtest/gtest.h>
 #include <mrpt/containers/config.h>  // MRPT_HAS_FYAML
+#include <mrpt/obs/CObservation2DRangeScan.h>
 #include <mrpt/obs/CObservationBatteryState.h>
 #include <mrpt/obs/CObservationBeaconRanges.h>
 #include <mrpt/obs/CObservationBearingRange.h>
@@ -30,6 +31,9 @@
 #include <mrpt/serialization/CSchemeArchive.h>
 
 #include <array>
+#include <cmath>
+#include <cstring>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -585,6 +589,145 @@ TEST(CObservationBearingRange, SchemaDuplicateLandmarkIDsThrow)
   arch2["sensedData"][static_cast<size_t>(0)]["landmarkID"] = static_cast<int32_t>(42);
   mrpt::obs::CObservationBearingRange dst;
   EXPECT_ANY_THROW(arch2.readTo(dst));
+}
+
+// ---------------------------------------------------------------------------
+// CObservation2DRangeScan: per-beam arrays as base64 blobs
+// ---------------------------------------------------------------------------
+namespace
+{
+mrpt::obs::CObservation2DRangeScan makeScan(size_t n, bool withIntensity)
+{
+  mrpt::obs::CObservation2DRangeScan o;
+  o.sensorLabel = "lidar";
+  o.timestamp = kStamp;
+  o.aperture = 4.71238898f;  // 270 deg
+  o.rightToLeft = false;
+  o.maxRange = 30.0f;
+  o.sensorPose = kPose;
+  o.stdError = 0.02f;
+  o.beamAperture = 0.004f;
+  o.deltaPitch = 0.0125;
+  o.sweepDuration = 0.025f;
+  o.resizeScan(n);
+  o.setScanHasIntensity(withIntensity);
+  for (size_t i = 0; i < n; i++)
+  {
+    o.setScanRange(i, 0.1f + 0.0137f * static_cast<float>(i));
+    o.setScanRangeValidity(i, i % 7 != 0);
+    if (withIntensity)
+    {
+      o.setScanIntensity(i, static_cast<int32_t>(i * 37) - 1000);
+    }
+  }
+  return o;
+}
+
+void expectSameScan(
+    const mrpt::obs::CObservation2DRangeScan& a, const mrpt::obs::CObservation2DRangeScan& b)
+{
+  expectSameCommon(a, b);
+  EXPECT_EQ(a.aperture, b.aperture);
+  EXPECT_EQ(a.rightToLeft, b.rightToLeft);
+  EXPECT_EQ(a.maxRange, b.maxRange);
+  expectSamePose(a.sensorPose, b.sensorPose);
+  EXPECT_EQ(a.stdError, b.stdError);
+  EXPECT_EQ(a.beamAperture, b.beamAperture);
+  EXPECT_EQ(a.deltaPitch, b.deltaPitch);
+  EXPECT_EQ(a.sweepDuration, b.sweepDuration);
+  ASSERT_EQ(a.getScanSize(), b.getScanSize());
+  EXPECT_EQ(a.hasIntensity(), b.hasIntensity());
+  for (size_t i = 0; i < a.getScanSize(); i++)
+  {
+    // Bitwise: the encoding must be exact, NaN and infinity included.
+    const float ra = a.getScanRange(i);
+    const float rb = b.getScanRange(i);
+    EXPECT_EQ(0, std::memcmp(&ra, &rb, sizeof(float))) << "beam " << i;
+    EXPECT_EQ(a.getScanRangeValidity(i), b.getScanRangeValidity(i)) << "beam " << i;
+    if (a.hasIntensity())
+    {
+      EXPECT_EQ(a.getScanIntensity(i), b.getScanIntensity(i)) << "beam " << i;
+    }
+  }
+}
+}  // namespace
+
+TEST(CObservation2DRangeScan, SchemaRoundTripWithIntensity)
+{
+  auto src = makeScan(1081, true);
+  src.setScanRange(3, std::numeric_limits<float>::quiet_NaN());
+  src.setScanRange(4, std::numeric_limits<float>::infinity());
+  src.setScanRange(5, -0.0f);
+
+  const auto dst = roundTripInto(src, makeScan(5, false));
+  expectSameScan(src, dst);
+}
+
+TEST(CObservation2DRangeScan, SchemaRoundTripWithoutIntensity)
+{
+  const auto src = makeScan(361, false);
+  const auto dst = roundTripInto(src, makeScan(10, true));
+  expectSameScan(src, dst);
+  EXPECT_FALSE(dst.hasIntensity());
+  EXPECT_EQ(toJSONText(src).find("\"intensity\""), std::string::npos);
+}
+
+TEST(CObservation2DRangeScan, SchemaEmptyScan)
+{
+  const auto src = makeScan(0, true);
+  const auto dst = roundTripInto(src, makeScan(20, true));
+  expectSameScan(src, dst);
+  EXPECT_EQ(dst.getScanSize(), 0U);
+}
+
+TEST(CObservation2DRangeScan, SchemaBase64Layout)
+{
+  // One range of 1.0f is the little-endian bytes 00 00 80 3F, i.e. "AACAPw==",
+  // so other tools can decode it without MRPT (e.g. NumPy with dtype "<f4").
+  auto src = makeScan(1, false);
+  src.setScanRange(0, 1.0f);
+  const auto txt = toJSONText(src);
+  EXPECT_NE(txt.find("\"<f4\""), std::string::npos) << txt;
+  EXPECT_NE(txt.find("\"AACAPw==\""), std::string::npos) << txt;
+  EXPECT_NE(txt.find("\"u1\""), std::string::npos) << txt;
+
+  // And the arrays are blobs, not one JSON number per beam:
+  const auto big = toJSONText(makeScan(1081, true));
+  EXPECT_LT(big.size(), 20000U);
+}
+
+TEST(CObservation2DRangeScan, SchemaInvalidArraysThrow)
+{
+  const auto good = makeScan(8, true);
+
+  {  // dtype mismatch
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = good;
+    arch["scan"]["dtype"] = std::string("<f8");
+    mrpt::obs::CObservation2DRangeScan dst;
+    EXPECT_ANY_THROW(arch.readTo(dst));
+  }
+  {  // not a whole number of floats (5 bytes)
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = good;
+    arch["scan"]["base64"] = std::string("AAAAAAA=");
+    mrpt::obs::CObservation2DRangeScan dst;
+    EXPECT_ANY_THROW(arch.readTo(dst));
+  }
+  {  // validRange length does not match the ranges
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = good;
+    arch["validRange"]["base64"] = std::string("AQEB");  // 3 bytes
+    mrpt::obs::CObservation2DRangeScan dst;
+    EXPECT_ANY_THROW(arch.readTo(dst));
+  }
+  {  // intensity length does not match the ranges
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = good;
+    arch["intensity"]["base64"] = std::string("AAAAAA==");  // one int32
+    mrpt::obs::CObservation2DRangeScan dst;
+    EXPECT_ANY_THROW(arch.readTo(dst));
+  }
 }
 
 #endif  // MRPT_HAS_FYAML
