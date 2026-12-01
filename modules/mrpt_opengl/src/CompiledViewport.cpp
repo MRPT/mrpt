@@ -1663,7 +1663,18 @@ void CompiledViewport::renderNormalScene(
   {
     glHint(GL_POLYGON_SMOOTH_HINT, GL_NICEST);
   }
-  glEnable(GL_LINE_SMOOTH);
+  // Lines cast no shadows: no line smoothing in the depth-only shadow passes.
+  // With it, some drivers (e.g. Mesa llvmpipe) process all primitives in a
+  // slower path that applies polygon offset and clamps depth per vertex, which
+  // distorts the depth of large triangles under GL_DEPTH_CLAMP.
+  if (isShadowMapPass)
+  {
+    glDisable(GL_LINE_SMOOTH);
+  }
+  else
+  {
+    glEnable(GL_LINE_SMOOTH);
+  }
 #endif
 #if !defined(EMSCRIPTEN) && defined(GL_PROGRAM_POINT_SIZE)
   glEnable(GL_PROGRAM_POINT_SIZE);
