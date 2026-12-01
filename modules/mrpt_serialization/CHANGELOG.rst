@@ -2,6 +2,9 @@
 Changelog for package mrpt_serialization
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+
 3.7.0 (2026-11-28)
 ------------------
 * JSON schema archives on top of mrpt::containers::yaml: jsoncpp is no longer needed and JSON is always available (`#1511 <https://github.com/MRPT/mrpt/issues/1511>`_)

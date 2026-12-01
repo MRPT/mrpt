@@ -2,6 +2,9 @@
 Changelog for package mrpt_config
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+
 3.7.0 (2026-11-28)
 ------------------
 * setContent() and setFileName() replace the previous contents instead of merging them

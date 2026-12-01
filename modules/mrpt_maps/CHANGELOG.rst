@@ -2,6 +2,9 @@
 Changelog for package mrpt_maps
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+
 3.7.0 (2026-11-28)
 ------------------
 * COccupancyGridMap2D: continuous likelihood field, bilinearly interpolated between cells (`#1524 <https://github.com/MRPT/mrpt/issues/1524>`_)

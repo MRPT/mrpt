@@ -2,6 +2,11 @@
 Changelog for package mrpt_obs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Schema (JSON) serialization for CObservation2DRangeScan, with per-beam arrays stored as base64 (`#1530 <https://github.com/MRPT/mrpt/issues/1530>`_)
+* Contributors: Jose Luis Blanco-Claraco, Vishwa GW
+
 3.7.0 (2026-11-28)
 ------------------
 * Schema (JSON) serialization for CObservationIMU and CObservationOdometry (`#1510 <https://github.com/MRPT/mrpt/issues/1510>`_), 7 more observation classes (`#1518 <https://github.com/MRPT/mrpt/issues/1518>`_), CObservationRobotPose and CObservationBearingRange (`#1526 <https://github.com/MRPT/mrpt/issues/1526>`_)

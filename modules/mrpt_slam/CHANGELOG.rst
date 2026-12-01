@@ -2,6 +2,9 @@
 Changelog for package mrpt_slam
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+
 3.7.0 (2026-11-28)
 ------------------
 * CLandmarksMap: register its map definition and compute beacon range likelihoods, so ro-localization configs load again

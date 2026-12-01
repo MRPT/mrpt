@@ -2,6 +2,9 @@
 Changelog for package mrpt_io
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+
 3.7.0 (2026-11-28)
 ------------------
 * CCompressedOutputStream::close() no longer loops forever on Zstd errors

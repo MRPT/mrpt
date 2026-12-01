@@ -2,6 +2,9 @@
 Changelog for package mrpt_apps_gui
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+
 3.7.0 (2026-11-28)
 ------------------
 * robot-map-gui: save configs in the section it loads, remove the unconnected graph-slam action and Update button

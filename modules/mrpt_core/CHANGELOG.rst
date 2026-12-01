@@ -2,6 +2,11 @@
 Changelog for package mrpt_core
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Fix a unit test failing on big-endian hosts
+* Contributors: Jose Luis Blanco-Claraco
+
 3.7.0 (2026-11-28)
 ------------------
 * aligned_malloc() returns nullptr instead of wrapping around for huge sizes; aligned_allocator_cpp11 throws std::bad_alloc
