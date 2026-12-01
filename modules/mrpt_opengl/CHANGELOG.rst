@@ -2,8 +2,8 @@
 Changelog for package mrpt_opengl
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.8.0 (2026-12-01)
+------------------
 * Render detail color and normal maps of textured triangles (`#1527 <https://github.com/MRPT/mrpt/issues/1527>`_)
 * Draw textures detected as opaque in the opaque layer (instanced, no wrong ordering against translucent objects), and upload textures once per update (`#1528 <https://github.com/MRPT/mrpt/issues/1528>`_)
 * Fix mirrored normal-map relief on triangles wound against their vertex normals and on objects with mirrored model matrices (`#1529 <https://github.com/MRPT/mrpt/issues/1529>`_)

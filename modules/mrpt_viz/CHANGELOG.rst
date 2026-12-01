@@ -2,8 +2,8 @@
 Changelog for package mrpt_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.8.0 (2026-12-01)
+------------------
 * Detail maps for textured triangles (CSetOfTexturedTriangles, CMesh, CTexturedPlane, CAssimpModel): tiled detail color and normal maps via assignDetailMap(), assignDetailNormalMap(), setDetailMapUVScale() and clearDetailMaps(); serialization version 7, older files are still read (`#1527 <https://github.com/MRPT/mrpt/issues/1527>`_)
 * TAlphaMode::Auto: textures without transparent pixels now render as opaque objects; new effectiveAlphaMode() (`#1528 <https://github.com/MRPT/mrpt/issues/1528>`_)
 * Contributors: Jose Luis Blanco-Claraco

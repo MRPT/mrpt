@@ -2,8 +2,8 @@
 Changelog for package mrpt_obs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.8.0 (2026-12-01)
+------------------
 * Schema (JSON) serialization for CObservation2DRangeScan, with per-beam arrays stored as base64 (`#1530 <https://github.com/MRPT/mrpt/issues/1530>`_)
 * Contributors: Jose Luis Blanco-Claraco, Vishwa GW
 
