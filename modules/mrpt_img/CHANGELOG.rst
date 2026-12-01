@@ -2,6 +2,9 @@
 Changelog for package mrpt_img
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.8.0 (2026-12-01)
+------------------
+
 3.7.0 (2026-11-28)
 ------------------
 * Optional libjpeg-turbo path for faster JPEG decoding (`#1513 <https://github.com/MRPT/mrpt/issues/1513>`_)

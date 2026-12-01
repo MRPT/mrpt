@@ -2,6 +2,9 @@
 Changelog for package mrpt_poses
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.8.0 (2026-12-01)
+------------------
+
 3.7.0 (2026-11-28)
 ------------------
 * Schema (JSON) serialization for CPose3DPDFGaussian (`#1526 <https://github.com/MRPT/mrpt/issues/1526>`_)

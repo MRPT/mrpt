@@ -2,6 +2,9 @@
 Changelog for package mrpt_common
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.8.0 (2026-12-01)
+------------------
+
 3.7.0 (2026-11-28)
 ------------------
 * Fix GCC and CMake warnings (CMP0177: PYTHON_INSTALL_DIR without a trailing slash)

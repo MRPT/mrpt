@@ -11,13 +11,16 @@ layout(location = 3) in vec2 vertexUV;
 layout(location = 5) in highp mat4 instanceMatrix;  // identity unless instanced (INSTANCE_MATRIX_ATTRIB_LOCATION)
 
 uniform highp mat4 pmv_matrix;
+uniform highp vec2 detailUVScale;  // detail map repetitions per unit of UV
 
 out mediump vec2 frag_UV; // Interpolated UV texture coords
 out lowp vec4 frag_vertexColor;
+out highp vec2 frag_detailUV; // highp: detail maps repeat many times
 
 void main()
 {
     frag_UV = vertexUV;
+    frag_detailUV = vertexUV * detailUVScale;
     frag_vertexColor = vertexColor;
 
     gl_Position = pmv_matrix * (instanceMatrix * vec4(position, 1.0));

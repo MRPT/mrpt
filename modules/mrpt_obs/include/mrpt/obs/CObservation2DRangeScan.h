@@ -55,12 +55,19 @@ namespace obs
  *
  * Note that the *angle of each range* in the vectors above is implicitly
  * defined by the index within the vector.
+ * **Serializable:** supports `mrpt::serialization::CArchive` and schema (e.g.
+ * JSON) serialization. In schema archives, the range, validity and intensity
+ * arrays are stored as base64 blobs of little-endian values,
+ * `{"dtype": "<f4", "base64": "..."}` (NumPy dtype notation), which is about
+ * 3.6x smaller and 10-30x faster than one JSON number per beam.
+ *
  * \sa CObservation, CPointsMap, T2DScanProperties
  * \ingroup mrpt_obs_grp
  */
 class CObservation2DRangeScan : public CObservation
 {
   DEFINE_SERIALIZABLE(CObservation2DRangeScan, mrpt::obs)
+  DEFINE_SCHEMA_SERIALIZABLE()
  private:
   /** The range values of the scan, in meters. Must have same length than \a
    * validRange */

@@ -188,7 +188,12 @@ struct PackedField
 
 TEST(bits, toNativeEndiannessOfPackedField)
 {
+  // Little-endian bytes of 0x12345678, as stored in files and packets:
+  const std::array<uint8_t, 4> le_bytes = {0x78, 0x56, 0x34, 0x12};
+  uint32_t raw = 0;
+  std::memcpy(&raw, le_bytes.data(), sizeof(raw));
+
   PackedField p;
-  p.value = 0x12345678;
+  p.value = raw;
   EXPECT_EQ(mrpt::toNativeEndianness(p.value), uint32_t(0x12345678));
 }

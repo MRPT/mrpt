@@ -2,6 +2,9 @@
 Changelog for package mrpt_apps_cli
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.8.0 (2026-12-01)
+------------------
+
 3.7.0 (2026-11-28)
 ------------------
 * gps2rawlog: parse the whole input file, and check the output before opening the input

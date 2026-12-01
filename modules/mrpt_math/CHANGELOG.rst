@@ -2,6 +2,9 @@
 Changelog for package mrpt_math
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.8.0 (2026-12-01)
+------------------
+
 3.7.0 (2026-11-28)
 ------------------
 * Matrix text (also used in schema archives), loadFromTextFile() and loadVector() are independent of the C locale

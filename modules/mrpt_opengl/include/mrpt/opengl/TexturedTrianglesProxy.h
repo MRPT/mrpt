@@ -33,7 +33,7 @@ namespace mrpt::opengl
  * - Normal buffer (per-vertex normals for lighting)
  * - Color buffer (per-vertex RGBA colors)
  * - Texture coordinate buffer (UV coordinates)
- * - Texture object (diffuse map)
+ * - Texture objects (diffuse, normal, emissive and detail maps)
  * - VAO for efficient attribute binding
  *
  * Textured rendering features:
@@ -72,7 +72,8 @@ class TexturedTrianglesProxy : public TexturedTrianglesProxyBase
   shader_id_t shadowMapShader() const override;
 
   /** Only alpha-blended textures are translucent: cutout and opaque ones
-   * write an alpha of one. */
+   * (also those detected as opaque by TAlphaMode::Auto, if their vertex
+   * colors are opaque) write an alpha of one. */
   [[nodiscard]] bool isTransparent() const override { return m_params.alphaCutoff == 0.0f; }
 
   [[nodiscard]] bool supportsInstancing() const override { return true; }
@@ -95,6 +96,10 @@ class TexturedTrianglesProxy : public TexturedTrianglesProxyBase
     bool hasTransparency = false;
     float alphaCutoff = 0.0f;  //!< >0: cutout, <0: opaque, 0: blend
     bool hasNormalMap = false;
+    /** Whether a detail (normal) map texture was uploaded */
+    bool hasDetailMap = false;
+    bool hasDetailNormalMap = false;
+    mrpt::math::TPoint2Df detailUVScale{1.0f, 1.0f};
   };
 
   /** Cached parameters from last compile/update */
@@ -108,6 +113,10 @@ class TexturedTrianglesProxy : public TexturedTrianglesProxyBase
 
   /** Owned emissive map texture object */
   std::unique_ptr<Texture> m_ownedEmissiveMapTexture;
+
+  /** Owned detail color and normal map texture objects (null if none) */
+  std::unique_ptr<Texture> m_ownedDetailMapTexture;
+  std::unique_ptr<Texture> m_ownedDetailNormalMapTexture;
 
   /** Helper: Extract texture rendering parameters from source object */
   void extractTextureParams(const mrpt::viz::CVisualObject* sourceObj);
@@ -124,9 +133,13 @@ class TexturedTrianglesProxy : public TexturedTrianglesProxyBase
   /** Helper: Create or update emissive map texture from source image */
   void updateEmissiveMapTexture(const mrpt::viz::VisualObjectParams_TexturedTriangles* texTriObj);
 
+  /** Helper: Create, update or release the detail map textures */
+  void updateDetailMapTextures(const mrpt::viz::VisualObjectParams_TexturedTriangles* texTriObj);
+
   /** Assigns 1x1 textures that leave the object unchanged (white color,
    * flat normal map, white emissive map) when the object has no texture,
-   * normal map or emissive map. */
+   * normal map or emissive map. Detail maps have no default textures: their
+   * sampling is disabled with uniforms instead. */
   void assignDefaultTexturesIfMissing();
 
   /** Helper: Setup texture state for rendering */

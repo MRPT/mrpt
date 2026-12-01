@@ -2,6 +2,9 @@
 Changelog for package mrpt_libapps_gui
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.8.0 (2026-12-01)
+------------------
+
 3.7.0 (2026-11-28)
 ------------------
 * icp-slam(-live): show the 3D view, honor CAMERA_3DSCENE_FOLLOWS_ROBOT and SAVE_RAWLOG, keep the sensor thread alive

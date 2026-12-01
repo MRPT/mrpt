@@ -77,8 +77,18 @@ void TexturedTrianglesProxy::compile(const CVisualObject* sourceObj)
   // Call base class to upload vertex/normal/color/texcoord data
   TexturedTrianglesProxyBase::compile(sourceObj);
 
-  // Create/update texture from source image
   const auto* texTriObj = dynamic_cast<const VisualObjectParams_TexturedTriangles*>(sourceObj);
+
+  // Opaque textures (or no texture), as detected by TAlphaMode::Auto, with
+  // opaque vertex colors are drawn as opaque objects, ignoring the texture
+  // alpha (all texels at least 248), not alpha blended:
+  if (texTriObj && m_params.alphaCutoff == 0.0f && !m_transparent &&
+      texTriObj->effectiveAlphaMode() == TAlphaMode::Opaque)
+  {
+    m_params.alphaCutoff = -1.0f;
+  }
+
+  // Create/update texture from source image
   if (texTriObj)
   {
     if (texTriObj->textureImageHasBeenAssigned())
@@ -93,6 +103,7 @@ void TexturedTrianglesProxy::compile(const CVisualObject* sourceObj)
     {
       updateEmissiveMapTexture(texTriObj);
     }
+    updateDetailMapTextures(texTriObj);
   }
   assignDefaultTexturesIfMissing();
 
@@ -102,41 +113,8 @@ void TexturedTrianglesProxy::compile(const CVisualObject* sourceObj)
 
 void TexturedTrianglesProxy::updateBuffers(const CVisualObject* sourceObj)
 {
-#if MRPT_HAS_OPENGL || MRPT_HAS_EGL
-  MRPT_START
-
-  if (!sourceObj)
-  {
-    return;
-  }
-
-  // Update cached parameters
-  extractTextureParams(sourceObj);
-
-  // Update buffers via base class
-  TexturedTrianglesProxyBase::updateBuffers(sourceObj);
-
-  // Update texture if image changed
-  const auto* texTriObj = dynamic_cast<const VisualObjectParams_TexturedTriangles*>(sourceObj);
-  if (texTriObj)
-  {
-    if (texTriObj->textureImageHasBeenAssigned())
-    {
-      updateTexture(texTriObj);
-    }
-    if (texTriObj->normalMapHasBeenAssigned())
-    {
-      updateNormalMapTexture(texTriObj);
-    }
-    if (texTriObj->emissiveMapHasBeenAssigned())
-    {
-      updateEmissiveMapTexture(texTriObj);
-    }
-  }
-  assignDefaultTexturesIfMissing();
-
-  MRPT_END
-#endif
+  // compile() already updates the parameters, buffers and textures:
+  compile(sourceObj);
 }
 
 void TexturedTrianglesProxy::render(const RenderContext& rc) const
@@ -233,6 +211,7 @@ void TexturedTrianglesProxy::extractTextureParams(const CVisualObject* sourceObj
     m_params.alphaCutoff = texTriObj->effectiveAlphaCutoff();
 
     m_params.hasNormalMap = texTriObj->normalMapHasBeenAssigned();
+    m_params.detailUVScale = texTriObj->detailMapUVScale();
   }
 }
 
@@ -263,6 +242,37 @@ void TexturedTrianglesProxy::uploadTextureUniforms(const RenderContext& rc) cons
   if (rc.shader->hasUniform("emissiveMapSampler"))
   {
     uploadInt(rc, "emissiveMapSampler", EMISSIVE_MAP_TEXTURE_UNIT);
+  }
+
+  // Detail maps: the flags are always set, since shader programs are shared
+  // by all objects. Disabled samplers point to the diffuse map unit (same
+  // sampler type, always bound), so no sampler refers to an empty unit.
+  if (rc.shader->hasUniform("detailMapEnabled"))
+  {
+    uploadInt(rc, "detailMapEnabled", m_params.hasDetailMap ? 1 : 0);
+  }
+  if (rc.shader->hasUniform("detailMapSampler"))
+  {
+    uploadInt(
+        rc, "detailMapSampler",
+        m_params.hasDetailMap ? DETAIL_MAP_TEXTURE_UNIT : MATERIAL_DIFFUSE_TEXTURE_UNIT);
+  }
+  if (rc.shader->hasUniform("detailNormalMapEnabled"))
+  {
+    uploadInt(rc, "detailNormalMapEnabled", m_params.hasDetailNormalMap ? 1 : 0);
+  }
+  if (rc.shader->hasUniform("detailNormalMapSampler"))
+  {
+    uploadInt(
+        rc, "detailNormalMapSampler",
+        m_params.hasDetailNormalMap ? DETAIL_NORMAL_MAP_TEXTURE_UNIT
+                                    : MATERIAL_DIFFUSE_TEXTURE_UNIT);
+  }
+  if ((m_params.hasDetailMap || m_params.hasDetailNormalMap) &&
+      rc.shader->hasUniform("detailUVScale"))
+  {
+    glUniform2f(
+        rc.shader->uniformId("detailUVScale"), m_params.detailUVScale.x, m_params.detailUVScale.y);
   }
 
   // Material specular intensity
@@ -453,6 +463,50 @@ void TexturedTrianglesProxy::updateEmissiveMapTexture(
 #endif
 }
 
+void TexturedTrianglesProxy::updateDetailMapTextures(
+    const VisualObjectParams_TexturedTriangles* texTriObj)
+{
+#if MRPT_HAS_OPENGL || MRPT_HAS_EGL
+  // Detail maps are tiled many times: mipmaps avoid aliasing in the distance.
+  // Their values are linear factors (color) or vectors (normals), not sRGB.
+  Texture::Options options;
+  options.generateMipMaps = true;
+  options.magnifyLinearFilter = true;
+  options.enableTransparency = false;
+  options.isColorData = false;
+  options.shareScope = m_resourceScope;
+
+  // Returns whether a texture was uploaded:
+  const auto update = [&options](
+                          std::unique_ptr<Texture>& tex, bool assigned,
+                          const mrpt::img::CImage& img, int textureUnit)
+  {
+    if (!assigned || img.isEmpty())
+    {
+      tex.reset();  // release a map no longer assigned
+      return false;
+    }
+    if (!tex)
+    {
+      tex = std::make_unique<Texture>();
+    }
+    if (tex->initialized())
+    {
+      tex->unloadTexture();
+    }
+    tex->assignImage2D(img, options, textureUnit);
+    return true;
+  };
+
+  m_params.hasDetailMap = update(
+      m_ownedDetailMapTexture, texTriObj->detailMapHasBeenAssigned(),
+      texTriObj->getDetailMapImage(), DETAIL_MAP_TEXTURE_UNIT);
+  m_params.hasDetailNormalMap = update(
+      m_ownedDetailNormalMapTexture, texTriObj->detailNormalMapHasBeenAssigned(),
+      texTriObj->getDetailNormalMapImage(), DETAIL_NORMAL_MAP_TEXTURE_UNIT);
+#endif
+}
+
 void TexturedTrianglesProxy::assignDefaultTexturesIfMissing()
 {
 #if MRPT_HAS_OPENGL || MRPT_HAS_EGL
@@ -497,12 +551,31 @@ void TexturedTrianglesProxy::bindTexture() const
   {
     m_ownedEmissiveMapTexture->bindAsTexture2D();
   }
+  if (m_params.hasDetailMap)
+  {
+    m_ownedDetailMapTexture->bindAsTexture2D();
+  }
+  if (m_params.hasDetailNormalMap)
+  {
+    m_ownedDetailNormalMapTexture->bindAsTexture2D();
+  }
 #endif
 }
 
 void TexturedTrianglesProxy::unbindTexture() const
 {
 #if MRPT_HAS_OPENGL || MRPT_HAS_EGL
+  if (m_params.hasDetailNormalMap)
+  {
+    glActiveTexture(GL_TEXTURE0 + DETAIL_NORMAL_MAP_TEXTURE_UNIT);
+    glBindTexture(GL_TEXTURE_2D, 0);
+  }
+  if (m_params.hasDetailMap)
+  {
+    glActiveTexture(GL_TEXTURE0 + DETAIL_MAP_TEXTURE_UNIT);
+    glBindTexture(GL_TEXTURE_2D, 0);
+  }
+
   glActiveTexture(GL_TEXTURE0 + EMISSIVE_MAP_TEXTURE_UNIT);
   glBindTexture(GL_TEXTURE_2D, 0);
 

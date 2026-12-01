@@ -6,6 +6,7 @@ If you prefer directly jumping to example code, see:
 
 - \ref opengl_objects_demo
 - \ref opengl_skybox_example
+- \ref opengl_normal_maps
 - \ref gui_display3D_example
 - \ref gui_nanogui_demo
 
@@ -181,7 +182,8 @@ OpenGL ES 3.0 and WebGL2; source files live in `modules/mrpt_opengl/shaders/`):
   Blinn-Phong lighting from all the light sources in TLightParameters
   (see section 2.11), plus hemisphere ambient, emission, fog and SSAO.
 - **TEXTURED_TRIANGLES_LIGHT** (ID 11): Same as TRIANGLES_LIGHT but
-  samples a diffuse texture map, an emissive map (texture unit 5), and
+  samples a diffuse texture map, an emissive map (texture unit 5), optional
+  detail maps (units 7 and 8, see section 2.9), and
   supports normal mapping via a tangent-space normal map (texture unit 2). The vertex shader passes
   per-vertex tangent vectors (attribute location 4) to the fragment
   shader, which builds a TBN matrix and perturbs the surface normal
@@ -189,7 +191,8 @@ OpenGL ES 3.0 and WebGL2; source files live in `modules/mrpt_opengl/shaders/`):
   CAssimpModel textured meshes, etc.
 - **TRIANGLES_NO_LIGHT** (ID 12): Renders unlit, non-textured triangles
   (flat color from vertex attributes). Used when lighting is disabled.
-- **TEXTURED_TRIANGLES_NO_LIGHT** (ID 13): Unlit textured triangles.
+- **TEXTURED_TRIANGLES_NO_LIGHT** (ID 13): Unlit textured triangles
+  (with the optional detail color map).
 - **TRIANGLES_SHADOW_1ST** (ID 20): First pass of shadow mapping.
   Renders the scene from the light's point of view into a depth-only FBO.
   Used for both textured and non-textured triangles.
@@ -198,7 +201,7 @@ OpenGL ES 3.0 and WebGL2; source files live in `modules/mrpt_opengl/shaders/`):
   light cascades and point/spot light cube maps) to determine whether each
   fragment is in shadow. Includes PCF soft-shadow filtering (see below).
 - **TEXTURED_TRIANGLES_SHADOW_2ND** (ID 23): Same as TRIANGLES_SHADOW_2ND
-  but with diffuse texture sampling and normal mapping support.
+  but with diffuse texture sampling, normal mapping and detail maps.
 - **DEBUG_TEXTURE_TO_SCREEN** (ID 30): Debug helper that renders a texture
   as a full-screen quad (useful for visualizing the shadow map).
 - **SSAO_GEOMETRY** (ID 40): SSAO geometry pre-pass. Renders view-space
@@ -406,7 +409,7 @@ Transparent objects are always drawn one by one, from back to front.
 the environment variable `MRPT_OPENGL_NO_INSTANCING=1` disables them (e.g. to
 compare performance).
 
-## 2.9 Normal mapping
+## 2.9 Normal mapping and detail maps
 
 Normal mapping adds per-texel surface detail (brick walls, terrain,
 metal panels) without extra geometry, by perturbing the surface normal
@@ -435,14 +438,20 @@ out of the box.
 vector alongside the existing `normal` and `uv` fields. Assimp provides
 tangents via `aiProcess_CalcTangentSpace`; when tangents are missing
 (e.g. procedurally generated geometry), the proxy compilation step
-computes them from UV-coordinate deltas as a fallback.
+computes them from UV-coordinate deltas as a fallback. It also computes,
+per triangle, the handedness w (+1 or -1) of the UV mapping, passed as the
+tangent `w` component (see mrpt::opengl::triangleTangent()). It is computed
+with the vertex normals, which the shaders use, so the relief is right for
+mirrored UV mappings and for triangles whose winding disagrees with their
+normals (e.g. a CMesh with a decreasing X or Y range).
 
 **GPU pipeline**: The vertex shader transforms the tangent vector to
-world space (attribute location 4) and passes it to the fragment shader.
+world space (attribute location 4) and passes it to the fragment shader,
+flipping w if the model matrix is mirrored (negative determinant).
 The fragment shader:
 
 1. Re-orthogonalizes T with respect to N via Gram-Schmidt.
-2. Computes the bitangent as B = cross(N, T).
+2. Computes the bitangent as B = cross(N, T) * w.
 3. Builds the TBN matrix = mat3(T, B, N).
 4. Samples the normal map (texture unit 2, uniform `normalMapSampler`),
    decodes from [0,1] to [-1,1], and transforms the tangent-space normal
@@ -471,15 +480,66 @@ sRGB-to-linear decode that would distort the encoded normal directions.
 | 4 | `SSAO_TEXTURE_UNIT` | Blurred AO result (read by lit shaders) |
 | 5 | `EMISSIVE_MAP_TEXTURE_UNIT` | Emissive map |
 | 6 | `POINT_SHADOW_MAP_TEXTURE_UNIT` | Cube shadow maps of point/spot lights |
+| 7 | `DETAIL_MAP_TEXTURE_UNIT` | Detail (tiled) color map |
+| 8 | `DETAIL_NORMAL_MAP_TEXTURE_UNIT` | Detail (tiled) normal map |
 
-Every sampler a shader declares is set to its own unit, even when unused:
+Every sampler a shader declares is set to a texture unit, even when unused:
 samplers of different types (e.g. a shadow sampler and a color one) must not
-share a texture unit.
+share a texture unit. Disabled detail map samplers point to unit 0, which
+always holds a `sampler2D` texture.
 
 ### Performance
 
 One extra texture sample plus one 3x3 matrix-vector multiply per
 fragment. Runs on any GPU supporting OpenGL ES 3.0 / OpenGL 3.3.
+
+### Detail maps
+
+Large surfaces with a single texture stretched over them (e.g. terrains
+hundreds of meters wide, at 5-20 cm per texel) look blurry up close. As in
+game terrain rendering, a small high-resolution **detail map** tiled many
+times over the surface adds the missing fine grain, while the main texture
+breaks the visible repetition of the tile (new in MRPT 3.8.0, which changes
+the ABI of textured objects with respect to 3.7.x):
+
+```cpp
+// One detail tile every 2 m over a 200x200 m CMesh terrain, whose texture
+// spans the whole mesh:
+terrain->assignDetailMap(detailImg, {100.0f, 100.0f});
+terrain->assignDetailNormalMap(detailNormalImg);  // optional
+// A detail normal map can also be used alone:
+// other->assignDetailNormalMap(img); other->setDetailMapUVScale({50, 50});
+```
+
+- The detail maps are sampled at the main texture coordinates times
+  `uvScale` (repetitions per unit of u and v; `setDetailMapUVScale()`). In
+  `CMesh`, u runs along +y and v along +x.
+- Color: `color = texture(uv) * vertexColor * 2 * detail(uv * uvScale)`. The
+  detail map is uploaded as linear data (no sRGB decoding), so 50% gray is
+  practically neutral (exactly 127.5; 128 brightens by 0.4%), and a detail
+  map averaging 50% gray keeps the average brightness. Far away, its mipmaps
+  average out and the main texture dominates. Alpha is not modified. Since
+  the product is in linear space, a detail image adds less visible contrast
+  than with gamma-space "detail x2" shaders (e.g. Unity legacy ones).
+- Normals: the detail normal map (same convention as normal maps) is combined
+  with the main normal map, or the geometric normal if there is none, with
+  Reoriented Normal Mapping (RNM, Barre-Brisebois and Hill, 2012):
+  `t = n1 + (0,0,1)`, `u = n2 * (-1,-1,1)`, `n = t * dot(t,u) / t.z - u`, with
+  `n1` and `n2` the main and detail tangent-space normals.
+- The detail texture coordinates are computed per vertex in a `highp`
+  varying (`frag_detailUV`), since they reach large values.
+- Shaders sample them only if the `detailMapEnabled` /
+  `detailNormalMapEnabled` uniforms are set, which happens only when a detail
+  texture was uploaded; otherwise nothing is bound to units 7 and 8, their
+  samplers point to unit 0 (same `sampler2D` type, always bound, so WebGL
+  does not warn about empty units), and objects render exactly as before.
+- Images are shallow copies: objects with the same detail image share one GPU
+  texture, within one OpenGL context (compiled scene), as other textures.
+- `MRPT_VIZ_HAS_DETAIL_MAPS` is defined in `CVisualObject.h` for user code
+  that must also build with older versions.
+
+See the \ref opengl_normal_maps example (press "D" to cycle the detail maps
+of its terrain).
 
 ## 2.10 Screen-Space Ambient Occlusion (SSAO)
 
@@ -857,6 +917,10 @@ minimized and restored, etc. see:
 
 - **Emission**: per-object emissive color and emissive maps (also loaded by
   CAssimpModel). See section 2.11.
+
+- **Detail maps** (MRPT 3.8.0): small color and normal textures tiled over
+  large textured surfaces (e.g. terrains), for fine grain up close. See
+  section 2.9.
 
 - **Hiding back-facing points**: point clouds with per-point normals or view
   directions can skip points seen from behind, on the GPU. See section 2.12.

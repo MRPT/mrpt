@@ -163,6 +163,8 @@ mrpt_add_library(
 * **mrpt_serialization**: in schema (JSON) archives, write lists with
   `resize(n)` and then `[i]`, and read their length with `size()`; never
   store a separate count field. Missing entries read as 0, `false` or `""`.
+  Large per-element arrays in `mrpt_obs` use the base64 blobs of
+  `src/schema_base64_array.h` (`{"dtype": "<f4", "base64": ...}`) instead.
 * **mrpt_img**: `CImage::at<T>()` is a raw `reinterpret_cast`; for 3-channel
   images use `at<uint8_t>(x, y, channel)`, not `at<TColor>()`.
   `scaleHalf()`/`grayscale()` dispatch to SSE2/SSSE3 kernels and return whether
@@ -193,8 +195,8 @@ mrpt_add_library(
   apply the `instanceMatrix` attribute (`INSTANCE_MATRIX_ATTRIB_LOCATION`,
   identity outside instanced draws).
   Texture units are fixed in `DefaultShaders.h`; every sampler a shader
-  declares must be set to its own unit even when unused (samplers of different
-  types sharing a unit is a GL error). The cube face convention of point light
+  declares must be set to a unit even when unused, never one used by a sampler
+  of another type (a GL error); disabled `sampler2D`s may point to unit 0. The cube face convention of point light
   shadow maps is duplicated in `CompiledViewport.cpp` and
   `shadow-calculation.f.glsl`: change both. Each cube face is cached by a
   hash of the `m_changeCount` of the proxies in its frustum, so

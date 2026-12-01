@@ -60,6 +60,7 @@ set(LIB_UNIT_TEST_SOURCES
   tests/CFBORender_SceneUpdates_unittest.cpp
   tests/CFBORender_SharedTexture_unittest.cpp
   tests/CFBORender_NormalMap_unittest.cpp
+  tests/CFBORender_DetailMaps_unittest.cpp
   tests/CFBORender_Lighting_unittest.cpp
   tests/CFBORender_AlphaMode_unittest.cpp
   tests/CFBORender_SceneGraphEdits_unittest.cpp
@@ -67,6 +68,7 @@ set(LIB_UNIT_TEST_SOURCES
   tests/CFBORender_LensDistortion_unittest.cpp
   tests/CFBORender_Instancing_unittest.cpp
   tests/TRenderMatrices_unittest.cpp
+  tests/TriangleTangent_unittest.cpp
 )
 
 set(LIB_PUBLIC_HEADERS

@@ -2,6 +2,11 @@
 Changelog for package mrpt_hwdrivers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.8.0 (2026-12-01)
+------------------
+* CCameraSensor::getNextFrame() returns nullptr when no frame is grabbed
+* Contributors: Jose Luis Blanco-Claraco
+
 3.7.0 (2026-11-28)
 ------------------
 * gps2rawlog: parse the whole input file

@@ -2,6 +2,11 @@
 Changelog for package mrpt_examples_cpp
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.8.0 (2026-12-01)
+------------------
+* opengl_normal_maps example: terrain with detail maps (D key), fix texture download URLs and failed-download handling (`#1527 <https://github.com/MRPT/mrpt/issues/1527>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.7.0 (2026-11-28)
 ------------------
 * Examples use JSON schema archives without jsoncpp (`#1511 <https://github.com/MRPT/mrpt/issues/1511>`_)
