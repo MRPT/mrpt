@@ -261,8 +261,24 @@ void RotScan::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
       }
       m_external_file.clear();
 
+      // rangeImage must be rowCount x columnCount; optional images may be empty:
+      const auto checkShape = [&](const char* name, size_t nR, size_t nC, bool optional)
+      {
+        ASSERTMSG_(
+            (optional && nR == 0 && nC == 0) || (nR == rowCount && nC == columnCount),
+            mrpt::format(
+                "CObservationRotatingScan: `%s` is %zux%zu, expected %ux%u", name, nR, nC,
+                static_cast<unsigned>(rowCount), static_cast<unsigned>(columnCount)));
+      };
+
       internal::readBase64Matrix(in["rangeImage"], rangeImage);
+      checkShape(
+          "rangeImage", static_cast<size_t>(rangeImage.rows()),
+          static_cast<size_t>(rangeImage.cols()), false);
       internal::readBase64Matrix(in["intensityImage"], intensityImage);
+      checkShape(
+          "intensityImage", static_cast<size_t>(intensityImage.rows()),
+          static_cast<size_t>(intensityImage.cols()), true);
 
       auto layers = in["rangeOtherLayers"];
       for (size_t i = 0; i < layers.size(); i++)
@@ -282,10 +298,11 @@ void RotScan::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
       auto op = in["organizedPoints"];
       const auto nRows = static_cast<uint32_t>(op["rows"]);
       const auto nCols = static_cast<uint32_t>(op["cols"]);
+      checkShape("organizedPoints", nRows, nCols, true);
       std::vector<float> xyz;
       internal::readBase64Array(std::move(op), xyz);
       ASSERTMSG_(
-          xyz.size() == static_cast<size_t>(nRows) * nCols * 3,
+          static_cast<uint64_t>(xyz.size()) == static_cast<uint64_t>(nRows) * nCols * 3,
           mrpt::format(
               "CObservationRotatingScan: %zu organizedPoints values for %ux%u points", xyz.size(),
               nRows, nCols));

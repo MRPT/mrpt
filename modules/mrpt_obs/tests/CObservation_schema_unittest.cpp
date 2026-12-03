@@ -1090,7 +1090,8 @@ TEST(CObservationRotatingScan, SchemaInvalidMatricesThrow)
   {  // an extra layer must match rowCount x columnCount
     auto arch = mrpt::serialization::archiveJSON();
     arch = good;
-    arch["columnCount"] = static_cast<uint32_t>(32);
+    arch["rangeOtherLayers"][0]["image"]["rows"] = static_cast<uint32_t>(8);
+    arch["rangeOtherLayers"][0]["image"]["cols"] = static_cast<uint32_t>(128);
     mrpt::obs::CObservationRotatingScan dst;
     EXPECT_ANY_THROW(arch.readTo(dst));
   }
@@ -1107,6 +1108,23 @@ TEST(CObservationRotatingScan, SchemaInvalidMatricesThrow)
     arch["externalStorageFormat"] = static_cast<uint32_t>(99);
     mrpt::obs::CObservationRotatingScan dst;
     EXPECT_ANY_THROW(arch.readTo(dst));
+  }
+  {  // same number of values, but not rowCount x columnCount
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = good;
+    arch["rangeImage"]["rows"] = static_cast<uint32_t>(8);
+    arch["rangeImage"]["cols"] = static_cast<uint32_t>(128);
+    mrpt::obs::CObservationRotatingScan dst;
+    EXPECT_ANY_THROW(arch.readTo(dst));
+  }
+  {  // the optional intensityImage and organizedPoints may be empty
+    auto src = good;
+    src.intensityImage.resize(0, 0);
+    src.organizedPoints.resize(0, 0);
+    const auto dst = roundTripInto(src, makeRotatingScan());
+    EXPECT_EQ(dst.intensityImage.size(), 0);
+    EXPECT_EQ(dst.organizedPoints.size(), 0);
+    EXPECT_EQ(dst.rangeImage, src.rangeImage);
   }
   {  // rowCount out of uint16_t range
     auto arch = mrpt::serialization::archiveJSON();

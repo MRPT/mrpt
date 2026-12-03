@@ -171,8 +171,9 @@ void readBase64Matrix(mrpt::serialization::CSchemeArchiveBase entry, MATRIX& m)
   const auto nCols = static_cast<size_t>(static_cast<uint32_t>(entry["cols"]));
   std::vector<T> v;
   readBase64Array(std::move(entry), v);
+  // 64-bit product: rows*cols must not wrap around on 32-bit platforms.
   ASSERTMSG_(
-      v.size() == nRows * nCols,
+      static_cast<uint64_t>(v.size()) == static_cast<uint64_t>(nRows) * nCols,
       mrpt::format("base64 matrix: %zu elements for a %zux%zu matrix", v.size(), nRows, nCols));
   m.resize(nRows, nCols);
   for (size_t r = 0; r < nRows; r++)
