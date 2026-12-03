@@ -512,6 +512,7 @@ TEST(CameraGeometry, DistortionPlumbBob_RoundTrip_StrongDistortion)
       double xd2 = 0;
       double yd2 = 0;
       distortion::apply_plumb_bob(x, y, dist, xd2, yd2);
+      ASSERT_TRUE(std::isfinite(xd2) && std::isfinite(yd2)) << "at pixel " << u << ", " << v;
       maxErrPx = std::max(maxErrPx, std::max(std::abs(xd2 - xd) * fx, std::abs(yd2 - yd) * fy));
     }
   }
