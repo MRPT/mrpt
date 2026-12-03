@@ -309,9 +309,9 @@ void apply_kannala_brandt(
  * \param dist [IN] Distortion coefficients [k1,k2,p1,p2,k3,k4,k5,k6]
  * \param x [OUT] Undistorted x coordinate
  * \param y [OUT] Undistorted y coordinate
- * \param iterations [IN] Number of refinement iterations (default: 5, typically sufficient)
- *
- * \note 5 iterations typically achieve sub-pixel accuracy for typical distortion magnitudes
+ * \param iterations [IN] Maximum number of refinement iterations: it stops earlier once the
+ *        estimate no longer changes (strong distortion near the image corners may need
+ *        tens of iterations)
  *
  * \sa apply_plumb_bob, remove_kannala_brandt
  */
@@ -321,7 +321,7 @@ void remove_plumb_bob(
     const std::array<double, 8>& dist,
     double& x,
     double& y,
-    int iterations = 5);
+    int iterations = 100);
 
 /** Remove Kannala-Brandt fish-eye distortion using Newton-Raphson method.
  *

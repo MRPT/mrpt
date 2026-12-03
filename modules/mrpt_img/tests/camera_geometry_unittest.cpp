@@ -19,6 +19,7 @@
 #include <mrpt/math/TPoint3D.h>
 #include <mrpt/math/TPose3D.h>
 
+#include <algorithm>
 #include <cmath>
 
 using namespace mrpt;
@@ -482,6 +483,40 @@ TEST(CameraGeometry, DistortionPlumbBob_RoundTrip)
     EXPECT_NEAR(x_recovered, x, 1e-3) << "Round-trip failed for x=" << x;
     EXPECT_NEAR(y_recovered, y, 1e-3) << "Round-trip failed for y=" << y;
   }
+}
+
+// Strong radial distortion (a 752x480 camera with k1 = -0.283): the inverse
+// must converge over the whole image, corners included.
+TEST(CameraGeometry, DistortionPlumbBob_RoundTrip_StrongDistortion)
+{
+  std::array<double, 8> dist = {};
+  dist[0] = -0.28340811;
+  dist[1] = 0.07395907;
+  dist[2] = 0.00019359;
+  dist[3] = 1.76187114e-05;
+  const double fx = 458.654;
+  const double fy = 457.296;
+  const double cx = 367.215;
+  const double cy = 248.375;
+
+  double maxErrPx = 0;
+  for (int v = 0; v < 480; v += 8)
+  {
+    for (int u = 0; u < 752; u += 8)
+    {
+      const double xd = (u - cx) / fx;
+      const double yd = (v - cy) / fy;
+      double x = 0;
+      double y = 0;
+      distortion::remove_plumb_bob(xd, yd, dist, x, y);
+      double xd2 = 0;
+      double yd2 = 0;
+      distortion::apply_plumb_bob(x, y, dist, xd2, yd2);
+      ASSERT_TRUE(std::isfinite(xd2) && std::isfinite(yd2)) << "at pixel " << u << ", " << v;
+      maxErrPx = std::max(maxErrPx, std::max(std::abs(xd2 - xd) * fx, std::abs(yd2 - yd) * fy));
+    }
+  }
+  EXPECT_LT(maxErrPx, 1e-6);
 }
 
 TEST(CameraGeometry, DistortionKannalaBrandt_RoundTrip)
