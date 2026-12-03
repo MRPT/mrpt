@@ -52,12 +52,20 @@ class CObservation2DRangeScan;
  *
  * The reference frame for the 3D LIDAR is with +X pointing forward, +Z up.
  *
+ * **Serializable:** supports `mrpt::serialization::CArchive` and schema (e.g.
+ * JSON) serialization. In schema archives, the range/intensity images, extra
+ * range layers and organizedPoints are base64 blobs with their `rows` and
+ * `cols`, in row-major order (`organizedPoints` as `rows x cols x 3` floats),
+ * e.g. in NumPy: `np.frombuffer(base64.b64decode(d["base64"]),
+ * dtype=d["dtype"]).reshape(d["rows"], d["cols"])`.
+ *
  * \note New in MRPT 2.0.0
  * \sa CObservation, mrpt::hwdrivers::CVelodyneScanner
  */
 class CObservationRotatingScan : public CObservation
 {
   DEFINE_SERIALIZABLE(CObservationRotatingScan, mrpt::obs)
+  DEFINE_SCHEMA_SERIALIZABLE()
 
  public:
   enum class ExternalStorageFormat : uint8_t

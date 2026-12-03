@@ -14,6 +14,7 @@
 
 #include <mrpt/obs/CObservationSkeleton.h>
 #include <mrpt/serialization/CArchive.h>
+#include <mrpt/serialization/CSchemeArchiveBase.h>
 
 #include <iostream>
 
@@ -126,4 +127,77 @@ void CObservationSkeleton::getDescriptionAsText(std::ostream& o) const
   PRINT_JOINT(right_hip)
   PRINT_JOINT(right_knee)
   PRINT_JOINT(right_foot)
+}
+
+namespace
+{
+void writeJoint(
+    mrpt::serialization::CSchemeArchiveBase e, const CObservationSkeleton::TSkeletonJoint& j)
+{
+  e["x"] = j.x;
+  e["y"] = j.y;
+  e["z"] = j.z;
+  e["conf"] = j.conf;
+}
+void readJoint(mrpt::serialization::CSchemeArchiveBase e, CObservationSkeleton::TSkeletonJoint& j)
+{
+  j.x = static_cast<double>(e["x"]);
+  j.y = static_cast<double>(e["y"]);
+  j.z = static_cast<double>(e["z"]);
+  j.conf = static_cast<double>(e["conf"]);
+}
+}  // namespace
+
+void CObservationSkeleton::serializeTo(mrpt::serialization::CSchemeArchiveBase& out) const
+{
+  SCHEMA_SERIALIZE_DATATYPE_VERSION(1);
+  schemaSerializeCommon(out);
+  writeJoint(out["head"], head);
+  writeJoint(out["neck"], neck);
+  writeJoint(out["torso"], torso);
+  writeJoint(out["left_shoulder"], left_shoulder);
+  writeJoint(out["left_elbow"], left_elbow);
+  writeJoint(out["left_hand"], left_hand);
+  writeJoint(out["left_hip"], left_hip);
+  writeJoint(out["left_knee"], left_knee);
+  writeJoint(out["left_foot"], left_foot);
+  writeJoint(out["right_shoulder"], right_shoulder);
+  writeJoint(out["right_elbow"], right_elbow);
+  writeJoint(out["right_hand"], right_hand);
+  writeJoint(out["right_hip"], right_hip);
+  writeJoint(out["right_knee"], right_knee);
+  writeJoint(out["right_foot"], right_foot);
+  out["sensorPose"] = sensorPose;
+}
+
+void CObservationSkeleton::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
+{
+  int version = 0;
+  SCHEMA_DESERIALIZE_DATATYPE_VERSION();
+  switch (version)
+  {
+    case 1:
+    {
+      schemaDeserializeCommon(in);
+      readJoint(in["head"], head);
+      readJoint(in["neck"], neck);
+      readJoint(in["torso"], torso);
+      readJoint(in["left_shoulder"], left_shoulder);
+      readJoint(in["left_elbow"], left_elbow);
+      readJoint(in["left_hand"], left_hand);
+      readJoint(in["left_hip"], left_hip);
+      readJoint(in["left_knee"], left_knee);
+      readJoint(in["left_foot"], left_foot);
+      readJoint(in["right_shoulder"], right_shoulder);
+      readJoint(in["right_elbow"], right_elbow);
+      readJoint(in["right_hand"], right_hand);
+      readJoint(in["right_hip"], right_hip);
+      readJoint(in["right_knee"], right_knee);
+      readJoint(in["right_foot"], right_foot);
+      in["sensorPose"].readTo(sensorPose);
+    }
+    break;
+    default:
+      MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
+  }
 }
