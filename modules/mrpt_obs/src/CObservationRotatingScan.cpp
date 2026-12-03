@@ -21,10 +21,13 @@
 #include <mrpt/obs/CObservationRotatingScan.h>
 #include <mrpt/obs/CObservationVelodyneScan.h>
 #include <mrpt/serialization/CArchive.h>
+#include <mrpt/serialization/CSchemeArchiveBase.h>
 #include <mrpt/serialization/stl_serialization.h>
 #include <mrpt/system/filesystem.h>
 
 #include <fstream>
+
+#include "schema_base64_array.h"
 
 using namespace std;
 using namespace mrpt::obs;
@@ -148,6 +151,175 @@ void RotScan::serializeFrom(mrpt::serialization::CArchive& in, uint8_t version)
     default:
       MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
   };
+}
+
+void RotScan::serializeTo(mrpt::serialization::CSchemeArchiveBase& out) const
+{
+  SCHEMA_SERIALIZE_DATATYPE_VERSION(1);
+  schemaSerializeCommon(out);
+  out["rowCount"] = static_cast<uint32_t>(rowCount);
+  out["columnCount"] = static_cast<uint32_t>(columnCount);
+  out["rangeResolution"] = rangeResolution;
+  out["startAzimuth"] = startAzimuth;
+  out["azimuthSpan"] = azimuthSpan;
+  out["sweepDuration"] = sweepDuration;
+  out["lidarModel"] = lidarModel;
+  out["minRange"] = minRange;
+  out["maxRange"] = maxRange;
+  out["sensorPose"] = sensorPose;
+  out["originalReceivedTimestamp"] =
+      static_cast<int64_t>(originalReceivedTimestamp.time_since_epoch().count());
+  out["has_satellite_timestamp"] = has_satellite_timestamp;
+
+  // As in the CArchive format: externally-stored scans only keep the file name.
+  out["externalStorageFormat"] = static_cast<uint32_t>(m_externally_stored);
+  if (isExternallyStored())
+  {
+    out["externalFile"] = m_external_file;
+    return;
+  }
+
+  // Matrices as base64 blobs, row-major (see schema_base64_array.h):
+  internal::writeBase64Matrix(out["rangeImage"], rangeImage);
+  internal::writeBase64Matrix(out["intensityImage"], intensityImage);
+
+  auto layers = out["rangeOtherLayers"];
+  layers.resize(rangeOtherLayers.size());
+  size_t i = 0;
+  for (const auto& [name, im] : rangeOtherLayers)
+  {
+    ASSERT_EQUAL_(im.cols(), columnCount);
+    ASSERT_EQUAL_(im.rows(), rowCount);
+    auto e = layers[i++];
+    e["name"] = name;
+    internal::writeBase64Matrix(e["image"], im);
+  }
+
+  // Organized points: (rows, cols, 3) floats, row-major:
+  std::vector<float> xyz;
+  xyz.reserve(static_cast<size_t>(organizedPoints.size()) * 3);
+  for (int r = 0; r < organizedPoints.rows(); r++)
+  {
+    for (int c = 0; c < organizedPoints.cols(); c++)
+    {
+      const auto& pt = organizedPoints(r, c);
+      xyz.push_back(pt.x);
+      xyz.push_back(pt.y);
+      xyz.push_back(pt.z);
+    }
+  }
+  auto op = out["organizedPoints"];
+  op["rows"] = static_cast<uint32_t>(organizedPoints.rows());
+  op["cols"] = static_cast<uint32_t>(organizedPoints.cols());
+  internal::writeBase64Array(std::move(op), xyz);
+}
+
+void RotScan::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
+{
+  int version = 0;
+  SCHEMA_DESERIALIZE_DATATYPE_VERSION();
+  switch (version)
+  {
+    case 1:
+    {
+      schemaDeserializeCommon(in);
+      const auto nRowCount = static_cast<uint32_t>(in["rowCount"]);
+      const auto nColumnCount = static_cast<uint32_t>(in["columnCount"]);
+      ASSERTMSG_(
+          nRowCount <= 0xFFFF && nColumnCount <= 0xFFFF,
+          mrpt::format(
+              "CObservationRotatingScan: rowCount=%u or columnCount=%u > 65535", nRowCount,
+              nColumnCount));
+      rowCount = static_cast<uint16_t>(nRowCount);
+      columnCount = static_cast<uint16_t>(nColumnCount);
+      rangeResolution = static_cast<double>(in["rangeResolution"]);
+      startAzimuth = static_cast<double>(in["startAzimuth"]);
+      azimuthSpan = static_cast<double>(in["azimuthSpan"]);
+      sweepDuration = static_cast<double>(in["sweepDuration"]);
+      lidarModel = static_cast<std::string>(in["lidarModel"]);
+      minRange = static_cast<double>(in["minRange"]);
+      maxRange = static_cast<double>(in["maxRange"]);
+      in["sensorPose"].readTo(sensorPose);
+      originalReceivedTimestamp = mrpt::Clock::time_point(
+          mrpt::Clock::duration(static_cast<int64_t>(in["originalReceivedTimestamp"])));
+      has_satellite_timestamp = static_cast<bool>(in["has_satellite_timestamp"]);
+
+      const auto fmt = static_cast<uint32_t>(in["externalStorageFormat"]);
+      ASSERTMSG_(
+          fmt <= static_cast<uint32_t>(ExternalStorageFormat::PlainTextFile),
+          mrpt::format("CObservationRotatingScan: invalid externalStorageFormat=%u", fmt));
+      m_externally_stored = static_cast<ExternalStorageFormat>(fmt);
+
+      rangeOtherLayers.clear();
+      if (isExternallyStored())
+      {
+        m_external_file = static_cast<std::string>(in["externalFile"]);
+        rangeImage.resize(0, 0);
+        intensityImage.resize(0, 0);
+        organizedPoints.resize(0, 0);
+        break;
+      }
+      m_external_file.clear();
+
+      // rangeImage must be rowCount x columnCount; optional images may be empty:
+      const auto checkShape = [&](const char* name, size_t nR, size_t nC, bool optional)
+      {
+        ASSERTMSG_(
+            (optional && nR == 0 && nC == 0) || (nR == rowCount && nC == columnCount),
+            mrpt::format(
+                "CObservationRotatingScan: `%s` is %zux%zu, expected %ux%u", name, nR, nC,
+                static_cast<unsigned>(rowCount), static_cast<unsigned>(columnCount)));
+      };
+
+      internal::readBase64Matrix(in["rangeImage"], rangeImage);
+      checkShape(
+          "rangeImage", static_cast<size_t>(rangeImage.rows()),
+          static_cast<size_t>(rangeImage.cols()), false);
+      internal::readBase64Matrix(in["intensityImage"], intensityImage);
+      checkShape(
+          "intensityImage", static_cast<size_t>(intensityImage.rows()),
+          static_cast<size_t>(intensityImage.cols()), true);
+
+      auto layers = in["rangeOtherLayers"];
+      for (size_t i = 0; i < layers.size(); i++)
+      {
+        auto e = layers[i];
+        const auto name = static_cast<std::string>(e["name"]);
+        auto& im = rangeOtherLayers[name];
+        internal::readBase64Matrix(e["image"], im);
+        ASSERTMSG_(
+            im.rows() == rowCount && im.cols() == columnCount,
+            mrpt::format(
+                "CObservationRotatingScan: layer `%s` is %ux%u, expected %ux%u", name.c_str(),
+                static_cast<unsigned>(im.rows()), static_cast<unsigned>(im.cols()),
+                static_cast<unsigned>(rowCount), static_cast<unsigned>(columnCount)));
+      }
+
+      auto op = in["organizedPoints"];
+      const auto nRows = static_cast<uint32_t>(op["rows"]);
+      const auto nCols = static_cast<uint32_t>(op["cols"]);
+      checkShape("organizedPoints", nRows, nCols, true);
+      std::vector<float> xyz;
+      internal::readBase64Array(std::move(op), xyz);
+      ASSERTMSG_(
+          static_cast<uint64_t>(xyz.size()) == static_cast<uint64_t>(nRows) * nCols * 3,
+          mrpt::format(
+              "CObservationRotatingScan: %zu organizedPoints values for %ux%u points", xyz.size(),
+              nRows, nCols));
+      organizedPoints.resize(nRows, nCols);
+      size_t k = 0;
+      for (uint32_t r = 0; r < nRows; r++)
+      {
+        for (uint32_t c = 0; c < nCols; c++, k += 3)
+        {
+          organizedPoints(r, c) = mrpt::math::TPoint3Df(xyz[k], xyz[k + 1], xyz[k + 2]);
+        }
+      }
+    }
+    break;
+    default:
+      MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
+  }
 }
 
 void RotScan::getDescriptionAsText(std::ostream& o) const

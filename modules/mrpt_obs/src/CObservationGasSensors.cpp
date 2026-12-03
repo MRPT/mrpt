@@ -15,6 +15,7 @@
 #include <mrpt/math/CVectorDynamic.h>
 #include <mrpt/obs/CObservationGasSensors.h>
 #include <mrpt/serialization/CArchive.h>
+#include <mrpt/serialization/CSchemeArchiveBase.h>
 #include <mrpt/system/os.h>
 
 #include <fstream>
@@ -367,5 +368,77 @@ void CObservationGasSensors::getDescriptionAsText(std::ostream& o) const
       o << mrpt::format("%.03f degC\n", m_readings[j].temperature);
     else
       o << "NOT AVAILABLE\n";
+  }
+}
+
+void CObservationGasSensors::serializeTo(mrpt::serialization::CSchemeArchiveBase& out) const
+{
+  SCHEMA_SERIALIZE_DATATYPE_VERSION(1);
+  schemaSerializeCommon(out);
+  auto list = out["readings"];
+  list.resize(m_readings.size());
+  for (size_t i = 0; i < m_readings.size(); i++)
+  {
+    const auto& r = m_readings[i];
+    auto e = list[i];
+    e["eNosePoseOnTheRobot"] = CPose3D(r.eNosePoseOnTheRobot);
+    auto volts = e["readingsVoltage"];
+    volts.resize(r.readingsVoltage.size());
+    for (size_t k = 0; k < r.readingsVoltage.size(); k++)
+    {
+      volts[k] = r.readingsVoltage[k];
+    }
+    auto types = e["sensorTypes"];
+    types.resize(r.sensorTypes.size());
+    for (size_t k = 0; k < r.sensorTypes.size(); k++)
+    {
+      types[k] = static_cast<int32_t>(r.sensorTypes[k]);
+    }
+    e["hasTemperature"] = r.hasTemperature;
+    if (r.hasTemperature)
+    {
+      e["temperature"] = r.temperature;
+    }
+  }
+}
+
+void CObservationGasSensors::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
+{
+  int version = 0;
+  SCHEMA_DESERIALIZE_DATATYPE_VERSION();
+  switch (version)
+  {
+    case 1:
+    {
+      schemaDeserializeCommon(in);
+      auto list = in["readings"];
+      m_readings.clear();
+      m_readings.resize(list.size());
+      for (size_t i = 0; i < m_readings.size(); i++)
+      {
+        auto& r = m_readings[i];
+        auto e = list[i];
+        CPose3D p;
+        e["eNosePoseOnTheRobot"].readTo(p);
+        r.eNosePoseOnTheRobot = p.asTPose();
+        auto volts = e["readingsVoltage"];
+        r.readingsVoltage.resize(volts.size());
+        for (size_t k = 0; k < r.readingsVoltage.size(); k++)
+        {
+          r.readingsVoltage[k] = static_cast<float>(volts[k]);
+        }
+        auto types = e["sensorTypes"];
+        r.sensorTypes.resize(types.size());
+        for (size_t k = 0; k < r.sensorTypes.size(); k++)
+        {
+          r.sensorTypes[k] = static_cast<int32_t>(types[k]);
+        }
+        r.hasTemperature = static_cast<bool>(e["hasTemperature"]);
+        r.temperature = r.hasTemperature ? static_cast<float>(e["temperature"]) : 0.0f;
+      }
+    }
+    break;
+    default:
+      MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
   }
 }

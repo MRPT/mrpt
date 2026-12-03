@@ -12,9 +12,11 @@
  SPDX-License-Identifier: BSD-3-Clause
 */
 
+#include <mrpt/math/CMatrixD.h>
 #include <mrpt/math/matrix_serialization.h>
 #include <mrpt/obs/CObservation6DFeatures.h>
 #include <mrpt/serialization/CArchive.h>
+#include <mrpt/serialization/CSchemeArchiveBase.h>
 #include <mrpt/system/os.h>
 
 using namespace mrpt::obs;
@@ -95,5 +97,61 @@ void CObservation6DFeatures::getDescriptionAsText(std::ostream& o) const
     const CObservation6DFeatures::TMeasurement& m = sensedFeatures[k];
     o << "#" << k << ": ID=" << m.id << "; value=" << m.pose
       << "; inf=" << m.inf_matrix.inMatlabFormat() << "\n";
+  }
+}
+
+void CObservation6DFeatures::serializeTo(mrpt::serialization::CSchemeArchiveBase& out) const
+{
+  SCHEMA_SERIALIZE_DATATYPE_VERSION(1);
+  schemaSerializeCommon(out);
+  out["minSensorDistance"] = minSensorDistance;
+  out["maxSensorDistance"] = maxSensorDistance;
+  out["sensorPose"] = sensorPose;
+  auto list = out["sensedFeatures"];
+  list.resize(sensedFeatures.size());
+  for (size_t i = 0; i < sensedFeatures.size(); i++)
+  {
+    const auto& m = sensedFeatures[i];
+    auto e = list[i];
+    e["pose"] = m.pose;
+    e["id"] = m.id;
+    e["inf_matrix"] = mrpt::math::CMatrixD(m.inf_matrix);
+  }
+}
+
+void CObservation6DFeatures::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
+{
+  int version = 0;
+  SCHEMA_DESERIALIZE_DATATYPE_VERSION();
+  switch (version)
+  {
+    case 1:
+    {
+      schemaDeserializeCommon(in);
+      minSensorDistance = static_cast<float>(in["minSensorDistance"]);
+      maxSensorDistance = static_cast<float>(in["maxSensorDistance"]);
+      in["sensorPose"].readTo(sensorPose);
+      auto list = in["sensedFeatures"];
+      sensedFeatures.clear();
+      sensedFeatures.resize(list.size());
+      for (size_t i = 0; i < sensedFeatures.size(); i++)
+      {
+        auto& m = sensedFeatures[i];
+        auto e = list[i];
+        e["pose"].readTo(m.pose);
+        m.id = static_cast<int32_t>(e["id"]);
+        mrpt::math::CMatrixD inf;
+        e["inf_matrix"].readTo(inf);
+        ASSERTMSG_(
+            inf.rows() == 6 && inf.cols() == 6,
+            mrpt::format(
+                "CObservation6DFeatures: expected a 6x6 inf_matrix, got %ux%u",
+                static_cast<unsigned>(inf.rows()), static_cast<unsigned>(inf.cols())));
+        m.inf_matrix = inf;
+      }
+    }
+    break;
+    default:
+      MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
   }
 }

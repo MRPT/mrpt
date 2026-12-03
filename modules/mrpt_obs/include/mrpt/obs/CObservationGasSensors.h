@@ -23,12 +23,16 @@ namespace mrpt::obs
 /** Declares a class derived from "CObservation" that represents a set of
  * readings from gas sensors.
  *
+ * **Serializable:** supports `mrpt::serialization::CArchive` and schema (e.g.
+ * JSON) serialization.
+ *
  * \sa CObservation
  * \ingroup mrpt_obs_grp
  */
 class CObservationGasSensors : public CObservation
 {
   DEFINE_SERIALIZABLE(CObservationGasSensors, mrpt::obs)
+  DEFINE_SCHEMA_SERIALIZABLE()
 
  public:
   /** Constructor.

@@ -14,8 +14,11 @@
 
 #include <mrpt/obs/CObservationRawDAQ.h>
 #include <mrpt/serialization/CArchive.h>
+#include <mrpt/serialization/CSchemeArchiveBase.h>
 
 #include <iostream>
+
+#include "schema_base64_array.h"
 
 using namespace mrpt::obs;
 using namespace mrpt::poses;
@@ -83,4 +86,62 @@ void CObservationRawDAQ::getDescriptionAsText(std::ostream& o) const
   RAWDAQ_SHOW_FIRSTS(CNTRIN_double)
 
   o << "\n";
+}
+
+void CObservationRawDAQ::serializeTo(mrpt::serialization::CSchemeArchiveBase& out) const
+{
+  SCHEMA_SERIALIZE_DATATYPE_VERSION(1);
+  schemaSerializeCommon(out);
+  out["sample_rate"] = sample_rate;
+  out["AIN_channel_count"] = static_cast<uint32_t>(AIN_channel_count);
+  out["AIN_interleaved"] = AIN_interleaved;
+  // Sample arrays as base64 blobs (see schema_base64_array.h):
+  internal::writeBase64Array(out["AIN_8bits"], AIN_8bits);
+  internal::writeBase64Array(out["AIN_16bits"], AIN_16bits);
+  internal::writeBase64Array(out["AIN_32bits"], AIN_32bits);
+  internal::writeBase64Array(out["AIN_float"], AIN_float);
+  internal::writeBase64Array(out["AIN_double"], AIN_double);
+  internal::writeBase64Array(out["AOUT_8bits"], AOUT_8bits);
+  internal::writeBase64Array(out["AOUT_16bits"], AOUT_16bits);
+  internal::writeBase64Array(out["AOUT_float"], AOUT_float);
+  internal::writeBase64Array(out["AOUT_double"], AOUT_double);
+  internal::writeBase64Array(out["DIN"], DIN);
+  internal::writeBase64Array(out["DOUT"], DOUT);
+  internal::writeBase64Array(out["CNTRIN_32bits"], CNTRIN_32bits);
+  internal::writeBase64Array(out["CNTRIN_double"], CNTRIN_double);
+}
+
+void CObservationRawDAQ::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
+{
+  int version = 0;
+  SCHEMA_DESERIALIZE_DATATYPE_VERSION();
+  switch (version)
+  {
+    case 1:
+    {
+      schemaDeserializeCommon(in);
+      sample_rate = static_cast<double>(in["sample_rate"]);
+      const auto nCh = static_cast<uint32_t>(in["AIN_channel_count"]);
+      ASSERTMSG_(
+          nCh <= 0xFFFF, mrpt::format("CObservationRawDAQ: AIN_channel_count=%u > 65535", nCh));
+      AIN_channel_count = static_cast<uint16_t>(nCh);
+      AIN_interleaved = static_cast<bool>(in["AIN_interleaved"]);
+      internal::readBase64Array(in["AIN_8bits"], AIN_8bits);
+      internal::readBase64Array(in["AIN_16bits"], AIN_16bits);
+      internal::readBase64Array(in["AIN_32bits"], AIN_32bits);
+      internal::readBase64Array(in["AIN_float"], AIN_float);
+      internal::readBase64Array(in["AIN_double"], AIN_double);
+      internal::readBase64Array(in["AOUT_8bits"], AOUT_8bits);
+      internal::readBase64Array(in["AOUT_16bits"], AOUT_16bits);
+      internal::readBase64Array(in["AOUT_float"], AOUT_float);
+      internal::readBase64Array(in["AOUT_double"], AOUT_double);
+      internal::readBase64Array(in["DIN"], DIN);
+      internal::readBase64Array(in["DOUT"], DOUT);
+      internal::readBase64Array(in["CNTRIN_32bits"], CNTRIN_32bits);
+      internal::readBase64Array(in["CNTRIN_double"], CNTRIN_double);
+    }
+    break;
+    default:
+      MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
+  }
 }

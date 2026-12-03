@@ -23,6 +23,9 @@ namespace mrpt::obs
 /** This class stores a skeleton as tracked by OPENNI2 & NITE2 libraries from
  * PrimeSense sensors
  *
+ * **Serializable:** supports `mrpt::serialization::CArchive` and schema (e.g.
+ * JSON) serialization.
+ *
  * \sa CObservation
  * \note Class introduced in MRPT 1.3.1
  * \ingroup mrpt_obs_grp
@@ -30,6 +33,7 @@ namespace mrpt::obs
 class CObservationSkeleton : public CObservation
 {
   DEFINE_SERIALIZABLE(CObservationSkeleton, mrpt::obs)
+  DEFINE_SCHEMA_SERIALIZABLE()
 
  public:
   /** Constructor.

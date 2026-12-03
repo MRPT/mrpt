@@ -14,6 +14,9 @@
 
 #include <mrpt/obs/CObservationReflectivity.h>
 #include <mrpt/serialization/CArchive.h>
+#include <mrpt/serialization/CSchemeArchiveBase.h>
+
+#include <cstdint>
 
 using namespace mrpt::obs;
 using namespace mrpt::poses;
@@ -63,4 +66,36 @@ std::string CObservationReflectivity::exportTxtHeader() const
 std::string CObservationReflectivity::exportTxtDataRow() const
 {
   return mrpt::format("%18.5f %5d", reflectivityLevel, channel);
+}
+
+void CObservationReflectivity::serializeTo(mrpt::serialization::CSchemeArchiveBase& out) const
+{
+  SCHEMA_SERIALIZE_DATATYPE_VERSION(1);
+  schemaSerializeCommon(out);
+  out["reflectivityLevel"] = reflectivityLevel;
+  out["channel"] = static_cast<int32_t>(channel);
+  out["sensorPose"] = sensorPose;
+}
+
+void CObservationReflectivity::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
+{
+  int version = 0;
+  SCHEMA_DESERIALIZE_DATATYPE_VERSION();
+  switch (version)
+  {
+    case 1:
+    {
+      schemaDeserializeCommon(in);
+      reflectivityLevel = static_cast<float>(in["reflectivityLevel"]);
+      const auto ch = static_cast<int32_t>(in["channel"]);
+      ASSERTMSG_(
+          ch >= INT16_MIN && ch <= INT16_MAX,
+          mrpt::format("CObservationReflectivity: channel=%d out of int16 range", ch));
+      channel = static_cast<int16_t>(ch);
+      in["sensorPose"].readTo(sensorPose);
+    }
+    break;
+    default:
+      MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
+  }
 }
