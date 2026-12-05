@@ -13,11 +13,13 @@
 */
 #pragma once
 
+#include <mrpt/core/exceptions.h>
 #include <mrpt/core/round.h>
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <stdexcept>
 #include <vector>
 
@@ -292,13 +294,19 @@ class CDynamicGrid3D
    */
   const T* cellByIndex(size_t cidx) const
   {
-    if (cidx > m_map.size()) return nullptr;
+    if (cidx >= m_map.size())
+    {
+      return nullptr;
+    }
     return &m_map[cidx];
   }
   /// \overload
   T* cellByIndex(size_t cidx)
   {
-    if (cidx > m_map.size()) return nullptr;
+    if (cidx >= m_map.size())
+    {
+      return nullptr;
+    }
     return &m_map[cidx];
   }
 
@@ -363,11 +371,21 @@ class CDynamicGrid3D
     in >> m_x_min >> m_x_max >> m_y_min >> m_y_max >> m_z_min >> m_z_max;
     in >> m_resolution_xy >> m_resolution_z;
 
-    m_size_x = in.template ReadAs<uint32_t>();
-    m_size_y = in.template ReadAs<uint32_t>();
-    m_size_z = in.template ReadAs<uint32_t>();
+    const uint64_t size_x = in.template ReadAs<uint32_t>();
+    const uint64_t size_y = in.template ReadAs<uint32_t>();
+    const uint64_t size_z = in.template ReadAs<uint32_t>();
+    // Reject corrupted headers: the voxel count must fit in size_t.
+    ASSERT_(m_resolution_xy > 0);
+    ASSERT_(m_resolution_z > 0);
+    const uint64_t size_xy = size_x * size_y;
+    constexpr uint64_t max_count = std::numeric_limits<size_t>::max();
+    ASSERT_LE_(size_xy, max_count);
+    ASSERT_(size_z == 0 || size_xy <= max_count / size_z);
+    m_size_x = static_cast<size_t>(size_x);
+    m_size_y = static_cast<size_t>(size_y);
+    m_size_z = static_cast<size_t>(size_z);
     m_size_x_times_y = m_size_x * m_size_y;
-    m_map.resize(m_size_x * m_size_y * m_size_z);
+    m_map.resize(m_size_x_times_y * m_size_z);
   }
 
 };  // end of CDynamicGrid3D<>

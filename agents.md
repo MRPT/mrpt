@@ -286,6 +286,9 @@ mrpt_add_library(
 
 * `if (version >= N)` with no `else` in `serializeFrom()`: fields missing from
   an old stream keep the reused object's previous values.
+* `serializeFrom()` resizing a container to a count read from the stream
+  without checking it against sizes read earlier (e.g. grid dimensions):
+  accessors trusting those sizes then index past the buffer.
 * `for (size_t i = 0; i < n - 1; i++)` underflows when `n == 0`; write
   `i + 1 < n`.
 * A method taking a non-recursive lock and calling another one that locks the

@@ -416,14 +416,15 @@ void CRandomFieldGridMap3D::serializeFrom(mrpt::serialization::CArchive& in, uin
       ASSERT_EQUAL_(n, static_cast<uint32_t>(sizeof(TRandomFieldVoxel)));
       // Load the map contents:
       in >> n;
-      m_map.resize(n);
+      // The cell count must match the grid dimensions read above:
+      ASSERT_EQUAL_(n, m_map.size());
 
 // Read the note in writeToStream()
 #if MRPT_IS_BIG_ENDIAN
       for (uint32_t i = 0; i < n; i++) in >> m_map[i].mean_value >> m_map[i].stddev_value;
 #else
       // Little endian: just read all at once:
-      in.ReadBuffer(&m_map[0], sizeof(m_map[0]) * m_map.size());
+      in.ReadBuffer(m_map.data(), sizeof(m_map[0]) * m_map.size());
 #endif
       in >> insertionOptions.GMRF_lambdaPrior >> insertionOptions.GMRF_skip_variance;
     }

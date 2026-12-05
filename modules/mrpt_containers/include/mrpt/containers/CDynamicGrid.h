@@ -13,11 +13,13 @@
 */
 #pragma once
 
+#include <mrpt/core/exceptions.h>
 #include <mrpt/core/round.h>
 
 #include <cmath>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <string>
 #include <vector>
 
@@ -426,8 +428,13 @@ class CDynamicGrid
       m_y_max = ymax;
       m_resolution = res;
     }
-    m_size_x = in.template ReadAs<uint32_t>();
-    m_size_y = in.template ReadAs<uint32_t>();
+    const uint64_t size_x = in.template ReadAs<uint32_t>();
+    const uint64_t size_y = in.template ReadAs<uint32_t>();
+    // Reject corrupted headers: the cell count must fit in size_t.
+    ASSERT_(m_resolution > 0);
+    ASSERT_LE_(size_x * size_y, std::numeric_limits<size_t>::max());
+    m_size_x = static_cast<size_t>(size_x);
+    m_size_y = static_cast<size_t>(size_y);
     m_map.resize(m_size_x * m_size_y);
   }
 
