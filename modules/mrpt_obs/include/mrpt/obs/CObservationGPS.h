@@ -127,12 +127,19 @@ constexpr bool hasService(GnssService a, GnssService b) noexcept
  * \note Since MRPT 2.11.12 there is an optional field for ENU covariance for
  * easier compatibility with ROS messages.
  *
+ * **Serializable:** supports `mrpt::serialization::CArchive` and schema (e.g.
+ * JSON) serialization. In schema archives, each GNSS message is written with
+ * its `type` name and `type_id`; NMEA messages (GGA, GLL, RMC, VTG, GSA, ZDA)
+ * as named `fields`, and all other messages (Novatel, Topcon) as a base64
+ * `binary` blob of their CArchive serialization.
+ *
  * \sa CObservation
  * \ingroup mrpt_obs_grp
  */
 class CObservationGPS : public CObservation
 {
   DEFINE_SERIALIZABLE(CObservationGPS, mrpt::obs)
+  DEFINE_SCHEMA_SERIALIZABLE()
 
  public:
   using message_list_t = std::map<gnss::gnss_message_type_t, gnss::gnss_message_ptr>;
