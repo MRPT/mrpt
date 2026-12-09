@@ -17,22 +17,33 @@
 #include <gtest/gtest.h>
 #include <mrpt/containers/config.h>  // MRPT_HAS_FYAML
 #include <mrpt/io/CMemoryStream.h>
+#include <mrpt/math/CMatrixD.h>
 #include <mrpt/obs/CObservation2DRangeScan.h>
+#include <mrpt/obs/CObservation6DFeatures.h>
 #include <mrpt/obs/CObservationBatteryState.h>
 #include <mrpt/obs/CObservationBeaconRanges.h>
 #include <mrpt/obs/CObservationBearingRange.h>
+#include <mrpt/obs/CObservationCANBusJ1939.h>
 #include <mrpt/obs/CObservationComment.h>
 #include <mrpt/obs/CObservationGPS.h>
+#include <mrpt/obs/CObservationGasSensors.h>
 #include <mrpt/obs/CObservationIMU.h>
 #include <mrpt/obs/CObservationOdometry.h>
 #include <mrpt/obs/CObservationRFID.h>
 #include <mrpt/obs/CObservationRange.h>
+#include <mrpt/obs/CObservationRawDAQ.h>
+#include <mrpt/obs/CObservationReflectivity.h>
 #include <mrpt/obs/CObservationRobotPose.h>
+#include <mrpt/obs/CObservationRotatingScan.h>
+#include <mrpt/obs/CObservationSkeleton.h>
 #include <mrpt/obs/CObservationWindSensor.h>
 #include <mrpt/obs/CObservationWirelessPower.h>
 #include <mrpt/serialization/CSchemeArchive.h>
+#include <mrpt/system/string_utils.h>
 
+#include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstring>
 #include <functional>
@@ -734,6 +745,402 @@ TEST(CObservation2DRangeScan, SchemaInvalidArraysThrow)
 }
 
 // ---------------------------------------------------------------------------
+// Batch 4: Reflectivity, Skeleton, 6DFeatures, GasSensors, CANBusJ1939, RawDAQ,
+// RotatingScan
+// ---------------------------------------------------------------------------
+TEST(CObservationReflectivity, SchemaRoundTrip)
+{
+  mrpt::obs::CObservationReflectivity src;
+  src.sensorLabel = "floor";
+  src.timestamp = kStamp;
+  src.reflectivityLevel = 0.375f;
+  src.channel = -2;
+  src.sensorPose = kPose;
+
+  const auto dst = roundTripInto(src, mrpt::obs::CObservationReflectivity());
+  expectSameCommon(src, dst);
+  EXPECT_EQ(dst.reflectivityLevel, src.reflectivityLevel);
+  EXPECT_EQ(dst.channel, src.channel);
+  expectSamePose(dst.sensorPose, src.sensorPose);
+
+  {  // channel out of int16_t range
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = src;
+    arch["channel"] = static_cast<int32_t>(40000);
+    mrpt::obs::CObservationReflectivity bad;
+    EXPECT_ANY_THROW(arch.readTo(bad));
+  }
+}
+
+TEST(CObservationSkeleton, SchemaRoundTrip)
+{
+  mrpt::obs::CObservationSkeleton src;
+  src.sensorLabel = "kinect";
+  src.timestamp = kStamp;
+  src.sensorPose = kPose;
+  std::vector<mrpt::obs::CObservationSkeleton::TSkeletonJoint*> joints = {
+      &src.head,        &src.neck,       &src.torso,     &src.left_shoulder, &src.left_elbow,
+      &src.left_hand,   &src.left_hip,   &src.left_knee, &src.left_foot,     &src.right_shoulder,
+      &src.right_elbow, &src.right_hand, &src.right_hip, &src.right_knee,    &src.right_foot};
+  for (size_t i = 0; i < joints.size(); i++)
+  {
+    joints[i]->x = 0.1 * static_cast<double>(i);
+    joints[i]->y = -0.2 * static_cast<double>(i);
+    joints[i]->z = 1.0 + 0.05 * static_cast<double>(i);
+    joints[i]->conf = 0.5 + 0.01 * static_cast<double>(i);
+  }
+
+  auto dst = roundTripInto(src, mrpt::obs::CObservationSkeleton());
+  expectSameCommon(src, dst);
+  expectSamePose(dst.sensorPose, src.sensorPose);
+  const std::vector<const mrpt::obs::CObservationSkeleton::TSkeletonJoint*> dstJoints = {
+      &dst.head,        &dst.neck,       &dst.torso,     &dst.left_shoulder, &dst.left_elbow,
+      &dst.left_hand,   &dst.left_hip,   &dst.left_knee, &dst.left_foot,     &dst.right_shoulder,
+      &dst.right_elbow, &dst.right_hand, &dst.right_hip, &dst.right_knee,    &dst.right_foot};
+  for (size_t i = 0; i < joints.size(); i++)
+  {
+    EXPECT_EQ(dstJoints[i]->x, joints[i]->x) << "joint " << i;
+    EXPECT_EQ(dstJoints[i]->y, joints[i]->y) << "joint " << i;
+    EXPECT_EQ(dstJoints[i]->z, joints[i]->z) << "joint " << i;
+    EXPECT_EQ(dstJoints[i]->conf, joints[i]->conf) << "joint " << i;
+  }
+}
+
+TEST(CObservation6DFeatures, SchemaRoundTrip)
+{
+  mrpt::obs::CObservation6DFeatures src;
+  src.sensorLabel = "markers";
+  src.timestamp = kStamp;
+  src.minSensorDistance = 0.1f;
+  src.maxSensorDistance = 12.5f;
+  src.sensorPose = kPose;
+  for (int32_t id : {3, mrpt::obs::INVALID_LANDMARK_ID})
+  {
+    mrpt::obs::CObservation6DFeatures::TMeasurement m;
+    m.pose = mrpt::poses::CPose3D(1.0 + id, 2.0, -0.5, 0.3, 0.1, -0.2);
+    m.id = id;
+    for (int r = 0; r < 6; r++)
+    {
+      for (int c = 0; c < 6; c++)
+      {
+        m.inf_matrix(r, c) = (r == c) ? 100.0 * (r + 1) : 0.5 * (r + c);
+      }
+    }
+    src.sensedFeatures.push_back(m);
+  }
+
+  mrpt::obs::CObservation6DFeatures stale;
+  stale.sensedFeatures.resize(5);
+  const auto dst = roundTripInto(src, stale);
+  expectSameCommon(src, dst);
+  EXPECT_EQ(dst.minSensorDistance, src.minSensorDistance);
+  EXPECT_EQ(dst.maxSensorDistance, src.maxSensorDistance);
+  expectSamePose(dst.sensorPose, src.sensorPose);
+  ASSERT_EQ(dst.sensedFeatures.size(), 2U);
+  for (size_t i = 0; i < 2; i++)
+  {
+    expectSamePose(dst.sensedFeatures[i].pose, src.sensedFeatures[i].pose);
+    EXPECT_EQ(dst.sensedFeatures[i].id, src.sensedFeatures[i].id);
+    for (int r = 0; r < 6; r++)
+    {
+      for (int c = 0; c < 6; c++)
+      {
+        EXPECT_NEAR(
+            dst.sensedFeatures[i].inf_matrix(r, c), src.sensedFeatures[i].inf_matrix(r, c), 1e-12);
+      }
+    }
+  }
+
+  // A matrix of the wrong size must be rejected:
+  auto arch = mrpt::serialization::archiveJSON();
+  arch = src;
+  arch["sensedFeatures"][static_cast<size_t>(0)]["inf_matrix"] = mrpt::math::CMatrixD(3, 3);
+  mrpt::obs::CObservation6DFeatures bad;
+  EXPECT_ANY_THROW(arch.readTo(bad));
+}
+
+TEST(CObservationGasSensors, SchemaRoundTrip)
+{
+  mrpt::obs::CObservationGasSensors src;
+  src.sensorLabel = "enose";
+  src.timestamp = kStamp;
+  src.m_readings.resize(2);
+  src.m_readings[0].eNosePoseOnTheRobot = mrpt::math::TPose3D(0.1, 0.2, 0.3, 0.4, 0.0, 0.0);
+  src.m_readings[0].readingsVoltage = {0.25f, 1.5f, 3.125f};
+  src.m_readings[0].sensorTypes = {0x2620, 0x2600, -1};
+  src.m_readings[0].hasTemperature = true;
+  src.m_readings[0].temperature = 23.5f;
+  src.m_readings[1].readingsVoltage = {0.0f};
+  src.m_readings[1].sensorTypes = {0x4161};
+  src.m_readings[1].hasTemperature = false;
+
+  mrpt::obs::CObservationGasSensors stale;
+  stale.m_readings.resize(4);
+  const auto dst = roundTripInto(src, stale);
+  expectSameCommon(src, dst);
+  ASSERT_EQ(dst.m_readings.size(), 2U);
+  for (size_t i = 0; i < 2; i++)
+  {
+    const auto& a = src.m_readings[i];
+    const auto& b = dst.m_readings[i];
+    expectSamePose(
+        mrpt::poses::CPose3D(a.eNosePoseOnTheRobot), mrpt::poses::CPose3D(b.eNosePoseOnTheRobot));
+    EXPECT_EQ(b.readingsVoltage, a.readingsVoltage);
+    EXPECT_EQ(b.sensorTypes, a.sensorTypes);
+    EXPECT_EQ(b.hasTemperature, a.hasTemperature);
+    EXPECT_EQ(b.temperature, a.hasTemperature ? a.temperature : 0.0f);
+  }
+}
+
+TEST(CObservationCANBusJ1939, SchemaRoundTrip)
+{
+  mrpt::obs::CObservationCANBusJ1939 src;
+  src.sensorLabel = "can0";
+  src.timestamp = kStamp;
+  src.m_pgn = 65265;
+  src.m_src_address = 0xFE;
+  src.m_priority = 6;
+  src.m_pdu_format = 0xFE;
+  src.m_pdu_spec = 0xF1;
+  src.m_data_length = 8;
+  src.m_data = {0x00, 0xFF, 0x7F, 0x80, 0x01, 0x10, 0xAB, 0xCD};
+  src.m_raw_frame = {'1', '8', 'F', static_cast<char>(-1), static_cast<char>(0), 'z'};
+
+  const auto dst = roundTripInto(src, mrpt::obs::CObservationCANBusJ1939());
+  expectSameCommon(src, dst);
+  EXPECT_EQ(dst.m_pgn, src.m_pgn);
+  EXPECT_EQ(dst.m_src_address, src.m_src_address);
+  EXPECT_EQ(dst.m_priority, src.m_priority);
+  EXPECT_EQ(dst.m_pdu_format, src.m_pdu_format);
+  EXPECT_EQ(dst.m_pdu_spec, src.m_pdu_spec);
+  EXPECT_EQ(dst.m_data_length, src.m_data_length);
+  EXPECT_EQ(dst.m_data, src.m_data);
+  EXPECT_EQ(dst.m_raw_frame, src.m_raw_frame);
+
+  // Values that do not fit the field types must be rejected:
+  {
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = src;
+    arch["pgn"] = static_cast<uint32_t>(70000);
+    mrpt::obs::CObservationCANBusJ1939 bad;
+    EXPECT_ANY_THROW(arch.readTo(bad));
+  }
+  {
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = src;
+    arch["priority"] = static_cast<uint32_t>(256);
+    mrpt::obs::CObservationCANBusJ1939 bad;
+    EXPECT_ANY_THROW(arch.readTo(bad));
+  }
+}
+
+TEST(CObservationRawDAQ, SchemaRoundTrip)
+{
+  mrpt::obs::CObservationRawDAQ src;
+  src.sensorLabel = "daq";
+  src.timestamp = kStamp;
+  src.sample_rate = 1000.0;
+  src.AIN_channel_count = 3;
+  src.AIN_interleaved = false;
+  src.AIN_8bits = {0, 1, 255};
+  src.AIN_16bits = {0, 65535, 1234, 42, 7, 9};
+  src.AIN_32bits = {0xDEADBEEF, 0};
+  src.AIN_float = {-1.5f, 3.25f, std::numeric_limits<float>::infinity()};
+  src.AIN_double = {1e-300, -2.5, 3.0};
+  // AOUT_8bits and AOUT_16bits left empty on purpose
+  src.AOUT_float = {0.5f};
+  src.AOUT_double = {0.125, 0.25};
+  src.DIN = {0x0F, 0xF0};
+  src.DOUT = {0xAA};
+  src.CNTRIN_32bits = {123456789U};
+  src.CNTRIN_double = {98765.4321};
+
+  mrpt::obs::CObservationRawDAQ stale;
+  stale.AOUT_8bits = {9, 9, 9};
+  const auto dst = roundTripInto(src, stale);
+  expectSameCommon(src, dst);
+  EXPECT_EQ(dst.sample_rate, src.sample_rate);
+  EXPECT_EQ(dst.AIN_channel_count, src.AIN_channel_count);
+  EXPECT_EQ(dst.AIN_interleaved, src.AIN_interleaved);
+  EXPECT_EQ(dst.AIN_8bits, src.AIN_8bits);
+  EXPECT_EQ(dst.AIN_16bits, src.AIN_16bits);
+  EXPECT_EQ(dst.AIN_32bits, src.AIN_32bits);
+  EXPECT_EQ(dst.AIN_float, src.AIN_float);
+  EXPECT_EQ(dst.AIN_double, src.AIN_double);
+  EXPECT_TRUE(dst.AOUT_8bits.empty());
+  EXPECT_TRUE(dst.AOUT_16bits.empty());
+  EXPECT_EQ(dst.AOUT_float, src.AOUT_float);
+  EXPECT_EQ(dst.AOUT_double, src.AOUT_double);
+  EXPECT_EQ(dst.DIN, src.DIN);
+  EXPECT_EQ(dst.DOUT, src.DOUT);
+  EXPECT_EQ(dst.CNTRIN_32bits, src.CNTRIN_32bits);
+  EXPECT_EQ(dst.CNTRIN_double, src.CNTRIN_double);
+
+  const auto txt = toJSONText(src);
+  EXPECT_NE(txt.find("\"<u4\""), std::string::npos);
+  EXPECT_NE(txt.find("\"<f8\""), std::string::npos);
+}
+
+namespace
+{
+mrpt::obs::CObservationRotatingScan makeRotatingScan()
+{
+  mrpt::obs::CObservationRotatingScan o;
+  o.sensorLabel = "ouster";
+  o.timestamp = kStamp;
+  o.rowCount = 16;
+  o.columnCount = 64;
+  o.rangeResolution = 0.002;
+  o.startAzimuth = -3.1;
+  o.azimuthSpan = 6.2;
+  o.sweepDuration = 0.1;
+  o.lidarModel = "OS1-16";
+  o.minRange = 0.3;
+  o.maxRange = 120.0;
+  o.sensorPose = kPose;
+  o.originalReceivedTimestamp = kStamp + std::chrono::milliseconds(3);
+  o.has_satellite_timestamp = true;
+
+  o.rangeImage.resize(o.rowCount, o.columnCount);
+  o.intensityImage.resize(o.rowCount, o.columnCount);
+  o.organizedPoints.resize(o.rowCount, o.columnCount);
+  auto& second = o.rangeOtherLayers["second_return"];
+  second.resize(o.rowCount, o.columnCount);
+  for (int r = 0; r < o.rowCount; r++)
+  {
+    for (int c = 0; c < o.columnCount; c++)
+    {
+      o.rangeImage(r, c) = static_cast<uint16_t>((r * 997 + c * 31) % 65536);
+      o.intensityImage(r, c) = static_cast<uint8_t>((r * 7 + c * 3) % 256);
+      second(r, c) = static_cast<uint16_t>(65535 - o.rangeImage(r, c));
+      o.organizedPoints(r, c) = mrpt::math::TPoint3Df(
+          0.01f * static_cast<float>(c), -0.02f * static_cast<float>(r),
+          0.5f + 0.001f * static_cast<float>(r * c));
+    }
+  }
+  o.rangeOtherLayers["empty_layer"].setZero(o.rowCount, o.columnCount);
+  return o;
+}
+}  // namespace
+
+TEST(CObservationRotatingScan, SchemaRoundTrip)
+{
+  const auto src = makeRotatingScan();
+  const auto dst = roundTripInto(src, mrpt::obs::CObservationRotatingScan());
+
+  expectSameCommon(src, dst);
+  EXPECT_EQ(dst.rowCount, src.rowCount);
+  EXPECT_EQ(dst.columnCount, src.columnCount);
+  EXPECT_EQ(dst.rangeResolution, src.rangeResolution);
+  EXPECT_EQ(dst.startAzimuth, src.startAzimuth);
+  EXPECT_EQ(dst.azimuthSpan, src.azimuthSpan);
+  EXPECT_EQ(dst.sweepDuration, src.sweepDuration);
+  EXPECT_EQ(dst.lidarModel, src.lidarModel);
+  EXPECT_EQ(dst.minRange, src.minRange);
+  EXPECT_EQ(dst.maxRange, src.maxRange);
+  expectSamePose(dst.sensorPose, src.sensorPose);
+  EXPECT_EQ(dst.originalReceivedTimestamp, src.originalReceivedTimestamp);
+  EXPECT_EQ(dst.has_satellite_timestamp, src.has_satellite_timestamp);
+  EXPECT_FALSE(dst.isExternallyStored());
+
+  EXPECT_EQ(dst.rangeImage, src.rangeImage);
+  EXPECT_EQ(dst.intensityImage, src.intensityImage);
+  ASSERT_EQ(dst.rangeOtherLayers.size(), 2U);
+  EXPECT_EQ(dst.rangeOtherLayers.at("second_return"), src.rangeOtherLayers.at("second_return"));
+  EXPECT_EQ(dst.rangeOtherLayers.at("empty_layer"), src.rangeOtherLayers.at("empty_layer"));
+  ASSERT_EQ(dst.organizedPoints.rows(), src.organizedPoints.rows());
+  ASSERT_EQ(dst.organizedPoints.cols(), src.organizedPoints.cols());
+  for (int r = 0; r < src.organizedPoints.rows(); r++)
+  {
+    for (int c = 0; c < src.organizedPoints.cols(); c++)
+    {
+      EXPECT_EQ(dst.organizedPoints(r, c), src.organizedPoints(r, c)) << r << "," << c;
+    }
+  }
+
+  // Matrices are base64 blobs, not one JSON number per element:
+  const auto txt = toJSONText(src);
+  EXPECT_NE(txt.find("\"<u2\""), std::string::npos);
+  EXPECT_LT(txt.size(), 30000U);
+}
+
+TEST(CObservationRotatingScan, SchemaExternallyStored)
+{
+  auto src = makeRotatingScan();
+  src.setAsExternalStorage(
+      "ouster_000123.bin",
+      mrpt::obs::CObservationRotatingScan::ExternalStorageFormat::MRPT_Serialization);
+
+  const auto txt = toJSONText(src);
+  EXPECT_EQ(txt.find("\"rangeImage\""), std::string::npos);  // only the file name
+
+  const auto dst = roundTripInto(src, makeRotatingScan());
+  EXPECT_TRUE(dst.isExternallyStored());
+  EXPECT_EQ(dst.getExternalStorageFile(), "ouster_000123.bin");
+  EXPECT_EQ(dst.rangeImage.size(), 0);
+  EXPECT_TRUE(dst.rangeOtherLayers.empty());
+  EXPECT_EQ(dst.lidarModel, src.lidarModel);
+}
+
+TEST(CObservationRotatingScan, SchemaInvalidMatricesThrow)
+{
+  const auto good = makeRotatingScan();
+  {  // rows*cols does not match the data
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = good;
+    arch["rangeImage"]["rows"] = static_cast<uint32_t>(17);
+    mrpt::obs::CObservationRotatingScan dst;
+    EXPECT_ANY_THROW(arch.readTo(dst));
+  }
+  {  // an extra layer must match rowCount x columnCount
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = good;
+    arch["rangeOtherLayers"][0]["image"]["rows"] = static_cast<uint32_t>(8);
+    arch["rangeOtherLayers"][0]["image"]["cols"] = static_cast<uint32_t>(128);
+    mrpt::obs::CObservationRotatingScan dst;
+    EXPECT_ANY_THROW(arch.readTo(dst));
+  }
+  {  // organizedPoints: not rows*cols*3 floats
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = good;
+    arch["organizedPoints"]["cols"] = static_cast<uint32_t>(63);
+    mrpt::obs::CObservationRotatingScan dst;
+    EXPECT_ANY_THROW(arch.readTo(dst));
+  }
+  {  // unknown external storage format
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = good;
+    arch["externalStorageFormat"] = static_cast<uint32_t>(99);
+    mrpt::obs::CObservationRotatingScan dst;
+    EXPECT_ANY_THROW(arch.readTo(dst));
+  }
+  {  // same number of values, but not rowCount x columnCount
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = good;
+    arch["rangeImage"]["rows"] = static_cast<uint32_t>(8);
+    arch["rangeImage"]["cols"] = static_cast<uint32_t>(128);
+    mrpt::obs::CObservationRotatingScan dst;
+    EXPECT_ANY_THROW(arch.readTo(dst));
+  }
+  {  // the optional intensityImage and organizedPoints may be empty
+    auto src = good;
+    src.intensityImage.resize(0, 0);
+    src.organizedPoints.resize(0, 0);
+    const auto dst = roundTripInto(src, makeRotatingScan());
+    EXPECT_EQ(dst.intensityImage.size(), 0);
+    EXPECT_EQ(dst.organizedPoints.size(), 0);
+    EXPECT_EQ(dst.rangeImage, src.rangeImage);
+  }
+  {  // rowCount out of uint16_t range
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = good;
+    arch["rowCount"] = static_cast<uint32_t>(65536 + 16);
+    mrpt::obs::CObservationRotatingScan dst;
+    EXPECT_ANY_THROW(arch.readTo(dst));
+  }
+}
+
+// ---------------------------------------------------------------------------
 // CObservationGPS: NMEA messages as named fields, others as base64 binary
 // ---------------------------------------------------------------------------
 namespace
@@ -981,35 +1388,90 @@ TEST(CObservationGPS, SchemaInvalidInputThrows)
 {
   const auto good = makeGPS();
   const auto expectThrow =
-      [&](const std::function<void(mrpt::serialization::CSchemeArchiveBase&)>& edit)
+      [&](const char* what,
+          const std::function<void(mrpt::serialization::CSchemeArchiveBase&)>& edit)
   {
     auto arch = mrpt::serialization::archiveJSON();
     arch = good;
     edit(arch);
     mrpt::obs::CObservationGPS dst;
-    EXPECT_ANY_THROW(arch.readTo(dst));
+    EXPECT_ANY_THROW(arch.readTo(dst)) << what;
   };
-  // Message order is by type_id: [0] is NMEA_GGA, the last is NV_OEM6_BESTPOS.
-  const size_t last = good.messages.size() - 1;
-  expectThrow([](auto& a) { a["fix_type"] = static_cast<uint32_t>(99); });
-  expectThrow([](auto& a)
-              { a["messages"][static_cast<size_t>(0)]["type_id"] = static_cast<int32_t>(424242); });
-  expectThrow([](auto& a)
-              { a["messages"][static_cast<size_t>(0)]["type"] = std::string("NMEA_RMC"); });
+  // Messages are written in type_id order: find the list entry of each type.
+  const auto idx = [&](gnss::gnss_message_type_t t)
+  { return static_cast<size_t>(std::distance(good.messages.begin(), good.messages.find(t))); };
+  const size_t iGGA = idx(gnss::NMEA_GGA);
+  const size_t iGLL = idx(gnss::NMEA_GLL);
+  const size_t iGSA = idx(gnss::NMEA_GSA);
+  const size_t iBestPos = idx(gnss::NV_OEM6_BESTPOS);
+
+  // A base64 binary block, as written for non-NMEA messages:
+  const auto blob = [](std::vector<uint8_t> bytes)
+  {
+    std::string b64;
+    mrpt::system::encodeBase64(bytes, b64);
+    b64.erase(std::remove(b64.begin(), b64.end(), '\n'), b64.end());
+    return b64;
+  };
+  const auto bestPosBytes = messageBytes(good.getMsgByClass<gnss::Message_NV_OEM6_BESTPOS>());
+
+  expectThrow("fix_type", [](auto& a) { a["fix_type"] = static_cast<uint32_t>(99); });
   expectThrow(
-      [](auto& a) {
-        a["messages"][static_cast<size_t>(0)]["fields"]["fix_quality"] = static_cast<uint32_t>(300);
-      });
+      "gnss_service_mask",
+      [](auto& a) { a["gnss_service_mask"] = static_cast<uint32_t>(0x10000); });
+  expectThrow("covariance_enu", [](auto& a) { a["covariance_enu"] = mrpt::math::CMatrixD(2, 2); });
   expectThrow(
+      "unknown type_id",
+      [&](auto& a) { a["messages"][iGGA]["type_id"] = static_cast<int32_t>(424242); });
+  expectThrow(
+      "type vs type_id", [&](auto& a) { a["messages"][iGGA]["type"] = std::string("NMEA_RMC"); });
+  expectThrow(
+      "duplicated type",
+      [&](auto& a) { a["messages"][iGLL]["type_id"] = static_cast<int32_t>(gnss::NMEA_GGA); });
+  expectThrow(
+      "uint8 range",
+      [&](auto& a) { a["messages"][iGGA]["fields"]["fix_quality"] = static_cast<uint32_t>(300); });
+  expectThrow(
+      "one-char field",
+      [&](auto& a) { a["messages"][iGLL]["fields"]["validity_char"] = std::string("AV"); });
+  expectThrow("PRN count", [&](auto& a) { a["messages"][iGSA]["fields"]["PRNs"].resize(11); });
+  expectThrow(
+      "PRN length", [&](auto& a)
+      { a["messages"][iGSA]["fields"]["PRNs"][static_cast<size_t>(0)] = std::string("123"); });
+  expectThrow(
+      "binary of another type",
       [&](auto& a)
       {
-        // A binary block of another message type:
-        a["messages"][last]["type_id"] = static_cast<int32_t>(gnss::TOPCON_PZS);
-        a["messages"][last]["type"] = std::string("TOPCON_PZS");
+        a["messages"][iBestPos]["type_id"] = static_cast<int32_t>(gnss::TOPCON_PZS);
+        a["messages"][iBestPos]["type"] = std::string("TOPCON_PZS");
       });
   expectThrow(
-      [](auto& a)
-      { a["messages"][static_cast<size_t>(1)]["type_id"] = static_cast<int32_t>(gnss::NMEA_GGA); });
+      "truncated binary",
+      [&](auto& a)
+      {
+        auto b = bestPosBytes;
+        b.pop_back();
+        a["messages"][iBestPos]["binary"]["base64"] = blob(b);
+      });
+  expectThrow(
+      "trailing bytes",
+      [&](auto& a)
+      {
+        auto b = bestPosBytes;
+        b.push_back(0);
+        a["messages"][iBestPos]["binary"]["base64"] = blob(b);
+      });
+  expectThrow(
+      "binary dtype",
+      [&](auto& a) { a["messages"][iBestPos]["binary"]["dtype"] = std::string("<f4"); });
+
+  {  // The untouched document does read back:
+    auto arch = mrpt::serialization::archiveJSON();
+    arch = good;
+    arch["messages"][iBestPos]["binary"]["base64"] = blob(bestPosBytes);
+    mrpt::obs::CObservationGPS dst;
+    EXPECT_NO_THROW(arch.readTo(dst));
+  }
 }
 
 #endif  // MRPT_HAS_FYAML

@@ -940,6 +940,11 @@ void CObservationGPS::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
           auto arch = mrpt::serialization::archiveFrom(mem);
           msg.reset(gnss::gnss_message::readAndBuildFromStream(arch));
           ASSERTMSG_(
+              mem.getPosition() == bytes.size(),
+              mrpt::format(
+                  "CObservationGPS: %zu trailing bytes in the binary block of type_id=%i",
+                  bytes.size() - static_cast<size_t>(mem.getPosition()), static_cast<int>(typeId)));
+          ASSERTMSG_(
               msg->message_type == typeId,
               mrpt::format(
                   "CObservationGPS: binary block holds type_id=%i, expected %i",
