@@ -498,7 +498,11 @@ TEST(gnss_messages, ReadTruncatedBinaryMessagesThrows)
   frame.msg_body = {1, 2, 3, 4, 5};
   frame.header.msg_len = static_cast<uint16_t>(frame.msg_body.size());
 
-  const std::vector<const gnss_message*> msgs = {&bestpos, &frame};
+  // Empty variable-size messages end in their element count:
+  Message_NV_OEM6_VERSION version;
+  Message_NV_OEM6_RANGECMP rangecmp;
+
+  const std::vector<const gnss_message*> msgs = {&bestpos, &frame, &version, &rangecmp};
   for (const gnss_message* m : msgs)
   {
     mrpt::io::CMemoryStream full;
