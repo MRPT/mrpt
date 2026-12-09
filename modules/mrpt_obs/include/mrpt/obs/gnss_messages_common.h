@@ -111,7 +111,7 @@ using gnss_message_ptr = std::shared_ptr<gnss_message>;
   {                                                                                               \
     const uint32_t nBytesInStream = in.ReadAs<uint32_t>();                                        \
     ASSERT_EQUAL_(nBytesInStream, DATA_LEN);                                                      \
-    in.ReadBuffer(DATA_PTR, DATA_LEN);                                                            \
+    ASSERT_EQUAL_(in.ReadBuffer(DATA_PTR, DATA_LEN), DATA_LEN);                                   \
     fixEndianness();                                                                              \
   }                                                                                               \
                                                                                                   \

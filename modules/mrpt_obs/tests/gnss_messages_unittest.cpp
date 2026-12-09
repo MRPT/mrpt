@@ -18,7 +18,9 @@
 #include <mrpt/serialization/CArchive.h>
 
 #include <cstdint>
+#include <memory>
 #include <sstream>
+#include <vector>
 
 using namespace mrpt::obs::gnss;
 using namespace mrpt::serialization;
@@ -487,6 +489,34 @@ TEST(gnss_messages, ReadFromStreamWrongTypeThrows)
 
   Message_NV_OEM6_BESTPOS bp;
   EXPECT_THROW(bp.readFromStream(arch), std::exception);
+}
+
+TEST(gnss_messages, ReadTruncatedBinaryMessagesThrows)
+{
+  Message_NV_OEM6_BESTPOS bestpos;
+  Message_NV_OEM6_GENERIC_FRAME frame;
+  frame.msg_body = {1, 2, 3, 4, 5};
+  frame.header.msg_len = static_cast<uint16_t>(frame.msg_body.size());
+
+  // Empty variable-size messages end in their element count:
+  Message_NV_OEM6_VERSION version;
+  Message_NV_OEM6_RANGECMP rangecmp;
+
+  const std::vector<const gnss_message*> msgs = {&bestpos, &frame, &version, &rangecmp};
+  for (const gnss_message* m : msgs)
+  {
+    mrpt::io::CMemoryStream full;
+    auto archFull = archiveFrom(full);
+    m->writeToStream(archFull);
+
+    // Drop the last byte: the partial read must not be accepted.
+    mrpt::io::CMemoryStream buf;
+    buf.assignMemoryNotOwn(full.getRawBufferData(), full.getTotalBytesCount() - 1);
+    auto arch = archiveFrom(buf);
+    EXPECT_THROW(
+        std::unique_ptr<gnss_message>(gnss_message::readAndBuildFromStream(arch)), std::exception)
+        << m->getMessageTypeAsString();
+  }
 }
 
 TEST(gnss_messages, NovatelVectorMembersAreAligned)

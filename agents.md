@@ -300,6 +300,8 @@ mrpt_add_library(
 * Multi-byte data read/written with raw `ReadBuffer()`/`WriteBuffer()` or
   `memcpy` instead of `*FixEndianness()`: breaks on big-endian (s390x).
   Streams and sensor packets are little-endian.
+* `CArchive::ReadBuffer()` throws only if *no* byte is read: fixed-size reads
+  must check the returned count, or truncated streams are silently accepted.
 * `#if MRPT_IS_BIG_ENDIAN` or `#if MRPT_HAS_*` in a file that does not
   include the module's `config.h` (directly or indirectly) silently reads 0.
   In `config.h.in`, prefer `#cmakedefine01 VAR` to `${VAR}`: an unset
