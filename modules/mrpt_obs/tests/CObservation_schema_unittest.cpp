@@ -1261,6 +1261,15 @@ std::vector<uint8_t> messageBytes(const gnss::gnss_message& m)
   const auto* p = static_cast<const uint8_t*>(mem.getRawBufferData());
   return {p, p + mem.getTotalBytesCount()};
 }
+
+/** GNSS message fields are packed, hence may be misaligned: copy them by value
+ * before comparing, since binding them to a reference (as EXPECT_EQ does) may
+ * crash on platforms with strict alignment requirements. */
+template <typename T>
+T unpacked(T v)
+{
+  return v;
+}
 }  // namespace
 
 TEST(CObservationGPS, SchemaRoundTrip)
@@ -1290,69 +1299,70 @@ TEST(CObservationGPS, SchemaRoundTrip)
     const auto& a = src.getMsgByClass<gnss::Message_NMEA_GGA>().fields;
     const auto& b = dst.getMsgByClass<gnss::Message_NMEA_GGA>().fields;
     EXPECT_TRUE(a.UTCTime == b.UTCTime);
-    EXPECT_EQ(a.latitude_degrees, b.latitude_degrees);
-    EXPECT_EQ(a.longitude_degrees, b.longitude_degrees);
-    EXPECT_EQ(a.fix_quality, b.fix_quality);
-    EXPECT_EQ(a.altitude_meters, b.altitude_meters);
-    EXPECT_EQ(a.geoidal_distance, b.geoidal_distance);
-    EXPECT_EQ(a.orthometric_altitude, b.orthometric_altitude);
-    EXPECT_EQ(a.corrected_orthometric_altitude, b.corrected_orthometric_altitude);
-    EXPECT_EQ(a.satellitesUsed, b.satellitesUsed);
-    EXPECT_EQ(a.thereis_HDOP, b.thereis_HDOP);
-    EXPECT_EQ(a.HDOP, b.HDOP);
+    EXPECT_EQ(unpacked(a.latitude_degrees), unpacked(b.latitude_degrees));
+    EXPECT_EQ(unpacked(a.longitude_degrees), unpacked(b.longitude_degrees));
+    EXPECT_EQ(unpacked(a.fix_quality), unpacked(b.fix_quality));
+    EXPECT_EQ(unpacked(a.altitude_meters), unpacked(b.altitude_meters));
+    EXPECT_EQ(unpacked(a.geoidal_distance), unpacked(b.geoidal_distance));
+    EXPECT_EQ(unpacked(a.orthometric_altitude), unpacked(b.orthometric_altitude));
+    EXPECT_EQ(
+        unpacked(a.corrected_orthometric_altitude), unpacked(b.corrected_orthometric_altitude));
+    EXPECT_EQ(unpacked(a.satellitesUsed), unpacked(b.satellitesUsed));
+    EXPECT_EQ(unpacked(a.thereis_HDOP), unpacked(b.thereis_HDOP));
+    EXPECT_EQ(unpacked(a.HDOP), unpacked(b.HDOP));
   }
   {
     const auto& a = src.getMsgByClass<gnss::Message_NMEA_GLL>().fields;
     const auto& b = dst.getMsgByClass<gnss::Message_NMEA_GLL>().fields;
     EXPECT_TRUE(a.UTCTime == b.UTCTime);
-    EXPECT_EQ(a.latitude_degrees, b.latitude_degrees);
-    EXPECT_EQ(a.longitude_degrees, b.longitude_degrees);
-    EXPECT_EQ(a.validity_char, b.validity_char);
+    EXPECT_EQ(unpacked(a.latitude_degrees), unpacked(b.latitude_degrees));
+    EXPECT_EQ(unpacked(a.longitude_degrees), unpacked(b.longitude_degrees));
+    EXPECT_EQ(unpacked(a.validity_char), unpacked(b.validity_char));
   }
   {
     const auto& a = src.getMsgByClass<gnss::Message_NMEA_RMC>().fields;
     const auto& b = dst.getMsgByClass<gnss::Message_NMEA_RMC>().fields;
     EXPECT_TRUE(a.UTCTime == b.UTCTime);
-    EXPECT_EQ(a.validity_char, b.validity_char);
-    EXPECT_EQ(a.latitude_degrees, b.latitude_degrees);
-    EXPECT_EQ(a.longitude_degrees, b.longitude_degrees);
-    EXPECT_EQ(a.speed_knots, b.speed_knots);
-    EXPECT_EQ(a.direction_degrees, b.direction_degrees);
-    EXPECT_EQ(a.date_day, b.date_day);
-    EXPECT_EQ(a.date_month, b.date_month);
-    EXPECT_EQ(a.date_year, b.date_year);
-    EXPECT_EQ(a.magnetic_dir, b.magnetic_dir);
-    EXPECT_EQ(a.positioning_mode, b.positioning_mode);
+    EXPECT_EQ(unpacked(a.validity_char), unpacked(b.validity_char));
+    EXPECT_EQ(unpacked(a.latitude_degrees), unpacked(b.latitude_degrees));
+    EXPECT_EQ(unpacked(a.longitude_degrees), unpacked(b.longitude_degrees));
+    EXPECT_EQ(unpacked(a.speed_knots), unpacked(b.speed_knots));
+    EXPECT_EQ(unpacked(a.direction_degrees), unpacked(b.direction_degrees));
+    EXPECT_EQ(unpacked(a.date_day), unpacked(b.date_day));
+    EXPECT_EQ(unpacked(a.date_month), unpacked(b.date_month));
+    EXPECT_EQ(unpacked(a.date_year), unpacked(b.date_year));
+    EXPECT_EQ(unpacked(a.magnetic_dir), unpacked(b.magnetic_dir));
+    EXPECT_EQ(unpacked(a.positioning_mode), unpacked(b.positioning_mode));
   }
   {
     const auto& a = src.getMsgByClass<gnss::Message_NMEA_VTG>().fields;
     const auto& b = dst.getMsgByClass<gnss::Message_NMEA_VTG>().fields;
-    EXPECT_EQ(a.true_track, b.true_track);
-    EXPECT_EQ(a.magnetic_track, b.magnetic_track);
-    EXPECT_EQ(a.ground_speed_knots, b.ground_speed_knots);
-    EXPECT_EQ(a.ground_speed_kmh, b.ground_speed_kmh);
+    EXPECT_EQ(unpacked(a.true_track), unpacked(b.true_track));
+    EXPECT_EQ(unpacked(a.magnetic_track), unpacked(b.magnetic_track));
+    EXPECT_EQ(unpacked(a.ground_speed_knots), unpacked(b.ground_speed_knots));
+    EXPECT_EQ(unpacked(a.ground_speed_kmh), unpacked(b.ground_speed_kmh));
   }
   {
     const auto& a = src.getMsgByClass<gnss::Message_NMEA_GSA>().fields;
     const auto& b = dst.getMsgByClass<gnss::Message_NMEA_GSA>().fields;
-    EXPECT_EQ(a.auto_selection_fix, b.auto_selection_fix);
-    EXPECT_EQ(a.fix_2D_3D, b.fix_2D_3D);
+    EXPECT_EQ(unpacked(a.auto_selection_fix), unpacked(b.auto_selection_fix));
+    EXPECT_EQ(unpacked(a.fix_2D_3D), unpacked(b.fix_2D_3D));
     for (int i = 0; i < 12; i++)
     {
-      EXPECT_EQ(a.PRNs[i][0], b.PRNs[i][0]) << "PRN " << i;
-      EXPECT_EQ(a.PRNs[i][1], b.PRNs[i][1]) << "PRN " << i;
+      EXPECT_EQ(unpacked(a.PRNs[i][0]), unpacked(b.PRNs[i][0])) << "PRN " << i;
+      EXPECT_EQ(unpacked(a.PRNs[i][1]), unpacked(b.PRNs[i][1])) << "PRN " << i;
     }
-    EXPECT_EQ(a.PDOP, b.PDOP);
-    EXPECT_EQ(a.HDOP, b.HDOP);
-    EXPECT_EQ(a.VDOP, b.VDOP);
+    EXPECT_EQ(unpacked(a.PDOP), unpacked(b.PDOP));
+    EXPECT_EQ(unpacked(a.HDOP), unpacked(b.HDOP));
+    EXPECT_EQ(unpacked(a.VDOP), unpacked(b.VDOP));
   }
   {
     const auto& a = src.getMsgByClass<gnss::Message_NMEA_ZDA>().fields;
     const auto& b = dst.getMsgByClass<gnss::Message_NMEA_ZDA>().fields;
     EXPECT_TRUE(a.UTCTime == b.UTCTime);
-    EXPECT_EQ(a.date_day, b.date_day);
-    EXPECT_EQ(a.date_month, b.date_month);
-    EXPECT_EQ(a.date_year, b.date_year);
+    EXPECT_EQ(unpacked(a.date_day), unpacked(b.date_day));
+    EXPECT_EQ(unpacked(a.date_month), unpacked(b.date_month));
+    EXPECT_EQ(unpacked(a.date_year), unpacked(b.date_year));
   }
   // Base64 messages: their binary serialization must be byte-for-byte equal.
   EXPECT_EQ(
@@ -1361,7 +1371,7 @@ TEST(CObservationGPS, SchemaRoundTrip)
   EXPECT_EQ(
       messageBytes(dst.getMsgByClass<gnss::Message_TOPCON_PZS>()),
       messageBytes(src.getMsgByClass<gnss::Message_TOPCON_PZS>()));
-  EXPECT_EQ(dst.getMsgByClass<gnss::Message_NV_OEM6_BESTPOS>().fields.lat, 7.2);
+  EXPECT_EQ(unpacked(dst.getMsgByClass<gnss::Message_NV_OEM6_BESTPOS>().fields.lat), 7.2);
 
   // NMEA as readable fields, others as base64:
   const auto txt = toJSONText(src);

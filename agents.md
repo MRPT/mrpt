@@ -244,6 +244,8 @@ mrpt_add_library(
   intensity pixel of each depth pixel only if both cameras coincide and their
   images have the same size; otherwise it projects them, with the intensity lens
   distortion (feature macro `MRPT_HAS_3DSCAN_INTENSITY_PROJECTION`).
+  GNSS message fields are `#pragma pack(1)`: copy them before binding them to a
+  reference (e.g. in `EXPECT_EQ`), or they crash on armhf (Bus error).
 * **mrpt_maps**: `CVoxelMapRGB` / `CColouredOctoMap` color 3D scans via
   `hasRangeImage` + camera intrinsics, not `hasPoints3D` (a hand-built
   `CObservation3DRangeScan` needs `setIntrinsicParamsFromValues()` and a filled
