@@ -2,6 +2,11 @@
 Changelog for package mrpt_img
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* remove_plumb_bob() iterates until converged (up to 100 iterations) instead of a fixed 5, for strong distortion near the image corners (`#1533 <https://github.com/MRPT/mrpt/issues/1533>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.0 (2026-12-01)
 ------------------
 

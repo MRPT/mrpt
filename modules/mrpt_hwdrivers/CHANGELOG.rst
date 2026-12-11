@@ -2,6 +2,9 @@
 Changelog for package mrpt_hwdrivers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+
 3.8.0 (2026-12-01)
 ------------------
 * CCameraSensor::getNextFrame() returns nullptr when no frame is grabbed

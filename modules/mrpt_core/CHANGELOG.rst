@@ -2,6 +2,9 @@
 Changelog for package mrpt_core
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+
 3.8.0 (2026-12-01)
 ------------------
 * Fix a unit test failing on big-endian hosts
