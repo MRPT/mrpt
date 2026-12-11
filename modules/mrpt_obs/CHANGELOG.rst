@@ -2,8 +2,8 @@
 Changelog for package mrpt_obs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.8.1 (2026-12-11)
+------------------
 * Schema (JSON) serialization for CObservationGPS (`#1536 <https://github.com/MRPT/mrpt/issues/1536>`_) and 7 more observation classes (`#1532 <https://github.com/MRPT/mrpt/issues/1532>`_)
 * GNSS messages: reject truncated binary streams and truncated Novatel RANGECMP/VERSION element counts
 * CObservationRotatingScan: check image shapes against rowCount x columnCount on schema reads; range-check narrowing reads

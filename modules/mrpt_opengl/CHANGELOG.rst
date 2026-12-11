@@ -2,8 +2,8 @@
 Changelog for package mrpt_opengl
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.8.1 (2026-12-11)
+------------------
 * No line smoothing in the shadow map passes (`#1531 <https://github.com/MRPT/mrpt/issues/1531>`_)
 * Contributors: Jose Luis Blanco-Claraco
 

@@ -2,8 +2,8 @@
 Changelog for package mrpt_nav
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.8.1 (2026-12-11)
+------------------
 * Grid maps: reject streams whose cell count disagrees with the dimensions (`#1534 <https://github.com/MRPT/mrpt/issues/1534>`_)
 * Contributors: Jose Luis Blanco-Claraco
 
