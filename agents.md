@@ -478,8 +478,9 @@ See "Porting ROS 2 nodes" in `doc/source/doxygen-docs/port_mrpt3.md`:
   `doc/source/doxygen-docs/tutorial-3D-scenes.md`. Keep it in sync with
   rendering changes.
 * Docs build: `doc/Makefile` (Doxygen + Sphinx; `scripts/build_docs.sh` just
-  calls it). It also runs `scripts/generate_llms_txt.py` (`llms.txt` for AI
-  agents) and `doc/remote-static-files.sh`.
+  calls it). It also runs `doc/inline_group_members.py` (grouped members back
+  into their namespaces' XML for doxyrest), `scripts/generate_llms_txt.py`
+  (`llms.txt` for AI agents) and `doc/remote-static-files.sh`.
 * Examples gallery and `examples.json`: `scripts/generate_rst_docs_examples.py`
   (section 1). No script makes the screenshots: capture them by hand into
   `doc/source/images/<name>_screenshot.webp`.
