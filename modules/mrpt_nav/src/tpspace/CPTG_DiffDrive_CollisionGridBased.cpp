@@ -644,7 +644,10 @@ bool CPTG_DiffDrive_CollisionGridBased::CCollisionGrid::loadFromFile(
     // v1 was:  *f >> m_map;
     uint32_t N;
     *f >> N;
-    m_map.resize(N);
+    if (N != m_map.size())
+    {
+      return false;
+    }
     for (uint32_t i = 0; i < N; i++)
     {
       uint32_t M;

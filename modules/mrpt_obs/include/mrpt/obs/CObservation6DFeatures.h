@@ -25,12 +25,16 @@ namespace mrpt::obs
  * with a unique ID, whose relative SE(3) pose is observed with respect to the
  * sensor.
  * The list of features is stored in \a sensedFeatures
+ * **Serializable:** supports `mrpt::serialization::CArchive` and schema (e.g.
+ * JSON) serialization.
+ *
  * \sa CObservation
  * \ingroup mrpt_obs_grp
  */
 class CObservation6DFeatures : public CObservation
 {
   DEFINE_SERIALIZABLE(CObservation6DFeatures, mrpt::obs)
+  DEFINE_SCHEMA_SERIALIZABLE()
  public:
   /** Default ctor */
   CObservation6DFeatures();

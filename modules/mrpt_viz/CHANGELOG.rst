@@ -2,6 +2,9 @@
 Changelog for package mrpt_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.8.1 (2026-12-11)
+------------------
+
 3.8.0 (2026-12-01)
 ------------------
 * Detail maps for textured triangles (CSetOfTexturedTriangles, CMesh, CTexturedPlane, CAssimpModel): tiled detail color and normal maps via assignDetailMap(), assignDetailNormalMap(), setDetailMapUVScale() and clearDetailMaps(); serialization version 7, older files are still read (`#1527 <https://github.com/MRPT/mrpt/issues/1527>`_)

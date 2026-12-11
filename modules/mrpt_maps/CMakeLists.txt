@@ -101,6 +101,7 @@ set(LIB_UNIT_TEST_SOURCES
   tests/CVoxelMap_unittest.cpp
   tests/CReflectivityGridMap2D_unittest.cpp
   tests/CWirelessPowerGridMap2D_unittest.cpp
+  tests/grid_maps_corrupted_stream_unittest.cpp
   tests/customizable_obs_viz_unittest.cpp
   tests/CPlanarLaserScan_unittest.cpp
   tests/maps_coverage2_unittest.cpp

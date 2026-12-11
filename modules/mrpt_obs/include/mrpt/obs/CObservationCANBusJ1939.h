@@ -20,12 +20,16 @@ namespace mrpt::obs
 {
 /** This class stores a message from a CAN BUS with the protocol J1939
  *
+ * **Serializable:** supports `mrpt::serialization::CArchive` and schema (e.g.
+ * JSON) serialization.
+ *
  * \sa CObservation
  * \ingroup mrpt_obs_grp
  */
 class CObservationCANBusJ1939 : public CObservation
 {
   DEFINE_SERIALIZABLE(CObservationCANBusJ1939, mrpt::obs)
+  DEFINE_SCHEMA_SERIALIZABLE()
 
  public:
   /** Constructor.

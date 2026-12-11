@@ -320,11 +320,12 @@ void CGasConcentrationGridMap2D::serializeFrom(mrpt::serialization::CArchive& in
         ASSERT_(n == static_cast<uint32_t>(sizeof(TOldCellTypeInVersion1)));
         // Load the map contents in an aux struct:
         in >> n;
+        // The cell count must match the grid dimensions read above:
+        ASSERT_EQUAL_(n, m_map.size());
         vector<TOldCellTypeInVersion1> old_map(n);
-        in.ReadBuffer(&old_map[0], sizeof(old_map[0]) * old_map.size());
+        in.ReadBuffer(old_map.data(), sizeof(old_map[0]) * old_map.size());
 
         // Convert to newer format:
-        m_map.resize(n);
         for (size_t k = 0; k < n; k++)
         {
           m_map[k].kf_mean() = (old_map[k].w != 0) ? old_map[k].wr : old_map[k].mean;
@@ -336,7 +337,8 @@ void CGasConcentrationGridMap2D::serializeFrom(mrpt::serialization::CArchive& in
         ASSERT_EQUAL_(n, static_cast<uint32_t>(sizeof(TRandomFieldCell)));
         // Load the map contents:
         in >> n;
-        m_map.resize(n);
+        // The cell count must match the grid dimensions read above:
+        ASSERT_EQUAL_(n, m_map.size());
 
         if (version >= 6)
         {
@@ -348,7 +350,7 @@ void CGasConcentrationGridMap2D::serializeFrom(mrpt::serialization::CArchive& in
         else
         {
           // v2-5: raw binary dump (little-endian only, legacy):
-          in.ReadBuffer(&m_map[0], sizeof(m_map[0]) * m_map.size());
+          in.ReadBuffer(m_map.data(), sizeof(m_map[0]) * m_map.size());
         }
       }
 

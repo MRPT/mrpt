@@ -244,6 +244,8 @@ mrpt_add_library(
   intensity pixel of each depth pixel only if both cameras coincide and their
   images have the same size; otherwise it projects them, with the intensity lens
   distortion (feature macro `MRPT_HAS_3DSCAN_INTENSITY_PROJECTION`).
+  GNSS message fields are `#pragma pack(1)`: copy them before binding them to a
+  reference (e.g. in `EXPECT_EQ`), or they crash on armhf (Bus error).
 * **mrpt_maps**: `CVoxelMapRGB` / `CColouredOctoMap` color 3D scans via
   `hasRangeImage` + camera intrinsics, not `hasPoints3D` (a hand-built
   `CObservation3DRangeScan` needs `setIntrinsicParamsFromValues()` and a filled
@@ -286,6 +288,9 @@ mrpt_add_library(
 
 * `if (version >= N)` with no `else` in `serializeFrom()`: fields missing from
   an old stream keep the reused object's previous values.
+* `serializeFrom()` resizing a container to a count read from the stream
+  without checking it against sizes read earlier (e.g. grid dimensions):
+  accessors trusting those sizes then index past the buffer.
 * `for (size_t i = 0; i < n - 1; i++)` underflows when `n == 0`; write
   `i + 1 < n`.
 * A method taking a non-recursive lock and calling another one that locks the
@@ -297,6 +302,8 @@ mrpt_add_library(
 * Multi-byte data read/written with raw `ReadBuffer()`/`WriteBuffer()` or
   `memcpy` instead of `*FixEndianness()`: breaks on big-endian (s390x).
   Streams and sensor packets are little-endian.
+* `CArchive::ReadBuffer()` throws only if *no* byte is read: fixed-size reads
+  must check the returned count, or truncated streams are silently accepted.
 * `#if MRPT_IS_BIG_ENDIAN` or `#if MRPT_HAS_*` in a file that does not
   include the module's `config.h` (directly or indirectly) silently reads 0.
   In `config.h.in`, prefer `#cmakedefine01 VAR` to `${VAR}`: an unset

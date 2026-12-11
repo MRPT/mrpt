@@ -14,8 +14,11 @@
 
 #include <mrpt/obs/CObservationCANBusJ1939.h>
 #include <mrpt/serialization/CArchive.h>
+#include <mrpt/serialization/CSchemeArchiveBase.h>
 
 #include <iostream>
+
+#include "schema_base64_array.h"
 
 using namespace mrpt::obs;
 using namespace mrpt::poses;
@@ -107,4 +110,50 @@ void CObservationCANBusJ1939::getDescriptionAsText(std::ostream& o) const
   o << "Raw frame: ";
   for (char k : m_raw_frame) o << k;
   o << "\n";
+}
+
+void CObservationCANBusJ1939::serializeTo(mrpt::serialization::CSchemeArchiveBase& out) const
+{
+  SCHEMA_SERIALIZE_DATATYPE_VERSION(1);
+  schemaSerializeCommon(out);
+  out["pgn"] = static_cast<uint32_t>(m_pgn);
+  out["src_address"] = static_cast<uint32_t>(m_src_address);
+  out["priority"] = static_cast<uint32_t>(m_priority);
+  out["pdu_format"] = static_cast<uint32_t>(m_pdu_format);
+  out["pdu_spec"] = static_cast<uint32_t>(m_pdu_spec);
+  out["data_length"] = static_cast<uint32_t>(m_data_length);
+  internal::writeBase64Array(out["data"], m_data);
+  internal::writeBase64Array(out["raw_frame"], m_raw_frame);
+}
+
+void CObservationCANBusJ1939::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
+{
+  int version = 0;
+  SCHEMA_DESERIALIZE_DATATYPE_VERSION();
+  switch (version)
+  {
+    case 1:
+    {
+      schemaDeserializeCommon(in);
+      const auto u8 = [&](const char* name)
+      {
+        const auto v = static_cast<uint32_t>(in[name]);
+        ASSERTMSG_(v <= 0xFF, mrpt::format("CObservationCANBusJ1939: %s=%u > 255", name, v));
+        return static_cast<uint8_t>(v);
+      };
+      const auto pgn = static_cast<uint32_t>(in["pgn"]);
+      ASSERTMSG_(pgn <= 0xFFFF, mrpt::format("CObservationCANBusJ1939: pgn=%u > 65535", pgn));
+      m_pgn = static_cast<uint16_t>(pgn);
+      m_src_address = u8("src_address");
+      m_priority = u8("priority");
+      m_pdu_format = u8("pdu_format");
+      m_pdu_spec = u8("pdu_spec");
+      m_data_length = u8("data_length");
+      internal::readBase64Array(in["data"], m_data);
+      internal::readBase64Array(in["raw_frame"], m_raw_frame);
+    }
+    break;
+    default:
+      MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
+  }
 }

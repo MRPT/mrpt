@@ -25,6 +25,7 @@
 #include <cstring>
 #include <string>
 #include <type_traits>
+#include <utility>
 #include <vector>
 
 /** Internal helpers to store numeric arrays in schema (JSON) archives as
@@ -54,6 +55,10 @@ constexpr const char* schemaDType()
   else if constexpr (std::is_same_v<T, uint16_t>)
   {
     return "<u2";
+  }
+  else if constexpr (std::is_same_v<T, uint32_t>)
+  {
+    return "<u4";
   }
   else if constexpr (sizeof(T) == 1 && std::is_integral_v<T>)
   {
@@ -132,6 +137,52 @@ void readBase64Array(mrpt::serialization::CSchemeArchiveBase entry, VECTOR& v)
     }
   }
 #endif
+}
+
+/** Writes matrix `m` as {"rows", "cols", "dtype", "base64"}, with the elements
+ * in row-major order (in NumPy: `.reshape(rows, cols)`). */
+template <typename MATRIX>
+void writeBase64Matrix(mrpt::serialization::CSchemeArchiveBase entry, const MATRIX& m)
+{
+  using T = typename MATRIX::value_type;
+  const auto nRows = static_cast<size_t>(m.rows());
+  const auto nCols = static_cast<size_t>(m.cols());
+  std::vector<T> v;
+  v.reserve(nRows * nCols);
+  for (size_t r = 0; r < nRows; r++)
+  {
+    for (size_t c = 0; c < nCols; c++)
+    {
+      v.push_back(m(r, c));
+    }
+  }
+  entry["rows"] = static_cast<uint32_t>(nRows);
+  entry["cols"] = static_cast<uint32_t>(nCols);
+  writeBase64Array(std::move(entry), v);
+}
+
+/** Reads what writeBase64Matrix() wrote into `m`, resizing it. Throws if the
+ * data does not hold exactly rows*cols elements. */
+template <typename MATRIX>
+void readBase64Matrix(mrpt::serialization::CSchemeArchiveBase entry, MATRIX& m)
+{
+  using T = typename MATRIX::value_type;
+  const auto nRows = static_cast<size_t>(static_cast<uint32_t>(entry["rows"]));
+  const auto nCols = static_cast<size_t>(static_cast<uint32_t>(entry["cols"]));
+  std::vector<T> v;
+  readBase64Array(std::move(entry), v);
+  // 64-bit product: rows*cols must not wrap around on 32-bit platforms.
+  ASSERTMSG_(
+      static_cast<uint64_t>(v.size()) == static_cast<uint64_t>(nRows) * nCols,
+      mrpt::format("base64 matrix: %zu elements for a %zux%zu matrix", v.size(), nRows, nCols));
+  m.resize(nRows, nCols);
+  for (size_t r = 0; r < nRows; r++)
+  {
+    for (size_t c = 0; c < nCols; c++)
+    {
+      m(r, c) = v[r * nCols + c];
+    }
+  }
 }
 
 }  // namespace mrpt::obs::internal

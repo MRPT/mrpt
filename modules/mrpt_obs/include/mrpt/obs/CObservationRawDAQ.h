@@ -28,12 +28,18 @@ namespace mrpt::obs
  * - CObservationRawDAQ::sample_rate is the sampling rate, in samples per second
  * per channel, as stored by the source driver.
  *
+ * **Serializable:** supports `mrpt::serialization::CArchive` and schema (e.g.
+ * JSON) serialization. In schema archives, the sample
+ * arrays are base64 blobs of little-endian values,
+ * `{"dtype": "<u2", "base64": "..."}` (NumPy dtype notation).
+ *
  * \sa CObservation
  * \ingroup mrpt_obs_grp
  */
 class CObservationRawDAQ : public CObservation
 {
   DEFINE_SERIALIZABLE(CObservationRawDAQ, mrpt::obs)
+  DEFINE_SCHEMA_SERIALIZABLE()
  public:
   /** Constructor */
   CObservationRawDAQ() = default;

@@ -89,7 +89,9 @@ void remove_plumb_bob(
   x = xd;
   y = yd;
 
-  // Iterative refinement
+  // Fixed-point refinement until the estimate stops changing: it converges
+  // slowly where the distortion is strong (e.g. image corners with a large k1).
+  constexpr double kConvergedStep = 1e-14;
   for (int iter = 0; iter < iterations; ++iter)
   {
     const double r2 = x * x + y * y;
@@ -104,8 +106,15 @@ void remove_plumb_bob(
     const double deltaY = dist[2] * (r2 + 2.0 * y * y) + 2.0 * dist[3] * x * y;
 
     // Refine estimate
-    x = (xd - deltaX) * ic_dist;
-    y = (yd - deltaY) * ic_dist;
+    const double xNew = (xd - deltaX) * ic_dist;
+    const double yNew = (yd - deltaY) * ic_dist;
+    const double step = std::abs(xNew - x) + std::abs(yNew - y);
+    x = xNew;
+    y = yNew;
+    if (step < kConvergedStep)
+    {
+      break;
+    }
   }
 }
 

@@ -201,7 +201,8 @@ void CHeightGridMap2D::serializeFrom(mrpt::serialization::CArchive& in, uint8_t 
 
       // Save the map contents:
       in >> n;
-      m_map.resize(n);
+      // The cell count must match the grid dimensions read above:
+      ASSERT_EQUAL_(n, m_map.size());
       for (auto& it : m_map)
       {
         in >> it.h >> it.w;

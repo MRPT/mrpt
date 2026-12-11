@@ -21,6 +21,25 @@
 using namespace std;
 using namespace mrpt::obs::gnss;
 
+namespace
+{
+// ReadBuffer() only throws if nothing at all could be read: reject truncated
+// streams too.
+void readExactly(mrpt::serialization::CArchive& in, void* ptr, size_t len)
+{
+  const size_t nRead = in.ReadBuffer(ptr, len);
+  ASSERT_EQUAL_(nRead, len);
+}
+template <typename T>
+T readScalarExactly(mrpt::serialization::CArchive& in)
+{
+  T v{};
+  const size_t nRead = in.ReadBufferFixEndianness(&v, 1);
+  ASSERT_EQUAL_(nRead, sizeof(T));
+  return v;
+}
+}  // namespace
+
 // ------------
 void Message_NV_OEM6_GENERIC_FRAME::dumpToStream(std::ostream& out) const
 {
@@ -43,7 +62,7 @@ void Message_NV_OEM6_GENERIC_FRAME::internal_writeToStream(mrpt::serialization::
 }
 void Message_NV_OEM6_GENERIC_FRAME::internal_readFromStream(mrpt::serialization::CArchive& in)
 {
-  in.ReadBuffer(&header, sizeof(header));
+  readExactly(in, &header, sizeof(header));
   header.fixEndianness();
   const auto nBytesInStream = in.ReadAs<uint32_t>();
   // The body length field of the header bounds the valid size:
@@ -51,7 +70,7 @@ void Message_NV_OEM6_GENERIC_FRAME::internal_readFromStream(mrpt::serialization:
   msg_body.resize(nBytesInStream);
   if (nBytesInStream != 0)
   {
-    in.ReadBuffer(msg_body.data(), msg_body.size());
+    readExactly(in, msg_body.data(), msg_body.size());
   }
 }
 
@@ -77,7 +96,7 @@ void Message_NV_OEM6_GENERIC_SHORT_FRAME::internal_writeToStream(
 }
 void Message_NV_OEM6_GENERIC_SHORT_FRAME::internal_readFromStream(mrpt::serialization::CArchive& in)
 {
-  in.ReadBuffer(&header, sizeof(header));
+  readExactly(in, &header, sizeof(header));
   header.fixEndianness();
   const auto nBytesInStream = in.ReadAs<uint32_t>();
   // The body length field of the header bounds the valid size:
@@ -85,7 +104,7 @@ void Message_NV_OEM6_GENERIC_SHORT_FRAME::internal_readFromStream(mrpt::serializ
   msg_body.resize(nBytesInStream);
   if (nBytesInStream != 0)
   {
-    in.ReadBuffer(msg_body.data(), msg_body.size());
+    readExactly(in, msg_body.data(), msg_body.size());
   }
 }
 
@@ -359,15 +378,14 @@ void Message_NV_OEM6_RANGECMP::internal_writeToStream(mrpt::serialization::CArch
 
 void Message_NV_OEM6_RANGECMP::internal_readFromStream(mrpt::serialization::CArchive& in)
 {
-  uint32_t expected_msg_len = 0;
-  in >> expected_msg_len;
-  in.ReadBuffer(&header, sizeof(header));
-  in >> num_obs;
+  [[maybe_unused]] const auto expected_msg_len = readScalarExactly<uint32_t>(in);
+  readExactly(in, &header, sizeof(header));
+  num_obs = readScalarExactly<uint32_t>(in);
   ASSERT_LT_(num_obs, 2000);
   obs_data.resize(num_obs);
   if (num_obs != 0)
   {
-    in.ReadBuffer(obs_data.data(), sizeof(obs_data[0]) * obs_data.size());
+    readExactly(in, obs_data.data(), sizeof(obs_data[0]) * obs_data.size());
   }
   fixEndianness();
 }
@@ -419,15 +437,14 @@ void Message_NV_OEM6_VERSION::internal_writeToStream(mrpt::serialization::CArchi
 
 void Message_NV_OEM6_VERSION::internal_readFromStream(mrpt::serialization::CArchive& in)
 {
-  uint32_t expected_msg_len = 0;
-  in >> expected_msg_len;
-  in.ReadBuffer(&header, sizeof(header));
-  in >> num_comps;
+  [[maybe_unused]] const auto expected_msg_len = readScalarExactly<uint32_t>(in);
+  readExactly(in, &header, sizeof(header));
+  num_comps = readScalarExactly<uint32_t>(in);
   ASSERT_LT_(num_comps, 2000);
   components.resize(num_comps);
   if (num_comps != 0)
   {
-    in.ReadBuffer(components.data(), sizeof(components[0]) * components.size());
+    readExactly(in, components.data(), sizeof(components[0]) * components.size());
   }
   fixEndianness();
 }

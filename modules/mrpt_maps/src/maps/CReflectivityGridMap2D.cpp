@@ -240,10 +240,11 @@ void CReflectivityGridMap2D::serializeFrom(mrpt::serialization::CArchive& in, ui
       // Map cells:
       uint32_t n;
       in >> n;
-      m_map.resize(n);
+      // The cell count must match the grid dimensions read above:
+      ASSERT_EQUAL_(n, m_map.size());
       if (n)
       {
-        in.ReadBuffer(&m_map[0], n);
+        in.ReadBuffer(m_map.data(), n);
       }
 
       // Load the insertion options:

@@ -2,6 +2,11 @@
 Changelog for package mrpt_opengl
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.8.1 (2026-12-11)
+------------------
+* No line smoothing in the shadow map passes (`#1531 <https://github.com/MRPT/mrpt/issues/1531>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.0 (2026-12-01)
 ------------------
 * Render detail color and normal maps of textured triangles (`#1527 <https://github.com/MRPT/mrpt/issues/1527>`_)

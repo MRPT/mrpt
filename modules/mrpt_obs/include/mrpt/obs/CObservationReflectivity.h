@@ -23,12 +23,16 @@ namespace mrpt::obs
  *    This can be used for example to store readings from IR sensors (Lego
  * Mindstorm NXT, etc...).
  *
+ * **Serializable:** supports `mrpt::serialization::CArchive` and schema (e.g.
+ * JSON) serialization.
+ *
  * \sa mrpt::obs::CReflectivityGridMap2D, CObservation
  * \ingroup mrpt_obs_grp
  */
 class CObservationReflectivity : public CObservation
 {
   DEFINE_SERIALIZABLE(CObservationReflectivity, mrpt::obs)
+  DEFINE_SCHEMA_SERIALIZABLE()
 
  public:
   /** The read reflectivity level, in the range [0,1] (0=black, 1=white).
