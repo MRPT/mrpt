@@ -58,6 +58,8 @@ html: python-venv
 	python3 ../scripts/generate_rst_docs_examples.py
 	# 1) Build Doxygen
 	cd source && doxygen
+	# Recent doxygen lists grouped members only in their group's XML:
+	python3 inline_group_members.py source/xml-dir
 	# 2) Doxygen XML -> RST
 	cd source && bash -c "source ../venv/bin/activate && doxyrest -c doxyrest-config.lua"
 	# Remove main doc file created for nanoflann:
