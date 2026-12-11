@@ -258,6 +258,34 @@ TEST(Random, MT19937MatchesStdMt19937)
   }
 }
 
+TEST(Random, MT19937SeedFromKey)
+{
+  // The first outputs of init_by_array({0x123, 0x234, 0x345, 0x456}) in the
+  // reference implementation (mt19937ar.out):
+  const std::vector<uint32_t> key = {0x123, 0x234, 0x345, 0x456};
+  mrpt::random::Generator_MT19937 g;
+  g.seed(key.data(), key.size());
+  for (const uint32_t expected : {1067595299U, 955945823U, 477289528U, 4107218783U, 4228976476U})
+  {
+    EXPECT_EQ(g(), expected);
+  }
+
+  // CRandomGenerator: reproducible, and every key word matters.
+  mrpt::random::CRandomGenerator a;
+  mrpt::random::CRandomGenerator b;
+  a.randomize(key);
+  b.randomize(key);
+  EXPECT_EQ(a.drawUniform32bit(), b.drawUniform32bit());
+  EXPECT_EQ(a.drawGaussian1D_normalized(), b.drawGaussian1D_normalized());
+  auto key2 = key;
+  key2.back() ^= 1U;
+  b.randomize(key);
+  a.randomize(key2);
+  EXPECT_NE(a.drawUniform32bit(), b.drawUniform32bit());
+
+  EXPECT_THROW(a.randomize(std::vector<uint32_t>{}), std::invalid_argument);
+}
+
 TEST(Random, portableUniformDistributionFormula)
 {
   // Independent evaluation of the documented formula on the reference engine:
