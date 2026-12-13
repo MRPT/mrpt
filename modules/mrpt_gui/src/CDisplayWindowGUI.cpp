@@ -186,9 +186,11 @@ bool CDisplayWindowGUI::spinOnce()
 
 void CDisplayWindowGUI::setIcon(const mrpt::img::CImage& img)
 {
-  const int w = img.getWidth();
-  const int h = img.getHeight();
-  const auto nCh = img.channels();
+  // GLFW takes 8-bit pixels:
+  const auto img8 = img.toPixelDepth(mrpt::img::PixelDepth::D8U);
+  const int w = img8.getWidth();
+  const int h = img8.getHeight();
+  const auto nCh = img8.channels();
 
   // We need the image to be in RGBA format:
   std::vector<uint8_t> rgbaData(w * h * 4);
@@ -198,7 +200,7 @@ void CDisplayWindowGUI::setIcon(const mrpt::img::CImage& img)
     // RGB -> RGBA: add alpha=255
     for (int y = 0; y < h; y++)
     {
-      const auto* src = img.ptrLine<uint8_t>(y);
+      const auto* src = img8.ptrLine<uint8_t>(y);
       auto* dst = rgbaData.data() + y * w * 4;
       for (int x = 0; x < w; x++)
       {
@@ -216,7 +218,7 @@ void CDisplayWindowGUI::setIcon(const mrpt::img::CImage& img)
     // RGBA: copy directly
     for (int y = 0; y < h; y++)
     {
-      const auto* src = img.ptrLine<uint8_t>(y);
+      const auto* src = img8.ptrLine<uint8_t>(y);
       auto* dst = rgbaData.data() + y * w * 4;
       std::memcpy(dst, src, w * 4);
     }

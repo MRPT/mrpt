@@ -487,48 +487,13 @@ void Texture::internalAssignImage_2D(
     return;
   }
 
-  mrpt::img::CImage rgb;
-
-  switch (in_rgb->getPixelDepth())
-  {
-    // Ideal case, nothing to do:
-    case mrpt::img::PixelDepth::D8U:
-      rgb = mrpt::img::CImage(*in_rgb, mrpt::img::SHALLOW_COPY);
-      break;
-
-    case mrpt::img::PixelDepth::D16U:
-    {
-      // Convert 16-bit to 8-bit by scaling (keeping the high byte)
-      const auto nCh = in_rgb->isColor() ? mrpt::img::CH_RGB : mrpt::img::CH_GRAY;
-      const int32_t w = in_rgb->getWidth();
-      const int32_t h = in_rgb->getHeight();
-      const int chCount = static_cast<int>(nCh);
-
-      rgb.resize(w, h, nCh, mrpt::img::PixelDepth::D8U);
-
-      for (int32_t y = 0; y < h; y++)
-      {
-        const auto* src = in_rgb->ptrLine<uint16_t>(y);
-        auto* dst = rgb.ptrLine<uint8_t>(y);
-        for (int32_t x = 0; x < w * chCount; x++)
-        {
-          dst[x] = static_cast<uint8_t>(src[x] >> 8);
-        }
-      }
-    }
-    break;
-
-    default:
-      THROW_EXCEPTION_FMT(
-          "Unhandled pixel depth: PixelDepth=#%i", static_cast<int>(in_rgb->getPixelDepth()));
-  };
-
-  // Shallow copy of the images, for the case we need to downsample them
-  // below:
+  // Textures are uploaded with 8 bits per channel. These are shallow copies for 8-bit images,
+  // for the case we need to downsample them below:
+  mrpt::img::CImage rgb = in_rgb->toPixelDepth(mrpt::img::PixelDepth::D8U);
   mrpt::img::CImage alpha;
   if (in_alpha != nullptr)
   {
-    alpha = mrpt::img::CImage(*in_alpha, mrpt::img::SHALLOW_COPY);
+    alpha = in_alpha->toPixelDepth(mrpt::img::PixelDepth::D8U);
   }
 
   // allocate texture names:
@@ -813,12 +778,12 @@ void Texture::assignCubeImages(
 {
 #if MRPT_HAS_OPENGL || MRPT_HAS_EGL
 
-  // just in case they are lazy-load imgs
-  for (const auto& im : imgs)
+  // Textures are uploaded with 8 bits per channel (this also loads lazy-load images):
+  std::array<mrpt::img::CImage, 6> imgs8;
+  for (size_t i = 0; i < imgs.size(); i++)
   {
-    im.forceLoad();
-    ASSERT_(im.getPixelDepth() == mrpt::img::PixelDepth::D8U);
-    ASSERT_(im.isColor());
+    imgs8[i] = imgs[i].toPixelDepth(mrpt::img::PixelDepth::D8U);
+    ASSERT_(imgs8[i].isColor());
   }
 
   // allocate texture "name" (ID):
@@ -845,13 +810,13 @@ void Texture::assignCubeImages(
   {
     GLint maxTexSize;
     glGetIntegerv(GL_MAX_TEXTURE_SIZE, &maxTexSize);
-    ASSERT_LE_(imgs[0].getHeight(), static_cast<unsigned int>(maxTexSize));
-    ASSERT_LE_(imgs[0].getWidth(), static_cast<unsigned int>(maxTexSize));
+    ASSERT_LE_(imgs8[0].getHeight(), static_cast<unsigned int>(maxTexSize));
+    ASSERT_LE_(imgs8[0].getWidth(), static_cast<unsigned int>(maxTexSize));
   }
 
   for (int face = 0; face < 6; face++)
   {
-    const auto& rgb = imgs.at(face);
+    const auto& rgb = imgs8.at(face);
 
     const int width = rgb.getWidth();
     const int height = rgb.getHeight();
