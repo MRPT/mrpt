@@ -20,7 +20,6 @@
 
 #include <atomic>
 #include <cstdlib>
-#include <fstream>
 #include <iterator>
 #include <limits>
 
@@ -182,33 +181,6 @@ bool libJpegTurboActive() noexcept
 bool looksLikeJPEG(const uint8_t* data, std::size_t length) noexcept
 {
   return data != nullptr && length >= 3 && data[0] == 0xFF && data[1] == 0xD8 && data[2] == 0xFF;
-}
-
-std::optional<std::vector<uint8_t>> readFileIfJPEG(const std::string& fileName)
-{
-  std::ifstream f(fileName, std::ios::binary);
-  if (!f)
-  {
-    return std::nullopt;
-  }
-  std::vector<uint8_t> head(3);
-  if (!f.read(reinterpret_cast<char*>(head.data()), 3) || !looksLikeJPEG(head.data(), head.size()))
-  {
-    return std::nullopt;
-  }
-  f.seekg(0, std::ios::end);
-  const auto size = f.tellg();
-  if (size <= 0 || size > static_cast<std::streamoff>(std::numeric_limits<int>::max()))
-  {
-    return std::nullopt;
-  }
-  std::vector<uint8_t> buf(static_cast<std::size_t>(size));
-  f.seekg(0, std::ios::beg);
-  if (!f.read(reinterpret_cast<char*>(buf.data()), size))
-  {
-    return std::nullopt;
-  }
-  return buf;
 }
 
 unsigned char* load_8bit_from_memory(

@@ -22,6 +22,7 @@
 #include <mrpt/io/CFileOutputStream.h>
 #include <mrpt/io/CMemoryStream.h>
 #include <mrpt/io/lazy_load_path.h>
+#include <mrpt/io/vector_loadsave.h>
 #include <mrpt/math/CMatrixF.h>
 #include <mrpt/math/fourier.h>
 #include <mrpt/serialization/CArchive.h>
@@ -62,6 +63,14 @@ int stbDesiredChannels(mrpt::img::TImageChannels loadChannels, int sourceChannel
     return 4;
   }
   return static_cast<int>(loadChannels);
+}
+
+/** Luminance (Y = 0.299R + 0.587G + 0.114B) of an RGB pixel, in the units of its channels. */
+template <typename T>
+float luminance(const T* rgb)
+{
+  return (static_cast<float>(rgb[0]) * 0.299f) + (static_cast<float>(rgb[1]) * 0.587f) +
+         (static_cast<float>(rgb[2]) * 0.114f);
 }
 
 stbir_pixel_layout mrpt_image_channel_to_stbir_layout(const mrpt::img::TImageChannels channels)
@@ -245,57 +254,18 @@ bool CImage::loadFromFile(const std::string& fileName, TImageChannels loadChanne
 
   m_state->clear();
 
-  // JPEG with libjpeg-turbo: decode from memory (same result as below).
-  if (internal::libJpegTurboActive())
+  // Same decoder as for in-memory buffers, so both keep the source pixel depth:
+  const auto fileData = mrpt::io::loadBinaryFile(fileName);
+  const bool ok =
+      fileData && loadFromEncodedBuffer(fileData->data(), fileData->size(), loadChannels);
+
+  if (!ok && MRPT_DEBUG_IMG_LAZY_LOAD)
   {
-    if (const auto jpeg = internal::readFileIfJPEG(fileName); jpeg)
-    {
-      const bool ok =
-          loadFromEncodedBuffer(jpeg->data(), jpeg->size(), loadChannels, PixelDepth::D8U);
-      if (!ok && MRPT_DEBUG_IMG_LAZY_LOAD)
-      {
-        std::cerr << "[CImage::loadFromFile] Failed to load: " << fileName
-                  << " Reason: " << stbi_failure_reason() << "\n";
-      }
-      return ok;
-    }
+    const char* reason = fileData ? stbi_failure_reason() : "cannot read the file";
+    std::cerr << "[CImage::loadFromFile] Failed to load: " << fileName
+              << " Reason: " << (reason != nullptr ? reason : "unknown") << "\n";
   }
-
-  int width = 0;
-  int height = 0;
-  int original_channels = 0;
-  unsigned char* image_data = nullptr;
-
-  // desired_channels: 0=load original, 1=grayscale, 3=RGB, 4=RGBA
-  int desired_channels = static_cast<int>(loadChannels);
-  if (stbi_info(fileName.c_str(), &width, &height, &original_channels) != 0)
-  {
-    desired_channels = stbDesiredChannels(loadChannels, original_channels);
-    image_data = stbi_load(fileName.c_str(), &width, &height, &original_channels, desired_channels);
-  }
-
-  if (image_data == nullptr)
-  {
-    // Image loading failed
-    if (MRPT_DEBUG_IMG_LAZY_LOAD)
-    {
-      std::cerr << "[CImage::loadFromFile] Failed to load: " << fileName
-                << " Reason: " << stbi_failure_reason() << "\n";
-    }
-    return false;
-  }
-
-  // Store in image container:
-  m_state->width = width;
-  m_state->height = height;
-  m_state->depth = PixelDepth::D8U;
-  m_state->image_data = image_data;
-
-  // Determine actual channels loaded
-  m_state->channels =
-      static_cast<TImageChannels>(desired_channels != 0 ? desired_channels : original_channels);
-
-  return true;
+  return ok;
   MRPT_END
 }
 
@@ -314,7 +284,7 @@ void CImage::loadFromStreamAsJPEG(mrpt::io::CStream& in)
 
   ASSERT_(!buf.empty());
 
-  // 8-bit output, as with loadFromFile(): most CImage methods assume it.
+  // Always 8-bit output, as documented.
   if (!loadFromEncodedBuffer(buf.data(), buf.size(), CH_AS_IS, PixelDepth::D8U))
   {
     THROW_EXCEPTION_FMT("loadFromStreamAsJPEG: stbi decode failed: %s", stbi_failure_reason());
@@ -378,19 +348,63 @@ bool CImage::loadFromEncodedBuffer(
   MRPT_END
 }
 
-void CImage::saveToStreamAsJPEG(mrpt::io::CStream& out, int jpeg_quality) const
+CImage CImage::toPixelDepth(PixelDepth depth) const
 {
   MRPT_START
   makeSureImageIsLoaded();
-  ASSERT_(!m_state->empty());
 
-  const int w = static_cast<int>(m_state->width);
-  const int h = static_cast<int>(m_state->height);
-  const int comp = static_cast<int>(m_state->channels);
+  if (m_state->depth == depth)
+  {
+    return *this;  // shallow copy
+  }
+  ASSERT_(depth == PixelDepth::D8U || depth == PixelDepth::D16U);
+
+  CImage ret;
+  ret.resize(m_state->width, m_state->height, m_state->channels, depth);
+
+  const auto n = static_cast<size_t>(m_state->width) * static_cast<size_t>(m_state->channels);
+  for (int32_t y = 0; y < m_state->height; y++)
+  {
+    if (depth == PixelDepth::D8U)
+    {
+      // Keep the high byte, as stb_image does when decoding 16-bit files to 8 bits:
+      const auto* src = ptrLine<uint16_t>(y);
+      auto* dst = ret.ptrLine<uint8_t>(y);
+      for (size_t i = 0; i < n; i++)
+      {
+        dst[i] = static_cast<uint8_t>(src[i] >> 8);
+      }
+    }
+    else
+    {
+      // Map 255 to 65535:
+      const auto* src = ptrLine<uint8_t>(y);
+      auto* dst = ret.ptrLine<uint16_t>(y);
+      for (size_t i = 0; i < n; i++)
+      {
+        dst[i] = static_cast<uint16_t>(src[i] * 257);
+      }
+    }
+  }
+  return ret;
+  MRPT_END
+}
+
+void CImage::saveToStreamAsJPEG(mrpt::io::CStream& out, int jpeg_quality) const
+{
+  MRPT_START
+  // The encoder only writes 8-bit pixels:
+  const CImage img = toPixelDepth(PixelDepth::D8U);
+  const auto& st = *img.m_state;
+  ASSERT_(!st.empty());
+
+  const int w = static_cast<int>(st.width);
+  const int h = static_cast<int>(st.height);
+  const int comp = static_cast<int>(st.channels);
 
   std::vector<uint8_t> jpegBuf;
   const int ok = stbi_write_jpg_to_func(
-      &stbWriteToVectorCallback, &jpegBuf, w, h, comp, m_state->image_data, jpeg_quality);
+      &stbWriteToVectorCallback, &jpegBuf, w, h, comp, st.image_data, jpeg_quality);
 
   if (ok == 0 || jpegBuf.empty())
   {
@@ -405,31 +419,33 @@ void CImage::saveToStreamAsJPEG(mrpt::io::CStream& out, int jpeg_quality) const
 bool CImage::saveToFile(const std::string& fileName, int jpeg_quality) const
 {
   MRPT_START
-  makeSureImageIsLoaded();
-  ASSERT_(!m_state->empty());
+  // The encoders only write 8-bit pixels:
+  const CImage img = toPixelDepth(PixelDepth::D8U);
+  const auto& st = *img.m_state;
+  ASSERT_(!st.empty());
 
   const auto ext = mrpt::system::lowerCase(mrpt::system::extractFileExtension(fileName));
 
-  const int w = static_cast<int>(m_state->width);
-  const int h = static_cast<int>(m_state->height);
-  const int comp = static_cast<int>(m_state->channels);
-  const int stride = static_cast<int>(m_state->row_stride_in_bytes());
+  const int w = static_cast<int>(st.width);
+  const int h = static_cast<int>(st.height);
+  const int comp = static_cast<int>(st.channels);
+  const int stride = static_cast<int>(st.row_stride_in_bytes());
 
   if (ext == "jpg" || ext == "jpeg")
   {
-    return 0 != stbi_write_jpg(fileName.c_str(), w, h, comp, m_state->image_data, jpeg_quality);
+    return 0 != stbi_write_jpg(fileName.c_str(), w, h, comp, st.image_data, jpeg_quality);
   }
   if (ext == "png")
   {
-    return 0 != stbi_write_png(fileName.c_str(), w, h, comp, m_state->image_data, stride);
+    return 0 != stbi_write_png(fileName.c_str(), w, h, comp, st.image_data, stride);
   }
   if (ext == "bmp")
   {
-    return 0 != stbi_write_bmp(fileName.c_str(), w, h, comp, m_state->image_data);
+    return 0 != stbi_write_bmp(fileName.c_str(), w, h, comp, st.image_data);
   }
   if (ext == "tga")
   {
-    return 0 != stbi_write_tga(fileName.c_str(), w, h, comp, m_state->image_data);
+    return 0 != stbi_write_tga(fileName.c_str(), w, h, comp, st.image_data);
   }
 
   // Unsupported extension: report as a plain failure, consistent with the
@@ -982,6 +998,10 @@ float CImage::getAsFloat(const TPixelCoord& pt, int8_t channel) const
 {
   makeSureImageIsLoaded();
   ASSERT_(pt.x >= 0 && pt.x < m_state->width && pt.y >= 0 && pt.y < m_state->height);
+  if (m_state->depth == PixelDepth::D16U)
+  {
+    return static_cast<float>(at<uint16_t>(pt.x, pt.y, channel)) / 65535.0f;
+  }
   return static_cast<float>(at<uint8_t>(pt.x, pt.y, channel)) / 255.0f;
 }
 
@@ -990,16 +1010,15 @@ float CImage::getAsFloat(const TPixelCoord& pt) const
   makeSureImageIsLoaded();
   ASSERT_(pt.x >= 0 && pt.x < m_state->width && pt.y >= 0 && pt.y < m_state->height);
 
-  if (isColor())
-  {
-    // Luminance: Y = 0.299R + 0.587G + 0.114B
-    const auto* pixels = ptr<uint8_t>(pt.x, pt.y, 0);
-    return (static_cast<float>(pixels[0]) * 0.299f + static_cast<float>(pixels[1]) * 0.587f +
-            static_cast<float>(pixels[2]) * 0.114f) /
-           255.0f;
-  }
+  const bool color = isColor();
+  const auto gray = [color](const auto* pixel, float maxValue)
+  { return (color ? luminance(pixel) : static_cast<float>(pixel[0])) / maxValue; };
 
-  return static_cast<float>(at<uint8_t>(pt.x, pt.y, 0)) / 255.0f;
+  if (m_state->depth == PixelDepth::D16U)
+  {
+    return gray(ptr<uint16_t>(pt.x, pt.y, 0), 65535.0f);
+  }
+  return gray(ptr<uint8_t>(pt.x, pt.y, 0), 255.0f);
 }
 
 CImage CImage::grayscale() const
@@ -1053,24 +1072,34 @@ bool CImage::grayscale(CImage& ret) const
   }
 #endif
 
-  for (int32_t y = 0; y < h; y++)
+  // Remaining columns, with 8 or 16-bit channels:
+  const auto convertRows = [&](auto channelType)
   {
-    const auto* srcRow = src + (static_cast<size_t>(y) * srcState->row_stride_in_bytes()) +
-                         (static_cast<size_t>(simdCols) * nChannels);
-    auto* dstRow = dst + (static_cast<size_t>(y) * ret.m_state->row_stride_in_bytes()) + simdCols;
-
-    for (int32_t x = simdCols; x < w; x++)
+    using T = decltype(channelType);
+    for (int32_t y = 0; y < h; y++)
     {
-      // Luminance formula: Y = 0.299R + 0.587G + 0.114B
-      const float r = srcRow[0];
-      const float g = srcRow[1];
-      const float b = srcRow[2];
+      const auto* srcBytes = src + (static_cast<size_t>(y) * srcState->row_stride_in_bytes());
+      auto* dstBytes = dst + (static_cast<size_t>(y) * ret.m_state->row_stride_in_bytes());
+      const auto* srcRow = reinterpret_cast<const T*>(srcBytes) +  // NOLINT
+                           (static_cast<size_t>(simdCols) * nChannels);
+      auto* dstRow = reinterpret_cast<T*>(dstBytes) + simdCols;  // NOLINT
 
-      *dstRow = static_cast<uint8_t>((0.299f * r) + (0.587f * g) + (0.114f * b));
-
-      srcRow += nChannels;
-      dstRow++;
+      for (int32_t x = simdCols; x < w; x++)
+      {
+        *dstRow = static_cast<T>(luminance(srcRow));
+        srcRow += nChannels;
+        dstRow++;
+      }
     }
+  };
+
+  if (srcState->depth == PixelDepth::D16U)
+  {
+    convertRows(uint16_t{});
+  }
+  else
+  {
+    convertRows(uint8_t{});
   }
 
   return simdCols != 0;
@@ -1389,27 +1418,35 @@ void CImage::getAsMatrix(
   }
 
   const bool is_color = isColor();
-  const float scale = normalize_01 ? (1.0f / 255.0f) : 1.0f;
+  const int nCh = static_cast<int>(m_state->channels);
+  const bool is16bit = m_state->depth == PixelDepth::D16U;
 
-  for (int y = 0; y < ly; y++)
+  // Same output range for any pixel depth: [0,1] or [0,255]
+  const float maxValue = is16bit ? 65535.0f : 255.0f;
+  const float scale = normalize_01 ? (1.0f / maxValue) : (255.0f / maxValue);
+
+  const auto fill = [&](auto channelType)
   {
-    const auto* pixels = ptr<uint8_t>(x_min, y_min + y, 0);
-    for (int x = 0; x < lx; x++)
+    using T = decltype(channelType);
+    for (int y = 0; y < ly; y++)
     {
-      float value = 0;
-      if (is_color)
+      const auto* pixels = ptr<T>(x_min, y_min + y, 0);
+      for (int x = 0; x < lx; x++)
       {
-        // Luminance
-        value = (static_cast<float>(pixels[0]) * 0.299f) +
-                (static_cast<float>(pixels[1]) * 0.587f) + (static_cast<float>(pixels[2]) * 0.114f);
-        pixels += m_state->channels;
+        const float value = is_color ? luminance(pixels) : static_cast<float>(pixels[0]);
+        pixels += nCh;
+        outMatrix(y, x) = value * scale;
       }
-      else
-      {
-        value = *pixels++;
-      }
-      outMatrix(y, x) = value * scale;
     }
+  };
+
+  if (is16bit)
+  {
+    fill(uint16_t{});
+  }
+  else
+  {
+    fill(uint8_t{});
   }
 
   MRPT_END
@@ -1421,6 +1458,12 @@ void CImage::getAsMatrix(
 {
   MRPT_START
   makeSureImageIsLoaded();
+
+  if (m_state->depth != PixelDepth::D8U)
+  {
+    toPixelDepth(PixelDepth::D8U).getAsMatrix(outMatrix, doResize, x_min, y_min, x_max, y_max);
+    return;
+  }
 
   if (x_max == -1)
   {
@@ -1497,25 +1540,31 @@ CImage::getAsRGBMatricesFloat(int x_min, int y_min, int x_max, int y_max) const
   B.setSize(ly, lx);
 
   const bool is_color = isColor();
-  for (int y = 0; y < ly; y++)
+  const int nCh = static_cast<int>(m_state->channels);
+
+  const auto fill = [&](auto channelType, float maxValue)
   {
-    const auto* pixels = ptr<uint8_t>(x_min, y_min + y, 0);
-    for (int x = 0; x < lx; x++)
+    using T = decltype(channelType);
+    for (int y = 0; y < ly; y++)
     {
-      if (is_color)
+      const auto* pixels = ptr<T>(x_min, y_min + y, 0);
+      for (int x = 0; x < lx; x++)
       {
-        R.coeffRef(y, x) = static_cast<float>(*pixels++) / 255.0f;
-        G.coeffRef(y, x) = static_cast<float>(*pixels++) / 255.0f;
-        B.coeffRef(y, x) = static_cast<float>(*pixels++) / 255.0f;
-      }
-      else
-      {
-        const float grayValue = static_cast<float>(*pixels++) / 255.0f;
-        R.coeffRef(y, x) = grayValue;
-        G.coeffRef(y, x) = grayValue;
-        B.coeffRef(y, x) = grayValue;
+        R.coeffRef(y, x) = static_cast<float>(pixels[0]) / maxValue;
+        G.coeffRef(y, x) = static_cast<float>(pixels[is_color ? 1 : 0]) / maxValue;
+        B.coeffRef(y, x) = static_cast<float>(pixels[is_color ? 2 : 0]) / maxValue;
+        pixels += nCh;
       }
     }
+  };
+
+  if (m_state->depth == PixelDepth::D16U)
+  {
+    fill(uint16_t{}, 65535.0f);
+  }
+  else
+  {
+    fill(uint8_t{}, 255.0f);
   }
 
   return {R, G, B};
@@ -1528,6 +1577,11 @@ CImage::getAsRGBMatricesBytes(int x_min, int y_min, int x_max, int y_max) const
   MRPT_START
 
   makeSureImageIsLoaded();  // For delayed loaded images stored externally
+
+  if (m_state->depth != PixelDepth::D8U)
+  {
+    return toPixelDepth(PixelDepth::D8U).getAsRGBMatricesBytes(x_min, y_min, x_max, y_max);
+  }
 
   // Set sizes:
   if (x_max == -1)
@@ -1554,24 +1608,16 @@ CImage::getAsRGBMatricesBytes(int x_min, int y_min, int x_max, int y_max) const
   B.setSize(ly, lx);
 
   const bool is_color = isColor();
+  const int nCh = static_cast<int>(m_state->channels);
   for (int y = 0; y < ly; y++)
   {
     const auto* pixels = ptr<uint8_t>(x_min, y_min + y, 0);
     for (int x = 0; x < lx; x++)
     {
-      if (is_color)
-      {
-        R.coeffRef(y, x) = *pixels++;
-        G.coeffRef(y, x) = *pixels++;
-        B.coeffRef(y, x) = *pixels++;
-      }
-      else
-      {
-        const uint8_t grayValue = *pixels++;
-        R.coeffRef(y, x) = grayValue;
-        G.coeffRef(y, x) = grayValue;
-        B.coeffRef(y, x) = grayValue;
-      }
+      R.coeffRef(y, x) = pixels[0];
+      G.coeffRef(y, x) = pixels[is_color ? 1 : 0];
+      B.coeffRef(y, x) = pixels[is_color ? 2 : 0];
+      pixels += nCh;
     }
   }
 
@@ -2153,15 +2199,29 @@ void CImage::colorImage(CImage& ret) const
 
   dst->resize(m_state->width, m_state->height, CH_RGB, m_state->depth);
 
-  const auto* src = m_state->image_data;
-  auto* d = dst->m_state->image_data;
-
   const size_t total = static_cast<size_t>(m_state->width) * static_cast<size_t>(m_state->height);
-  for (size_t i = 0; i < total; i++, src++)
+
+  // Replicates each gray value, of 8 or 16 bits, into R, G and B:
+  const auto replicate = [&](auto channelType)
   {
-    *d++ = *src;  // R
-    *d++ = *src;  // G
-    *d++ = *src;  // B
+    using T = decltype(channelType);
+    const auto* src = reinterpret_cast<const T*>(m_state->image_data);  // NOLINT
+    auto* d = reinterpret_cast<T*>(dst->m_state->image_data);           // NOLINT
+    for (size_t i = 0; i < total; i++, src++)
+    {
+      *d++ = *src;  // R
+      *d++ = *src;  // G
+      *d++ = *src;  // B
+    }
+  };
+
+  if (m_state->depth == PixelDepth::D16U)
+  {
+    replicate(uint16_t{});
+  }
+  else
+  {
+    replicate(uint8_t{});
   }
 
   if (aliased)
