@@ -142,7 +142,7 @@ TEST(COccupancyGridMap2D_IO, LoadFromBitmap16bit)
 {
   constexpr int w = 4;
   constexpr int h = 3;
-  const auto pixel = [](int x, int y)
+  const auto pixel = [&](int x, int y)
   { return static_cast<uint16_t>((5000 * (x + (w * y))) + 1000); };
 
   mrpt::img::CImage img16;
