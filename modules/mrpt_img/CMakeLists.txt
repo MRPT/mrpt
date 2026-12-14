@@ -85,6 +85,7 @@ set(LIB_UNIT_TEST_SOURCES
   tests/CCanvas_unittest.cpp
   tests/CImage_jpeg_unittest.cpp
   tests/CImage_legacy_serialization_unittest.cpp
+  tests/CImage_load16bit_unittest.cpp
   tests/CImage_loadFromBayerBuffer_unittest.cpp
   tests/CImage_loadFromEncodedBuffer_unittest.cpp
   tests/CImage_loadXPM_unittest.cpp

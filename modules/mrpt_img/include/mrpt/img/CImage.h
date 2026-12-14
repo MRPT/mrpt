@@ -123,7 +123,8 @@ class CExceptionExternalImageNotFound : public std::runtime_error
  *   library. Previous versions used OpenCV's cv::Mat, but this was removed to reduce dependencies.
  *
  * - By default, all images use unsigned 8-bit storage format for pixels (on each channel), but
- *   16-bit depth is also supported via PixelDepth::D16U.
+ *   16-bit depth is also supported via PixelDepth::D16U, e.g. for 16-bit PNG files. Some methods
+ *   (drawing, filters) only support 8-bit images: use toPixelDepth() to convert them.
  *
  * - An **external storage mode** can be enabled by calling CImage::setExternalStorage, useful for
  *   storing large collections of image objects in memory while loading the image data itself only
@@ -222,6 +223,13 @@ class CImage : public mrpt::serialization::CSerializable, public CCanvas
       int32_t width, int32_t height, TImageChannels nChannels, PixelDepth depth = PixelDepth::D8U);
 
   [[nodiscard]] PixelDepth getPixelDepth() const;
+
+  /** Returns a copy of this image converted to the given pixel depth, or a shallow copy if it
+   * already has it. 16-bit values keep their high byte (as when decoding 16-bit files to 8 bits),
+   * and 8-bit values are scaled by 257 (255 becomes 65535).
+   * \sa getPixelDepth
+   */
+  [[nodiscard]] CImage toPixelDepth(PixelDepth depth) const;
 
   /** Scales this image to a new size, interpolating as needed, saving the new
    * image in a different output object, or operating in-place if `out_img==this`.
@@ -426,6 +434,7 @@ class CImage : public mrpt::serialization::CSerializable, public CCanvas
   }
 
   /** Returns the contents of a given pixel at the desired channel, in float format: [0,255]->[0,1]
+   * ([0,65535]->[0,1] for 16-bit images).
    *   The coordinate origin is pixel(0,0)=top-left corner of the image.
    * \exception std::exception On pixel coordinates out of bounds
    */
@@ -433,6 +442,7 @@ class CImage : public mrpt::serialization::CSerializable, public CCanvas
 
   /** Returns the contents of a given pixel (for gray-scale images, in color images the gray scale
    * equivalent is computed for the pixel), in float format: [0,255]->[0,1]
+   * ([0,65535]->[0,1] for 16-bit images).
    *   The coordinate origin is pixel(0,0)=top-left corner of the image.
    * \exception std::exception On pixel coordinates out of bounds
    */
@@ -483,7 +493,8 @@ class CImage : public mrpt::serialization::CSerializable, public CCanvas
    *  \param x_max The final "x" coordinate (inclusive) to extract (default=-1=the last column)
    *  \param y_max The final "y" coordinate (inclusive) to extract (default=-1=the last row)
    * \param normalize_01 Normalize the image values such that they fall in the range [0,1]
-   * (default: true). If set to false, the matrix will hold numbers in the range [0,255].
+   * (default: true). If set to false, the matrix will hold numbers in the range [0,255], also for
+   * 16-bit images.
    * \sa setFromMatrix
    */
   void getAsMatrix(
@@ -495,7 +506,7 @@ class CImage : public mrpt::serialization::CSerializable, public CCanvas
       int y_max = -1,
       bool normalize_01 = true) const;
 
-  /** \overload For uint8_t matrices [0, 255]. */
+  /** \overload For uint8_t matrices [0, 255] (the high byte of 16-bit images). */
   void getAsMatrix(
       mrpt::math::CMatrix_u8& outMatrix,
       bool doResize = true,
@@ -516,7 +527,8 @@ class CImage : public mrpt::serialization::CSerializable, public CCanvas
   std::tuple<mrpt::math::CMatrixFloat, mrpt::math::CMatrixFloat, mrpt::math::CMatrixFloat>
   getAsRGBMatricesFloat(int x_min = 0, int y_min = 0, int x_max = -1, int y_max = -1) const;
 
-  /** \overload Returns three [R,G,B] uint8_t matrices in the range [0, 255]. */
+  /** \overload Returns three [R,G,B] uint8_t matrices in the range [0, 255] (the high byte of
+   * 16-bit images). */
   [[nodiscard]]  //
   std::tuple<mrpt::math::CMatrix_u8, mrpt::math::CMatrix_u8, mrpt::math::CMatrix_u8>
   getAsRGBMatricesBytes(int x_min = 0, int y_min = 0, int x_max = -1, int y_max = -1) const;
@@ -761,9 +773,9 @@ class CImage : public mrpt::serialization::CSerializable, public CCanvas
    *
    * With CH_AS_IS, gray+alpha images are expanded to CH_RGBA.
    *
-   * \param loadDepth If not set, the source depth is kept: unlike loadFromFile(), 16-bit PNG
-   *        images keep their precision (PixelDepth::D16U). Otherwise, pixels are converted to the
-   *        given depth.
+   * \param loadDepth If not set, the source depth is kept: 16-bit PNG, PGM/PPM and PSD images
+   *        keep their precision (PixelDepth::D16U), whatever loadChannels is. Otherwise, pixels
+   *        are converted to the given depth.
    * \return False on any error (the image is left empty).
    * \sa loadFromFile
    */
@@ -783,6 +795,8 @@ class CImage : public mrpt::serialization::CSerializable, public CCanvas
   /** Load image from a file, whose format is determined from the file contents
    * (internally uses the stb library).
    * With CH_AS_IS, gray+alpha images are expanded to CH_RGBA.
+   * As with loadFromEncodedBuffer(), 16-bit images (e.g. PNG) keep their depth
+   * (PixelDepth::D16U), also with a forced channel count; use toPixelDepth() for 8-bit pixels.
    * \param fileName The file to read from.
    *
    * MRPT also provides the special loader loadFromXPM().
@@ -819,6 +833,8 @@ class CImage : public mrpt::serialization::CSerializable, public CCanvas
    * - `*.tga`: TGA files
    * - `*.jpeg|*.jpg`: JPEG files
    *
+   * 16-bit images are written with 8 bits per channel (their high byte).
+   *
    * \param jpeg_quality Only for JPEG files, the quality of the compression in the range [0-100].
    * Larger is better quality but slower.
    * \return False on any error
@@ -826,7 +842,7 @@ class CImage : public mrpt::serialization::CSerializable, public CCanvas
    */
   [[nodiscard]] bool saveToFile(const std::string& fileName, int jpeg_quality = 95) const;
 
-  /** Save image to binary stream as a JPEG (.jpg) compressed format.
+  /** Save image to binary stream as a JPEG (.jpg) compressed format, with 8 bits per channel.
    * \exception std::exception On number of rows or cols equal to zero or
    * other errors.
    * \sa saveToJPEG

@@ -13,10 +13,8 @@
 */
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
-#include <optional>
-#include <string>
-#include <vector>
 
 /** Internal helpers for the optional libjpeg-turbo JPEG decoding path of CImage. */
 namespace mrpt::img::internal
@@ -27,10 +25,6 @@ bool libJpegTurboActive() noexcept;
 
 /** True if the buffer starts with the JPEG SOI marker plus the next marker's 0xFF. */
 bool looksLikeJPEG(const uint8_t* data, std::size_t length) noexcept;
-
-/** Reads the whole file if it starts like a JPEG. Returns std::nullopt if it
- * does not, or if it cannot be read, leaving those cases to stb_image. */
-std::optional<std::vector<uint8_t>> readFileIfJPEG(const std::string& fileName);
 
 /** Drop-in replacement for stbi_load_from_memory(): same arguments, same
  * return value and ownership (free the result with stbi_image_free()).

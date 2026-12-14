@@ -19,6 +19,8 @@
 //
 #include <test_mrpt_common.h>
 
+#include <algorithm>
+#include <cstdint>
 #include <limits>
 
 using namespace mrpt::maps;
@@ -133,6 +135,44 @@ TEST(COccupancyGridMap2D_IO, LoadFromBitmapIntoGridOfTheSameCellCount)
   EXPECT_NEAR(grid.getXMin(), 0.0f, 1e-3f);
   EXPECT_NEAR(grid.getXMax(), 10.0f, 1e-3f);
   EXPECT_NEAR(grid.getYMax(), 10.0f, 1e-3f);
+}
+
+// 16-bit bitmaps (e.g. loaded from 16-bit PNG files) give the same cells as 8-bit ones:
+TEST(COccupancyGridMap2D_IO, LoadFromBitmap16bit)
+{
+  constexpr int w = 4;
+  constexpr int h = 3;
+  const auto pixel = [&](int x, int y)
+  { return static_cast<uint16_t>((5000 * (x + (w * y))) + 1000); };
+
+  mrpt::img::CImage img16;
+  img16.resize(w, h, mrpt::img::CH_GRAY, mrpt::img::PixelDepth::D16U);
+  for (int y = 0; y < h; y++)
+  {
+    for (int x = 0; x < w; x++)
+    {
+      img16.ptrLine<uint16_t>(y)[x] = pixel(x, y);
+    }
+  }
+
+  COccupancyGridMap2D grid16;
+  COccupancyGridMap2D grid8;
+  ASSERT_TRUE(grid16.loadFromBitmap(img16, 0.1f, mrpt::math::TPoint2D(0, 0)));
+  ASSERT_TRUE(grid8.loadFromBitmap(
+      img16.toPixelDepth(mrpt::img::PixelDepth::D8U), 0.1f, mrpt::math::TPoint2D(0, 0)));
+  ASSERT_EQ(grid16.getSizeX(), static_cast<size_t>(w));
+  ASSERT_EQ(grid16.getSizeY(), static_cast<size_t>(h));
+
+  for (int y = 0; y < h; y++)
+  {
+    for (int x = 0; x < w; x++)
+    {
+      // The bitmap's first row is the grid's last one:
+      const float expected = std::clamp(pixel(x, h - 1 - y) / 65535.0f, 0.01f, 0.99f);
+      EXPECT_NEAR(grid16.getCell(x, y), expected, 0.02f) << "x=" << x << " y=" << y;
+      EXPECT_NEAR(grid16.getCell(x, y), grid8.getCell(x, y), 0.02f) << "x=" << x << " y=" << y;
+    }
+  }
 }
 
 // =========================================================================

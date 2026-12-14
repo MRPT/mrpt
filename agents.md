@@ -172,6 +172,9 @@ mrpt_add_library(
   in place. `scaleHalf()` with `IMG_INTERP_NN` point-samples.
   `BayerPattern` names the top-left 2x2 block (ROS convention); OpenCV's
   `COLOR_Bayer*` names are shifted (ROS `RGGB` == `COLOR_BayerBG2RGB`).
+  `loadFromFile()`/`loadFromEncodedBuffer()` keep 16-bit files (PNG...) as
+  `PixelDepth::D16U`; drawing and filters are 8-bit only (convert with
+  `toPixelDepth()`), and `saveToFile()` writes 8 bits per channel.
   JPEG is decoded with libjpeg-turbo if found at build time, else stb_image:
   pixels differ by a few levels between builds, so tests must not compare
   decoded JPEG pixels exactly (`CImage::setUseLibJpegTurbo(false)` or

@@ -790,16 +790,17 @@ void VisualObjectParams_TexturedTriangles::detectAlphaMode()
     m_detectedAlphaMode = TAlphaMode::Opaque;
     return;
   }
-  img->forceLoad();
+  // 8-bit alpha values (this also loads lazy-load images):
+  const auto img8 = img->toPixelDepth(mrpt::img::PixelDepth::D8U);
 
   // Count partially and fully transparent pixels:
   size_t partial = 0;
   size_t transparent = 0;
-  const int32_t w = img->getWidth();
-  const int32_t h = img->getHeight();
+  const int32_t w = img8.getWidth();
+  const int32_t h = img8.getHeight();
   for (int32_t y = 0; y < h; y++)
   {
-    const uint8_t* row = img->ptrLine<uint8_t>(y);
+    const uint8_t* row = img8.ptrLine<uint8_t>(y);
     for (int32_t x = 0; x < w; x++)
     {
       const uint8_t a = row[x * step + offset];
