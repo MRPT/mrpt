@@ -26,8 +26,8 @@ using namespace std;
 
 wxImage* mrpt::gui::MRPTImage2wxImage(const mrpt::img::CImage& img)
 {
-  // Both CImage and wxImage store 8-bit RGB, in that channel order:
-  mrpt::img::CImage new_image(img, mrpt::img::SHALLOW_COPY);
+  // Both CImage and wxImage store 8-bit RGB, in that channel order (shallow copy if already 8-bit):
+  mrpt::img::CImage new_image = img.toPixelDepth(mrpt::img::PixelDepth::D8U);
 
   // If the image is GRAYSCALE, we need to convert it into RGB, so do it
   // manually:

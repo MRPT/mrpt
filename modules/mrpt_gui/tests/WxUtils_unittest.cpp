@@ -154,4 +154,31 @@ TEST(WxUtils, grayscale_images_are_expanded_to_rgb)
   }
 }
 
+TEST(WxUtils, images_16bit_are_converted_to_8bit)
+{
+  SKIP_IF_NO_GUI();
+  WxFixture fx;
+
+  const auto src8 = makeGradient(8, 4);
+  const auto src16 = src8.toPixelDepth(mrpt::img::PixelDepth::D16U);
+
+  std::unique_ptr<wxImage> wxImg(mrpt::gui::MRPTImage2wxImage(src16));
+  ASSERT_NE(wxImg, nullptr);
+  ASSERT_TRUE(wxImg->IsOk());
+
+  const auto back = mrpt::gui::wxImage2MRPTImagePtr(*wxImg);
+  ASSERT_NE(back, nullptr);
+  for (int y = 0; y < 4; y++)
+  {
+    for (int x = 0; x < 8; x++)
+    {
+      for (int8_t ch = 0; ch < 3; ch++)
+      {
+        ASSERT_EQ(back->at<uint8_t>(x, y, ch), src8.at<uint8_t>(x, y, ch))
+            << "at (" << x << "," << y << ") channel " << static_cast<int>(ch);
+      }
+    }
+  }
+}
+
 #endif  // MRPT_HAS_WXWIDGETS
