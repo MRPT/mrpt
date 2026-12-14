@@ -1425,12 +1425,14 @@ void CImage::getAsMatrix(
   const float maxValue = is16bit ? 65535.0f : 255.0f;
   const float scale = normalize_01 ? (1.0f / maxValue) : (255.0f / maxValue);
 
+  // Explicit const object: MSVC finds ptr() ambiguous through "this" in generic lambdas.
+  const CImage& self = *this;
   const auto fill = [&](auto channelType)
   {
     using T = decltype(channelType);
     for (int y = 0; y < ly; y++)
     {
-      const auto* pixels = ptr<T>(x_min, y_min + y, 0);
+      const auto* pixels = self.ptr<T>(x_min, y_min + y, 0);
       for (int x = 0; x < lx; x++)
       {
         const float value = is_color ? luminance(pixels) : static_cast<float>(pixels[0]);
@@ -1542,12 +1544,14 @@ CImage::getAsRGBMatricesFloat(int x_min, int y_min, int x_max, int y_max) const
   const bool is_color = isColor();
   const int nCh = static_cast<int>(m_state->channels);
 
+  // Explicit const object: MSVC finds ptr() ambiguous through "this" in generic lambdas.
+  const CImage& self = *this;
   const auto fill = [&](auto channelType, float maxValue)
   {
     using T = decltype(channelType);
     for (int y = 0; y < ly; y++)
     {
-      const auto* pixels = ptr<T>(x_min, y_min + y, 0);
+      const auto* pixels = self.ptr<T>(x_min, y_min + y, 0);
       for (int x = 0; x < lx; x++)
       {
         R.coeffRef(y, x) = static_cast<float>(pixels[0]) / maxValue;
