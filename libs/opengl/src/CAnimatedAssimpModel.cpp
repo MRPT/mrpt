@@ -37,7 +37,9 @@ void CAnimatedAssimpModel::serializeTo(mrpt::serialization::CArchive& out) const
   out << CAssimpModel::serializeGetVersion();
   CAssimpModel::serializeTo(out);
   // Animation state (cheap to store):
-  out << activeAnimation_ << currentTime_ << looping_;
+  // Explicit type: size_t is not one of the serializable fixed-size types on
+  // all platforms.
+  out << static_cast<uint64_t>(activeAnimation_) << currentTime_ << looping_;
 }
 
 void CAnimatedAssimpModel::serializeFrom(mrpt::serialization::CArchive& in, uint8_t version)
@@ -48,7 +50,8 @@ void CAnimatedAssimpModel::serializeFrom(mrpt::serialization::CArchive& in, uint
     {
       uint8_t baseVersion = in.ReadAs<uint8_t>();
       CAssimpModel::serializeFrom(in, baseVersion);
-      in >> activeAnimation_ >> currentTime_ >> looping_;
+      activeAnimation_ = static_cast<size_t>(in.ReadAs<uint64_t>());
+      in >> currentTime_ >> looping_;
       // Skeleton will be re-extracted via onAfterLoadScene() triggered
       // by the base class deserialization path.
     }
