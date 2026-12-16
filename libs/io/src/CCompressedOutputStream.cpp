@@ -12,6 +12,8 @@
  SPDX-License-Identifier: BSD-3-Clause
 */
 
+#include "io-precomp.h"  // Precompiled headers
+//
 #include <mrpt/config.h>
 #include <mrpt/core/exceptions.h>
 #include <mrpt/io/CCompressedOutputStream.h>
