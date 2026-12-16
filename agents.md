@@ -296,6 +296,9 @@ mrpt_add_library(
   accessors trusting those sizes then index past the buffer.
 * `for (size_t i = 0; i < n - 1; i++)` underflows when `n == 0`; write
   `i + 1 < n`.
+* Grid indices from `x2idx()`/`y2idx()` are negative for points outside the
+  map: stored in unsigned variables (or compared to unsigned loop counters)
+  they wrap into huge ranges.
 * A method taking a non-recursive lock and calling another one that locks the
   same mutex.
 * Output parameters read instead of written, output containers taken by value
