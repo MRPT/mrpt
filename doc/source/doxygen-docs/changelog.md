@@ -4,7 +4,9 @@
 - fix(math): CQuaternion::jacobian_rodrigues_from_quat() returned a wrong Jacobian for any rotation other than a pure yaw, which propagated into CPose3D::jacobian_rodrigues_from_YPR() and mrpt::gtsam_wrappers::to_gtsam_se3_cov6() (wrong, or even singular, covariances)
 - fix(core): correct unsigned-wraparound bug in Clock::toDouble() that returned a huge bogus positive value (~+1.8e12) for any timestamp before 1970-01-01, instead of a small negative number
 - fix(core): avoid undefined behavior in Clock::fromDouble() for negative/near-epoch timestamps (backport of develop's b9e4174a)
-- fix(slam): avoid unsigned underflow of the grid indices in CMonteCarloLocalization2D::resetUniformFreeSpace(), which made the free-space seeding spin for minutes (up to 1381 s observed on a real robot) when the requested sampling box did not intersect the map
+- fix(slam): avoid unsigned underflow of the grid indices in CMonteCarloLocalization2D::resetUniformFreeSpace(), which made the free-space seeding spin for minutes when the requested sampling box was on the left of or below the map. It now throws right away, with an explicit error message, and no longer allocates memory for the whole map when the sampling box is smaller.
+- fix(maps): build error with clang >= 21 in the embedded Bonxai header (CVoxelMap).
+- Build: fix building the embedded libjpeg-turbo, octomap, assimp and libfyaml with CMake >= 4.
 
 # Version 2.15.21: Released Aug 11th, 2026
 - No real changes. Release needed to port deps to nanoflann_vendor in mrpt_ros
