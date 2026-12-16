@@ -43,7 +43,6 @@ jobs:
           brew install cmake ninja
           brew install nasm
           brew install eigen
-          brew install opencv
           brew install suite-sparse
           brew ls suite-sparse
           brew install assimp
@@ -52,9 +51,11 @@ jobs:
 
       - name: CMake configure
         run: |
+          # Homebrew ships OpenCV 5, without the C API that MRPT 2.x uses:
           cmake -DMRPT_BUILD_EXAMPLES=On \
                 -DMRPT_BUILD_TESTING=On \
                 -DMRPT_ALLOW_LGPLV3=ON \
+                -DDISABLE_OPENCV=ON \
                 -DCMAKE_VERBOSE_MAKEFILE=ON \
                 -H. -Bbuild
 
