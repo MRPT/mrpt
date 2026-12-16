@@ -227,8 +227,8 @@ void CMonteCarloLocalization2D::resetUniformFreeSpace(
   double gridRes = theMap->getResolution();
   std::vector<double> freeCells_x, freeCells_y;
   size_t nFreeCells;
-  unsigned int xIdx1, xIdx2;
-  unsigned int yIdx1, yIdx2;
+  int xIdx1, xIdx2;
+  int yIdx1, yIdx2;
 
   freeCells_x.reserve(sizeX * sizeY);
   freeCells_y.reserve(sizeX * sizeY);
@@ -250,8 +250,8 @@ void CMonteCarloLocalization2D::resetUniformFreeSpace(
   else
     yIdx2 = sizeY - 1;
 
-  for (unsigned int x = xIdx1; x <= xIdx2; x++)
-    for (unsigned int y = yIdx1; y <= yIdx2; y++)
+  for (int x = xIdx1; x <= xIdx2; x++)
+    for (int y = yIdx1; y <= yIdx2; y++)
       if (theMap->getCell(x, y) >= freeCellsThreshold)
       {
         freeCells_x.push_back(theMap->idx2x(x));

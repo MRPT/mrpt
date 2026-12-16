@@ -282,3 +282,37 @@ TEST(MonteCarlo2D, RunSampleDataset)
     FAIL() << mrpt::exception_to_str(e);
   }
 }
+
+TEST(MonteCarlo2D, ResetUniformFreeSpaceWithBoxOutsideTheMap)
+{
+  // Regression test for the unsigned underflow of the grid index range in
+  // CMonteCarloLocalization2D::resetUniformFreeSpace(): when the requested
+  // sampling box does not intersect the map, x2idx(x_max)/y2idx(y_max)
+  // return a negative int which must not wrap into an unsigned index of
+  // ~4.29e9. That wrap used to turn the free-cell scan into a multi-minute
+  // busy loop (237 s .. 1381 s observed on real robot maps) with no
+  // diagnostic at all, because getCell() returns 0.5f for out-of-range
+  // indices and is therefore silently skipped.
+  //
+  // With signed indices the intersection is empty, the scan finds no cell
+  // and the existing ASSERT_(nFreeCells) raises an exception immediately.
+  const int N = 100;
+
+  COccupancyGridMap2D map;
+  map.setSize(10.0f, 10.5f, 0.0f, 0.5f, 0.05f);  // 10x10 cells, origin at (10,0)
+  map.fill(0.9f);  // >= freeCellsThreshold (0.7f), so cells are collected
+
+  CMonteCarloLocalization2D pdf;
+
+  // (1) Box completely to the LEFT of the map: x is the offending axis.
+  EXPECT_THROW(
+      pdf.resetUniformFreeSpace(&map, 0.7f, N, -4.0, 0.0, -2.0, 2.0, -0.1, 0.1), std::exception);
+
+  // (2) Box completely BELOW the map: y is the offending axis.
+  EXPECT_THROW(
+      pdf.resetUniformFreeSpace(&map, 0.7f, N, 10.1, 10.4, -2.0, -1.0, -0.1, 0.1), std::exception);
+
+  // (3) Control: a box intersecting the map must still seed particles.
+  EXPECT_NO_THROW(pdf.resetUniformFreeSpace(&map, 0.7f, N, 10.1, 10.4, 0.1, 0.4, -0.1, 0.1));
+  EXPECT_EQ(pdf.size(), static_cast<size_t>(N));
+}
