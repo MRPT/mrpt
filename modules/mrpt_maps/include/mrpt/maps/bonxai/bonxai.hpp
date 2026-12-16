@@ -16,6 +16,7 @@
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <stdexcept>
 #include <type_traits>
 #include <unordered_map>
 
@@ -241,7 +242,8 @@ public:
   Grid& operator=(const Grid& other) = delete;
 
   Grid(Grid&& other);
-  Grid& operator=(Grid&& other);
+  // Mask has const members, hence it cannot be assigned:
+  Grid& operator=(Grid&& other) = delete;
 
   ~Grid();
 
@@ -531,16 +533,6 @@ inline Grid<DataT>::Grid(Grid&& other)
   , mask_(std::move(other.mask_))
 {
   std::swap(data_, other.data_);
-}
-
-template <typename DataT>
-inline Grid<DataT>& Grid<DataT>::operator=(Grid&& other)
-{
-  dim_ = other.dim_;
-  size_ = other.size_;
-  mask_ = std::move(other.mask_);
-  std::swap(data_, other.data_);
-  return *this;
 }
 
 template <typename DataT>

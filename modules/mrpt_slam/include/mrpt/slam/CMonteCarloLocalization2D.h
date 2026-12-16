@@ -72,11 +72,11 @@ class CMonteCarloLocalization2D :
    * \param x_max The limits of the area to look for free cells.
    * \param y_min The limits of the area to look for free cells.
    * \param y_max The limits of the area to look for free cells.
-   * \param phi_min The limits of the area to look for free cells.
-   * \param phi_max The limits of the area to look for free cells.
-   *  \sa resetDeterm32inistic
-   * \exception std::exception On any error (no free cell found in map,
-   * map=nullptr, etc...)
+   * \param phi_min The range of orientations of the particles.
+   * \param phi_max The range of orientations of the particles.
+   *  \sa resetDeterministic
+   * \exception std::exception On any error (no free cell found in the map
+   * within the given limits, map=nullptr, etc...)
    */
   void resetUniformFreeSpace(
       mrpt::maps::COccupancyGridMap2D* theMap,
