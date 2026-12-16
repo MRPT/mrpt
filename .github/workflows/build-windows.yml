@@ -60,10 +60,19 @@ jobs:
           git submodule sync
           git submodule update --init --recursive
 
+      - name: Install zstd
+        shell: bash
+        run: |
+          vcpkg install zstd --triplet x64-windows
+          ZSTD_DIR="$(cygpath -m "$VCPKG_INSTALLATION_ROOT")/installed/x64-windows"
+          echo "ZSTD_ROOT_DIR=$ZSTD_DIR" >> $GITHUB_ENV
+          cygpath -w "$ZSTD_DIR/bin" >> $GITHUB_PATH
+
       - name: CMake configure
         shell: bash
         run: |
           cmake -DMRPT_BUILD_TESTING=On \
+                -Dzstd_ROOT_DIR="$ZSTD_ROOT_DIR" \
                 -DMRPT_ALLOW_LGPLV3=ON \
                 -DDISABLE_ASSIMP=On \
                 -S . \

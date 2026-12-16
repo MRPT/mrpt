@@ -64,6 +64,10 @@ install:
   # ====== Qt
   - set QTDIR=C:\Qt\5.14.1\msvc2017_64
   - set PATH=%PATH%;%QTDIR%\bin
+  # ====== zstd
+  - vcpkg install zstd:x64-windows
+  - set ZSTD_ROOT_DIR=C:/Tools/vcpkg/installed/x64-windows
+  - set PATH=%PATH%;C:\Tools\vcpkg\installed\x64-windows\bin
   # ====== NSIS for packaging
   - choco install nsis
   # ====== show final PATH
@@ -76,6 +80,7 @@ before_build:
   # AppVeyor has a 90 minutes limit: disable some parts.
   - cmake -S. -Bbuild -G "Visual Studio 16 2019" \
     -DMRPT_EIGEN_USE_EMBEDDED_VERSION=ON -DMRPT_BUILD_ASSIMP=OFF \
+    -Dzstd_ROOT_DIR=%ZSTD_ROOT_DIR% \
     -DOpenCV_DIR=%OPENCVDIR% -DwxWidgets_ROOT_DIR=%WXWIDGETSDIR%
     -DwxWidgets_LIB_DIR=%WXWIDGETSLIBDIR% \ -DBUILD_APP_DifOdometry-Camera=OFF
     -DBUILD_APP_DifOdometry-Datasets=OFF \

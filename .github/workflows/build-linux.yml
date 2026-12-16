@@ -48,7 +48,6 @@ jobs:
           sudo apt-mark hold grub-efi-amd64-signed 
 
           sudo apt-get -y update
-          sudo apt-get -y upgrade
 
           sudo apt install cmake build-essential cmake libwxgtk3.2-dev \
                            libopencv-dev libeigen3-dev libgtest-dev \

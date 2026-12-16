@@ -282,3 +282,72 @@ TEST(MonteCarlo2D, RunSampleDataset)
     FAIL() << mrpt::exception_to_str(e);
   }
 }
+
+TEST(MonteCarlo2D, ResetUniformFreeSpaceWithBoxOutsideTheMap)
+{
+  COccupancyGridMap2D map;
+  map.setSize(10.0f, 10.5f, 0.0f, 0.5f, 0.05f);  // 10x10 cells, origin at (10,0)
+  map.fill(0.9f);                                // all cells are free
+
+  CMonteCarloLocalization2D pdf;
+  const auto reset = [&](double x0, double x1, double y0, double y1)
+  { pdf.resetUniformFreeSpace(&map, 0.7f, 100, x0, x1, y0, y1, -0.1, 0.1); };
+
+  // Sampling boxes that do not intersect the map have no free cell. Boxes on
+  // the left of or below the map give negative cell indices, which must give
+  // an empty range instead of wrapping around into a huge one:
+  EXPECT_THROW(reset(-4.0, -2.0, 0.0, 0.5), std::exception);    // left
+  EXPECT_THROW(reset(10.0, 10.5, -2.0, -1.0), std::exception);  // below
+  EXPECT_THROW(reset(-4.0, -2.0, -2.0, -1.0), std::exception);  // left and below
+  EXPECT_THROW(reset(12.0, 14.0, 0.0, 0.5), std::exception);    // right
+  EXPECT_THROW(reset(10.0, 10.5, 2.0, 3.0), std::exception);    // above
+  EXPECT_THROW(reset(10.4, 10.1, 0.0, 0.5), std::exception);    // x_min > x_max
+
+  // The error explains why no cell was found:
+  try
+  {
+    reset(-4.0, -2.0, 0.0, 0.5);
+    FAIL() << "Expected an exception";
+  }
+  catch (const std::exception& e)
+  {
+    EXPECT_NE(mrpt::exception_to_str(e).find("sampling area"), std::string::npos);
+  }
+}
+
+TEST(MonteCarlo2D, ResetUniformFreeSpaceClipsBoxToTheMap)
+{
+  COccupancyGridMap2D map;
+  map.setSize(10.0f, 10.5f, 0.0f, 0.5f, 0.05f);  // 10x10 cells, origin at (10,0)
+  map.fill(0.9f);                                // all cells are free
+
+  getRandomGenerator().randomize(1);
+  CMonteCarloLocalization2D pdf;
+
+  // A box overlapping the top-left corner of the map: cells x in [0,3],
+  // y in [6,9], i.e. x in [10.0,10.2], y in [0.3,0.5]. Particles are spread up
+  // to one cell around the center of their cells.
+  pdf.resetUniformFreeSpace(&map, 0.7f, 200, 5.0, 10.175, 0.325, 3.0, -0.1, 0.1);
+  ASSERT_EQ(pdf.size(), 200U);
+  const double res = map.getResolution();
+  for (const auto& p : pdf.m_particles)
+  {
+    EXPECT_GE(p.d.x, 10.0 - res);
+    EXPECT_LE(p.d.x, 10.2 + res);
+    EXPECT_GE(p.d.y, 0.3 - res);
+    EXPECT_LE(p.d.y, 0.5 + res);
+    EXPECT_GE(p.d.phi, -0.1);
+    EXPECT_LE(p.d.phi, 0.1);
+  }
+
+  // A box larger than the map in all directions uses the whole map:
+  pdf.resetUniformFreeSpace(&map, 0.7f, 200);
+  ASSERT_EQ(pdf.size(), 200U);
+  for (const auto& p : pdf.m_particles)
+  {
+    EXPECT_GE(p.d.x, 10.0 - res);
+    EXPECT_LE(p.d.x, 10.5 + res);
+    EXPECT_GE(p.d.y, 0.0 - res);
+    EXPECT_LE(p.d.y, 0.5 + res);
+  }
+}

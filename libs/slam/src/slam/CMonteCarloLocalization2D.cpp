@@ -222,46 +222,65 @@ void CMonteCarloLocalization2D::resetUniformFreeSpace(
   MRPT_START
 
   ASSERT_(theMap != nullptr);
-  int sizeX = theMap->getSizeX();
-  int sizeY = theMap->getSizeY();
-  double gridRes = theMap->getResolution();
-  std::vector<double> freeCells_x, freeCells_y;
-  size_t nFreeCells;
-  unsigned int xIdx1, xIdx2;
-  unsigned int yIdx1, yIdx2;
+  const int sizeX = static_cast<int>(theMap->getSizeX());
+  const int sizeY = static_cast<int>(theMap->getSizeY());
+  const double gridRes = theMap->getResolution();
 
-  freeCells_x.reserve(sizeX * sizeY);
-  freeCells_y.reserve(sizeX * sizeY);
-
+  // Range of cell indices of the sampling box, clamped to the map. They must
+  // be signed: a box outside of the map gives an empty range (idx2 < idx1).
+  int xIdx1 = 0;
+  int xIdx2 = sizeX - 1;
+  int yIdx1 = 0;
+  int yIdx2 = sizeY - 1;
   if (x_min > theMap->getXMin())
-    xIdx1 = max(0, theMap->x2idx(x_min));
-  else
-    xIdx1 = 0;
+  {
+    xIdx1 = std::max(xIdx1, theMap->x2idx(x_min));
+  }
   if (x_max < theMap->getXMax())
-    xIdx2 = min(sizeX - 1, theMap->x2idx(x_max));
-  else
-    xIdx2 = sizeX - 1;
+  {
+    xIdx2 = std::min(xIdx2, theMap->x2idx(x_max));
+  }
   if (y_min > theMap->getYMin())
-    yIdx1 = max(0, theMap->y2idx(y_min));
-  else
-    yIdx1 = 0;
+  {
+    yIdx1 = std::max(yIdx1, theMap->y2idx(y_min));
+  }
   if (y_max < theMap->getYMax())
-    yIdx2 = min(sizeY - 1, theMap->y2idx(y_max));
-  else
-    yIdx2 = sizeY - 1;
+  {
+    yIdx2 = std::min(yIdx2, theMap->y2idx(y_max));
+  }
 
-  for (unsigned int x = xIdx1; x <= xIdx2; x++)
-    for (unsigned int y = yIdx1; y <= yIdx2; y++)
+  std::vector<double> freeCells_x;
+  std::vector<double> freeCells_y;
+  if (xIdx1 <= xIdx2 && yIdx1 <= yIdx2)
+  {
+    const auto nCells =
+        static_cast<size_t>(xIdx2 - xIdx1 + 1) * static_cast<size_t>(yIdx2 - yIdx1 + 1);
+    freeCells_x.reserve(nCells);
+    freeCells_y.reserve(nCells);
+  }
+
+  for (int x = xIdx1; x <= xIdx2; x++)
+  {
+    for (int y = yIdx1; y <= yIdx2; y++)
+    {
       if (theMap->getCell(x, y) >= freeCellsThreshold)
       {
-        freeCells_x.push_back(theMap->idx2x(x));
-        freeCells_y.push_back(theMap->idx2y(y));
+        freeCells_x.push_back(theMap->idx2x(static_cast<size_t>(x)));
+        freeCells_y.push_back(theMap->idx2y(static_cast<size_t>(y)));
       }
+    }
+  }
 
-  nFreeCells = freeCells_x.size();
+  const size_t nFreeCells = freeCells_x.size();
 
-  // Assure that map is not fully occupied!
-  ASSERT_(nFreeCells);
+  ASSERTMSG_(
+      nFreeCells > 0,
+      mrpt::format(
+          "No free cell found in the sampling area x=[%g,%g] y=[%g,%g] (the map spans "
+          "x=[%g,%g] y=[%g,%g])",
+          x_min, x_max, y_min, y_max, static_cast<double>(theMap->getXMin()),
+          static_cast<double>(theMap->getXMax()), static_cast<double>(theMap->getYMin()),
+          static_cast<double>(theMap->getYMax())));
 
   if (particlesCount > 0) m_particles.resize(particlesCount);
 
