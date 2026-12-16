@@ -18,7 +18,8 @@ jobs:
 
         include:
           - name: clang-format-check
-            os: ubuntu-latest
+            # clang-format-14 is not packaged for newer Ubuntu releases:
+            os: ubuntu-24.04
 
     steps:
       - name: Checkout
