@@ -61,7 +61,7 @@ jobs:
 
       - name: Unit tests
         run: |
-          make -C build tests_build_all
+          make -k -C build tests_build_all
           make test_legacy -C build -j1
 
       - name: Build all
