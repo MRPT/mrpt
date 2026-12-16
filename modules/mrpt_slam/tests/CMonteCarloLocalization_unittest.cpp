@@ -20,11 +20,15 @@
 
 #include <gtest/gtest.h>
 #include <mrpt/bayes/CParticleFilter.h>
+#include <mrpt/core/exceptions.h>
 #include <mrpt/maps/COccupancyGridMap2D.h>
 #include <mrpt/obs/CActionRobotMovement3D.h>
 #include <mrpt/random.h>
 #include <mrpt/slam/CMonteCarloLocalization2D.h>
 #include <mrpt/slam/CMonteCarloLocalization3D.h>
+
+#include <algorithm>
+#include <string>
 
 #include "slam_synthetic_room.h"
 
@@ -446,5 +450,88 @@ TEST(CMonteCarloLocalization2DSynthetic, resetUniformFreeSpaceStaysInFreeCells)
   {
     EXPECT_EQ(g->x2idx(p.d.x), fx);
     EXPECT_EQ(g->y2idx(p.d.y), fy);
+  }
+}
+
+TEST(CMonteCarloLocalization2DSynthetic, resetUniformFreeSpaceBoxOutsideTheMapThrows)
+{
+  // A fully free 1x1 m map, away from the origin:
+  auto g = mrpt::maps::COccupancyGridMap2D::Create(10.0f, 11.0f, 10.0f, 11.0f, 0.1f);
+  g->fill(1.0f);
+
+  CMonteCarloLocalization2D pdf(1);
+
+  // Sampling boxes that do not intersect the map have no free cell. Boxes on
+  // the left of or below the map give negative cell indices, which must give
+  // an empty range instead of wrapping around into a huge one:
+  const auto reset = [&](double x0, double x1, double y0, double y1)
+  { pdf.resetUniformFreeSpace(g.get(), 0.7, 10, x0, x1, y0, y1); };
+
+  EXPECT_THROW(reset(-4.0, -2.0, 10.0, 11.0), std::exception);  // left
+  EXPECT_THROW(reset(10.0, 11.0, -4.0, -2.0), std::exception);  // below
+  EXPECT_THROW(reset(-4.0, -2.0, -4.0, -2.0), std::exception);  // left and below
+  EXPECT_THROW(reset(12.0, 14.0, 10.0, 11.0), std::exception);  // right
+  EXPECT_THROW(reset(10.0, 11.0, 12.0, 14.0), std::exception);  // above
+  EXPECT_THROW(reset(9.95, 9.98, 10.0, 11.0), std::exception);  // left, within one cell
+  EXPECT_THROW(reset(10.8, 10.2, 10.0, 11.0), std::exception);  // x_min > x_max
+
+  // The error explains why no cell was found:
+  try
+  {
+    reset(-4.0, -2.0, 10.0, 11.0);
+    FAIL() << "Expected an exception";
+  }
+  catch (const std::exception& e)
+  {
+    EXPECT_NE(mrpt::exception_to_str(e).find("sampling area"), std::string::npos);
+  }
+}
+
+TEST(CMonteCarloLocalization2DSynthetic, resetUniformFreeSpaceClipsBoxToTheMap)
+{
+  auto g = mrpt::maps::COccupancyGridMap2D::Create(10.0f, 11.0f, 10.0f, 11.0f, 0.1f);
+  g->fill(1.0f);
+
+  mrpt::random::getRandomGenerator().randomize(4);
+  CMonteCarloLocalization2D pdf(1);
+
+  struct Case
+  {
+    double x0, x1, y0, y1;      // sampling box
+    double ex0, ex1, ey0, ey1;  // expected limits of the particles
+  };
+  const Case cases[] = {
+  // Overlapping the bottom-left corner: cells x in [0,3], y in [0,2]
+      {  5.0, 10.35,   5.0, 10.25, 10.0, 10.4, 10.0, 10.3},
+ // Overlapping the top-right corner: cells x in [6,9], y in [7,9]
+      {10.65,  20.0, 10.75,  20.0, 10.6, 11.0, 10.7, 11.0},
+ // Larger than the map in all directions: the whole map
+      {-1e10,  1e10, -1e10,  1e10, 10.0, 11.0, 10.0, 11.0},
+  };
+  const double tol = 1e-4;
+  for (const auto& c : cases)
+  {
+    pdf.resetUniformFreeSpace(g.get(), 0.7, 300, c.x0, c.x1, c.y0, c.y1);
+    ASSERT_EQ(pdf.particlesCount(), 300U);
+    double minX = 1e10;
+    double maxX = -1e10;
+    double minY = 1e10;
+    double maxY = -1e10;
+    for (const auto& p : pdf.m_particles)
+    {
+      minX = std::min(minX, p.d.x);
+      maxX = std::max(maxX, p.d.x);
+      minY = std::min(minY, p.d.y);
+      maxY = std::max(maxY, p.d.y);
+    }
+    EXPECT_GE(minX, c.ex0 - tol);
+    EXPECT_LE(maxX, c.ex1 + tol);
+    EXPECT_GE(minY, c.ey0 - tol);
+    EXPECT_LE(maxY, c.ey1 + tol);
+    // Particles cover the expected area, not just a part of it:
+    EXPECT_LT(minX, c.ex0 + 0.1);
+    EXPECT_GT(maxX, c.ex1 - 0.1);
+    EXPECT_LT(minY, c.ey0 + 0.1);
+    EXPECT_GT(maxY, c.ey1 - 0.1);
   }
 }
