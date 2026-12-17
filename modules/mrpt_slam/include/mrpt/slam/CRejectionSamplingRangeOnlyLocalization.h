@@ -19,6 +19,8 @@
 #include <mrpt/poses/CPoint3D.h>
 #include <mrpt/poses/CPose2D.h>
 
+#include <deque>
+
 namespace mrpt
 {
 namespace maps
