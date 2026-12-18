@@ -13,7 +13,9 @@
   <license file="LICENSES/IconFontCppHeaders-Zlib.txt">Zlib</license>
   <license file="LICENSES/material-symbols-Apache-2.0.txt">Apache-2.0</license>
 
-  <url type="website">https://github.com/MRPT/</url>
+  <url type="website">https://www.mrpt.org/</url>
+  <url type="repository">https://github.com/MRPT/mrpt</url>
+  <url type="bugtracker">https://github.com/MRPT/mrpt/issues</url>
 
   <buildtool_depend>cmake</buildtool_depend>
 
