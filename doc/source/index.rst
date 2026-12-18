@@ -12,6 +12,7 @@ MRPT
   license
   page_changelog
   authors
+  MRPT website <https://www.mrpt.org/>
 
 .. toctree::
   :maxdepth: 2
@@ -51,6 +52,7 @@ MRPT
       <a class="sd-btn sd-btn-primary sd-shadow-sm" href="download-mrpt.html">Install MRPT</a>
       <a class="sd-btn sd-btn-outline-primary" href="tutorial-first-program.html">Your first program</a>
       <a class="sd-btn sd-btn-outline-secondary" href="https://github.com/MRPT/mrpt">GitHub repository</a>
+      <a class="sd-btn sd-btn-outline-secondary" href="https://www.mrpt.org/">MRPT website</a>
     </p>
   </div>
 
@@ -186,7 +188,8 @@ Ecosystem and community
 - :ref:`contributing` bug fixes and new features is welcome.
 - Sample config files and datasets live in
   `modules/mrpt_data <https://github.com/MRPT/mrpt/tree/develop/modules/mrpt_data>`_,
-  and more datasets are listed `online <https://www.mrpt.org/robotics_datasets>`_.
+  and more datasets are available `online <https://w3.ual.es/~jlblanco/datasets/>`_
+  (older ones, in rawlog format, `here <https://www.mrpt.org/robotics_datasets/>`_).
 - The `ChangeLog <page_changelog.html>`_ for this version, and
   `performance benchmarks <https://performance.mrpt.org/>`_.
 - Citing MRPT: see the
