@@ -14,9 +14,9 @@
 [![PyPI](https://img.shields.io/pypi/v/mrpt3?label=pip%20install%20mrpt3)](https://pypi.org/project/mrpt3/)
 [![Packaging status](https://repology.org/badge/tiny-repos/mrpt.svg)](https://repology.org/project/mrpt/versions)
 [![DOI](https://zenodo.org/badge/13708826.svg)](https://zenodo.org/doi/10.5281/zenodo.10595286)
-[![License](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](https://www.mrpt.org/License/)
+[![License](https://img.shields.io/badge/License-BSD_3--Clause-blue.svg)](COPYING)
 
-[**Documentation**](https://docs.mrpt.org/reference/latest/) · [**Tutorials**](https://docs.mrpt.org/reference/latest/tutorials.html) · [**API Reference**](https://docs.mrpt.org/reference/latest/modules.html) · [**Examples**](https://docs.mrpt.org/reference/latest/examples.html) · [**Applications**](https://docs.mrpt.org/reference/latest/applications.html) · [**Discussions**](https://github.com/MRPT/mrpt/discussions)
+[**Website**](https://www.mrpt.org/) · [**Documentation**](https://docs.mrpt.org/reference/latest/) · [**Tutorials**](https://docs.mrpt.org/reference/latest/tutorials.html) · [**API Reference**](https://docs.mrpt.org/reference/latest/modules.html) · [**Examples**](https://docs.mrpt.org/reference/latest/examples.html) · [**Applications**](https://docs.mrpt.org/reference/latest/applications.html) · [**Discussions**](https://github.com/MRPT/mrpt/discussions)
 
 <a href="https://mrpt.github.io/videos/mrpt_hero_v1.mp4"><img src="https://mrpt.github.io/videos/mrpt_hero_v2.avif" alt="MRPT in action: a Husky robot mapping and navigating with MOLA and MRPT, LiDAR odometry on several robots, MRPT GUI apps, 3D rendering and MVSim"/></a>
 
@@ -247,7 +247,7 @@ Each module is an independent colcon package that can be built and used on its o
 | Supported sensors | [docs.mrpt.org/reference/latest/supported-sensors.html](https://docs.mrpt.org/reference/latest/supported-sensors.html) |
 | ROS wrappers | [docs.mrpt.org/reference/latest/wrappers.html](https://docs.mrpt.org/reference/latest/wrappers.html) |
 | Changelog | [docs.mrpt.org/reference/latest/page_changelog.html](https://docs.mrpt.org/reference/latest/page_changelog.html) |
-| Robotics datasets | [mrpt.org/robotics_datasets](https://www.mrpt.org/robotics_datasets) |
+| Robotics datasets | [w3.ual.es/~jlblanco/datasets](https://w3.ual.es/~jlblanco/datasets/), and older ones in rawlog format at [mrpt.org/robotics_datasets](https://www.mrpt.org/robotics_datasets/) |
 
 ---
 
@@ -266,7 +266,7 @@ and provides BibTeX and other formats.
 
 ## License
 
-Released under the [BSD 3-Clause License](https://www.mrpt.org/License/).
+Released under the [BSD 3-Clause License](COPYING).
 
 ## Contributors
 
