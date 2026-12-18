@@ -143,10 +143,10 @@ double CBeaconMap::internal_computeObservationLikelihood(
   /* ===============================================================================================================
     Refer to the papers:
     - IROS 2008, "Efficient Probabilistic Range-Only SLAM",
-      http://www.mrpt.org/paper-ro-slam-with-sog/
+      https://www.mrpt.org/paper-ro-slam-with-sog/
 
     - ICRA 2008, "A Pure Probabilistic Approach to Range-Only SLAM",
-      http://www.mrpt.org/tutorials/slam-algorithms/rangeonly_slam/
+      https://www.mrpt.org/tutorials/slam-algorithms/rangeonly_slam/
    ===============================================================================================================
    */
 

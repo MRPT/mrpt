@@ -261,7 +261,7 @@ void optimize_graph_spa_levmarq(
   // -----------------------------------------------------------
   // Main iterative loop of Levenberg-Marquardt algorithm
   //  For notation and overall algorithm overview, see:
-  //  https://www.mrpt.org/Levenberg-Marquardt_algorithm
+  //  https://docs.mrpt.org/reference/latest/page_tutorial_math_levenberg_marquardt.html
   // -----------------------------------------------------------
   size_t last_iter = 0;
 

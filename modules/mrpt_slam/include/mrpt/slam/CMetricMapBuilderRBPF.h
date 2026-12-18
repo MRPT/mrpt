@@ -43,7 +43,7 @@ namespace mrpt::slam
  *
  *  For an example of usage, check the application "rbpf-slam", in
  * "apps/RBPF-SLAM". See also the <a
- * href="http://www.mrpt.org/Application:RBPF-SLAM" >wiki page</a>.
+ * href="https://docs.mrpt.org/reference/latest/page_app_rbpf-slam.html" >wiki page</a>.
  *
  *  \note Since MRPT 0.7.2, the new variables
  * "localizeLinDistance,localizeAngDistance" are introduced to provide a way to

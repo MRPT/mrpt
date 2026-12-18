@@ -30,7 +30,7 @@ implemented for them:
 - mrpt::obs::CObservation6DFeatures
   - (none)
 - mrpt::obs::CObservationBeaconRanges
-  - mrpt::maps::CBeaconMap (see [RO-SLAM](http://www.mrpt.org/tutorials/slam-algorithms/rangeonly_slam/))                                                                                         |
+  - mrpt::maps::CBeaconMap (see [RO-SLAM](https://www.mrpt.org/tutorials/slam-algorithms/rangeonly_slam/))                                                                                         |
 - mrpt::obs::CObservationBearingRange
   - (none)
 - mrpt::obs::CObservationGasSensors

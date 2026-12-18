@@ -29,7 +29,7 @@ There are two implementations:
 pf-localization
 ---------------------
 
-The `pf-localization application <https://www.mrpt.org/list-of-mrpt-apps/application-pf-localization/>`_
+The `pf-localization application <page_app_pf-localization.html>`_
 is a CLI to the underlying C++ class from the library `mrpt::apps <group_mrpt_apps_grp.html>`_.
 
 Users can employ 2D or 3D odometry as input for 2D or 3D motion estimation. If
@@ -49,7 +49,7 @@ or use the even most low-level classes:
 ro-localization
 ---------------------
 
-The `ro-localization application <https://www.mrpt.org/list-of-mrpt-apps/application-ro-localization/>`_
+The `ro-localization application <page_app_ro-localization.html>`_
 is exactly like pf-localization above, but with two differences:
 
 - It's available for 2D only (at present).

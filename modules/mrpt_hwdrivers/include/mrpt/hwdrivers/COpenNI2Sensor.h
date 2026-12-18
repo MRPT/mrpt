@@ -50,7 +50,7 @@ namespace mrpt::hwdrivers
  *    - The 3D relative pose of the two cameras. See
  *COpenNI2Sensor::setRelativePoseIntensityWrtDepth()
  *
- *   See https://www.mrpt.org/Kinect_calibration for a procedure to calibrate
+ *   See https://www.mrpt.org/tutorials/programming/miscellaneous/kinect-calibration/ for a procedure to calibrate
  *RGBD sensors with an interactive GUI program.
  *
  * <h2>Coordinates convention</h2><hr>
@@ -171,7 +171,7 @@ namespace mrpt::hwdrivers
  *
  *
  *    // Kinect sensor calibration:
- *    // See https://www.mrpt.org/Kinect_and_MRPT
+ *    // See https://www.mrpt.org/Kinect_and_MRPT/
  *
  *    // Left/Depth camera
  *    [supplied_section_name_LEFT]

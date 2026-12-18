@@ -23,7 +23,7 @@ Class and filenames
   implementations in `CFoo_impl.h`.
 * Each MRPT library, or "module", has its own directory under `MRPT/libs`, with
   its own `include` and `src` directory. More on source tree layout
-  `here <http://www.mrpt.org/libs_tree_layout>`_.
+  `here <tutorial-lib-layout.html>`_.
 * Use the #include guard `#pragma once <https://en.wikipedia.org/wiki/Pragma_once>`_ in new code.
 
 Code content and style

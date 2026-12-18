@@ -83,7 +83,7 @@ struct graph_ops;
  *    (actually, read below on the template argument MAPS_IMPLEMENTATION).
  *
  * Graphs can be loaded and saved to text file in the format used by TORO &
- * HoG-man (more on the format <a href="http://www.mrpt.org/Robotics_file_formats" >here</a>),
+ * HoG-man (more on the format <a href="https://docs.mrpt.org/reference/latest/robotics_file_formats.html" >here</a>),
  * using \a loadFromTextFile and \a saveToTextFile.
  *
  * This class is the base for representing networks of poses, which are the  main data type of a
@@ -224,7 +224,7 @@ class CNetworkOfPoses : public mrpt::graphs::CDirectedGraph<CPOSE, EDGE_ANNOTATI
     @{ */
 
   /** Saves to a text file in the format used by TORO, HoG-man, G2O.
-   * See: https://www.mrpt.org/Graph-SLAM_maps
+   * See: https://www.mrpt.org/Graph-SLAM_maps/
    * \sa saveToBinaryFile, loadFromTextFile, writeAsText
    * \exception On any error
    */
@@ -233,7 +233,7 @@ class CNetworkOfPoses : public mrpt::graphs::CDirectedGraph<CPOSE, EDGE_ANNOTATI
     detail::graph_ops<self_t>::save_graph_of_poses_to_text_file(this, fileName);
   }
   /** Writes as text in the format used by TORO, HoG-man, G2O.
-   * See: https://www.mrpt.org/Graph-SLAM_maps
+   * See: https://www.mrpt.org/Graph-SLAM_maps/
    * \sa saveToBinaryFile, loadFromTextFile, saveToTextFile, readAsText
    * \exception On any error
    */
@@ -243,7 +243,7 @@ class CNetworkOfPoses : public mrpt::graphs::CDirectedGraph<CPOSE, EDGE_ANNOTATI
   }
 
   /** Loads from a text file in the format used by TORO & HoG-man (more on the
-   * format <a href="http://www.mrpt.org/Robotics_file_formats" >here</a>)
+   * format <a href="https://docs.mrpt.org/reference/latest/robotics_file_formats.html" >here</a>)
    *   Recognized line entries are: VERTEX2 (or VERTEX, VERTEX_SE2), VERTEX3,
    * VERTEX_SE3:QUAT, EDGE2 (or EDGE, ODOMETRY), EDGE_SE2, EDGE3,
    * EDGE_SE3:QUAT, EQUIV, FIX.
@@ -277,7 +277,7 @@ class CNetworkOfPoses : public mrpt::graphs::CDirectedGraph<CPOSE, EDGE_ANNOTATI
   }
 
   /** Reads as text in the format used by TORO, HoG-man, G2O.
-   * See: https://www.mrpt.org/Graph-SLAM_maps
+   * See: https://www.mrpt.org/Graph-SLAM_maps/
    * \sa saveToBinaryFile, loadFromTextFile, saveToTextFile
    * \exception On any error
    */

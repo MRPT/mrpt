@@ -280,7 +280,7 @@ class CObservation3DRangeScan : public CObservation
    *  \param[out] out_scan2d The resulting 2D equivalent scan.
    *
    * \sa The example in
-   * https://www.mrpt.org/tutorials/mrpt-examples/example-kinect-to-2d-laser-demo/
+   * https://docs.mrpt.org/reference/latest/page_hwdrivers_kinect_to_2d_scan_example.html
    */
   void convertTo2DScan(
       mrpt::obs::CObservation2DRangeScan& out_scan2d,

@@ -14,7 +14,7 @@
 
 /*
   Example  : kinect_3d_view
-  Web page : https://www.mrpt.org/Kinect_and_MRPT
+  Web page : https://www.mrpt.org/Kinect_and_MRPT/
 
   Purpose  : Demonstrate grabbing from CKinect, multi-threading
        and live 3D rendering.

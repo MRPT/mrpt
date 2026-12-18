@@ -14,7 +14,7 @@
 
 /*
   Application: velodyne-view
-  Web page   : https://www.mrpt.org/list-of-mrpt-apps/application-velodyne-view/
+  Web page   : https://docs.mrpt.org/reference/latest/page_app_velodyne-view.html
 
   Purpose  : Demonstrate grabbing from a live Velodyne scanner or a PCAP file,
        multi-threading and live 3D rendering.

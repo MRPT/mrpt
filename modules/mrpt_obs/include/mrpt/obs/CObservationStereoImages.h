@@ -73,7 +73,7 @@ class CObservationStereoImages : public mrpt::obs::CObservation
 
   /** Parameters for the left/right cameras: individual intrinsic and
    * distortion parameters of the cameras.
-   * See the <a href="http://www.mrpt.org/Camera_Parameters" >tutorial</a>
+   * See the <a href="https://www.mrpt.org/tutorials/programming/images-image-processing-camera-models/" >tutorial</a>
    * for a discussion of these parameters.
    * \sa areImagesRectified(), getStereoCameraParams()
    */

@@ -42,11 +42,11 @@ namespace mrpt::hwdrivers
  *
  * <h2>Grabbing live data (as a user)</h2> <hr>
  *  - Use the application
- * [velodyne-view](http://www.mrpt.org/list-of-mrpt-apps/application-velodyne-view/)
+ * [velodyne-view](https://docs.mrpt.org/reference/latest/page_app_velodyne-view.html)
  * to visualize the LIDAR output in real-time (optionally saving to a PCAP file)
  * or to playback a PCAP file.
  *  - Use
- * [rawlog-grabber](http://www.mrpt.org/list-of-mrpt-apps/application-rawlog-grabber/)
+ * [rawlog-grabber](https://docs.mrpt.org/reference/latest/page_app_rawlog-grabber.html)
  * to record a dataset in MRPT's format together with any other set of sensors.
  * See example config file:
  * [MRPT\share\mrpt\config_files\rawlog-grabber\velodyne.ini](https://github.com/MRPT/mrpt/blob/master/share/mrpt/config_files/rawlog-grabber/velodyne.ini)
@@ -55,13 +55,13 @@ namespace mrpt::hwdrivers
  *  - See CGenericSensor for a general overview of the sequence of methods to
  * be called: loadConfig(), initialize(), doProcess().
  *  - Or use this class inside the application
- * [rawlog-grabber](http://www.mrpt.org/list-of-mrpt-apps/application-rawlog-grabber/).
+ * [rawlog-grabber](https://docs.mrpt.org/reference/latest/page_app_rawlog-grabber.html).
  * See example config files:
  * [MRPT\share\mrpt\config_files\rawlog-grabber\velodyne.ini](https://github.com/MRPT/mrpt/blob/master/share/mrpt/config_files/rawlog-grabber/velodyne.ini)
  *
  * See the source code of the example application `[MRPT]/apps/velodyne-view`
  * ([velodyne-view web
- * page](http://www.mrpt.org/list-of-mrpt-apps/application-velodyne-view/)) for
+ * page](https://docs.mrpt.org/reference/latest/page_app_velodyne-view.html)) for
  * more details.
  *
  * <h2>Playing back a PCAP file:</h2><hr>

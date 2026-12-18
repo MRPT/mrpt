@@ -44,4 +44,4 @@ See the complete example source code `here <page_nav_circ_robot_path_planning.ht
 3. Obstacle avoidance (reactive navigation)
 ------------------------------------------------
 
-See: https://www.mrpt.org/Obstacle_avoidance
+See: https://www.mrpt.org/Obstacle_avoidance/

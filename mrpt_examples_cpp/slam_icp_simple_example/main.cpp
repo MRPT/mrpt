@@ -68,7 +68,7 @@ void TestICP()
    * user-set parameters for the icp algorithm.
    * For a full list of the available options check the online tutorials
    * page:
-   * https://www.mrpt.org/Iterative_Closest_Point_(ICP)_and_other_matching_algorithms
+   * https://docs.mrpt.org/reference/latest/tutorial-icp-alignment.html
    */
 
   //	select which algorithm version to use

@@ -37,5 +37,5 @@ grouped by input sensors.
 
 - Relative poses (Pose-graph or Graph-SLAM):
 
-  - Graph-SLAM maps (Write me!) https://www.mrpt.org/Graph-SLAM_maps
+  - Graph-SLAM maps (Write me!) https://www.mrpt.org/Graph-SLAM_maps/
 

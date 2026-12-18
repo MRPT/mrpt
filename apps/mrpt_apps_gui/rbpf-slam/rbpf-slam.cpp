@@ -18,7 +18,7 @@
   AUTHOR: Jose Luis Blanco Claraco <joseluisblancoc@gmail.com>
 
   See README.txt for instructions or
-     https://www.mrpt.org/list-of-mrpt-apps/application-rbpf-slam
+     https://docs.mrpt.org/reference/latest/page_app_rbpf-slam.html
   ---------------------------------------------------------------*/
 
 #include <mrpt/apps_gui/RBPF_SLAM_App.h>

@@ -23,7 +23,7 @@ Key concepts:
 
 - **Rawlogs (datasets)**: A robotics dataset can be loaded, edited and
   explored by means of mrpt::obs::CRawlog. See also:
-  https://www.mrpt.org/Rawlog_Format
+  https://www.mrpt.org/Rawlog_Format/
 
 - **Actions**: For Bayesian filtering, robot actions (e.g. 2D odometry
   increments) can be represented as mrpt::obs::CAction objects.
