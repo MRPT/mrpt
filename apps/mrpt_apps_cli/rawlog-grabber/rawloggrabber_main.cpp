@@ -18,7 +18,7 @@
   AUTHOR: Jose Luis Blanco Claraco <joseluisblancoc@gmail.com>
 
   For instructions and details, see:
-   https://www.mrpt.org/list-of-mrpt-apps/application-rawlog-grabber/
+   https://docs.mrpt.org/reference/latest/page_app_rawlog-grabber.html
   -----------------------------------------------------------------------------*/
 
 #include <mrpt/apps_cli/RawlogGrabberApp.h>

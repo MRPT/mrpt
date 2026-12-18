@@ -82,7 +82,7 @@ class TCamera : public mrpt::serialization::CSerializable
    * - fx, fy: focal length in pixels (horizontal and vertical)
    * - cx, cy: principal point coordinates in pixels
    *
-   * See: https://www.mrpt.org/Camera_Parameters
+   * See: https://www.mrpt.org/tutorials/programming/images-image-processing-camera-models/
    */
   mrpt::math::CMatrixDouble33 intrinsicParams;
 

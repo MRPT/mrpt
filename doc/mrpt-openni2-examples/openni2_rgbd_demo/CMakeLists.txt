@@ -3,7 +3,7 @@ project(openni2_rgbd_demo)
 cmake_minimum_required(VERSION 3.16)
 
 # The list of "libs" which can be included can be found in:
-#  https://www.mrpt.org/Libraries
+#  https://docs.mrpt.org/reference/latest/modules.html
 # Add the top-level dependencies only.
 # --------------------------------------------------------------------------
 find_package(MRPT REQUIRED hwdrivers;gui;opengl;maps)

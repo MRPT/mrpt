@@ -39,7 +39,7 @@ Xbox Kinect (RGB+D camera)
 
 The C++ interface is implemented in the
 class \ `mrpt::hwdrivers::CKinect <class_mrpt_hwdrivers_CKinect.html>`__.
-See \ `this page <http://www.mrpt.org/Kinect_and_MRPT>`__ for more
+See \ `this page <https://www.mrpt.org/Kinect_and_MRPT/>`__ for more
 information, demo videos and example code.
 
 
@@ -332,7 +332,7 @@ National Instruments boards compatible with DAQmx Base
 | See
   class: \ `mrpt::hwdrivers::CNationalInstrumentsDAQ <class_mrpt_hwdrivers_CNationalInstrumentsDAQ.html>`__
 | Read \ `this blog
-  entry <https://www.mrpt.org/NI_DAQmx_Base_in_openSUSE_64bit>`__ about
+  entry <https://www.mrpt.org/NI_DAQmx_Base_in_openSUSE_64bit/>`__ about
   the limitations of NI PCI/USB DAQ boards in 64bit Linux distributions.
 
 Note: Since MRPT 1.0.3

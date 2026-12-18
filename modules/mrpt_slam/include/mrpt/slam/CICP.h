@@ -55,7 +55,7 @@ enum TICPCovarianceMethod : int
  *    PDF as output. See mrpt::tfest::se2_l2_robust()
  *
  * For further details on the implemented methods, check the web:
- *   https://www.mrpt.org/Iterative_Closest_Point_(ICP)_and_other_matching_algorithms
+ *   https://docs.mrpt.org/reference/latest/tutorial-icp-alignment.html
  *
  *  For a paper explaining some of the basic equations, see for example:
  *   J. Martinez, J. Gonzalez, J. Morales, A. Mandow, A. Garcia-Cerezo,

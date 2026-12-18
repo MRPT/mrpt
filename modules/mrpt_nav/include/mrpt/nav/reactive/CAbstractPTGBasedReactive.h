@@ -65,9 +65,9 @@ namespace mrpt::nav
  *
  * For working examples, refer to the source code of the apps:
  *  -
- * [ReactiveNavigationDemo](http://www.mrpt.org/list-of-mrpt-apps/application-reactivenavigationdemo/)
+ * [ReactiveNavigationDemo](https://docs.mrpt.org/reference/latest/page_app_ReactiveNavigationDemo.html)
  *  -
- * [ReactiveNav3D-Demo](http://www.mrpt.org/list-of-mrpt-apps/application-reactivenav3d-demo/)
+ * [ReactiveNav3D-Demo](https://docs.mrpt.org/reference/latest/page_app_ReactiveNav3D-Demo.html)
  *
  * Publications:
  *  - See derived classes for papers on each specific method.

@@ -56,7 +56,7 @@ directories:
             -  ``precomp_hdr.cpp``\ (*This file must only contain
                a:* ``#include <mrpt/name.h>``)
             -  registerAllClasses.cpp \ *(optional: used to register all
-               ```CSerializable`` <http://www.mrpt.org/tutorials/programming/serialization/>`__\ objects
+               ```CSerializable`` <https://www.mrpt.org/tutorials/programming/serialization/serialization-mechanisms/>`__\ objects
                so they can be de-serialized without knowing their type
                in advance)*
             -  *(the rest of source files)*

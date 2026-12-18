@@ -40,7 +40,8 @@ class CImage;
  *  - "18x18ja" (Japanese, UNICODE character values)
  *
  *  For an example of each font check the <a
- * href="http://www.mrpt.org/Implemented_2D_Fonts">corresponding wiki page</a>.
+ * href="https://docs.mrpt.org/reference/latest/page_gui_text_fonts_example.html">corresponding wiki
+ * page</a>.
  *
  * \sa CImage
  * \ingroup mrpt_img_grp
@@ -181,7 +182,7 @@ class CCanvas
    *   <img src="sample_textFonts.png" >
    *
    * \sa textOut, The example in <a
-   * href="http://www.mrpt.org/Implemented_2D_Fonts">this page</a>.
+   * href="https://docs.mrpt.org/reference/latest/page_gui_text_fonts_example.html">this page</a>.
    */
   virtual void selectTextFont(const std::string& fontName);
 

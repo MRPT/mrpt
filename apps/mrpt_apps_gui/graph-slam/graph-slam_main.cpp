@@ -19,7 +19,7 @@
 
   See the "--help" output for list of supported operations and
    further instructions, the man-page or online docs at:
-     https://www.mrpt.org/list-of-mrpt-apps/application-graph-slam
+     https://docs.mrpt.org/reference/latest/page_app_graph-slam.html
  ---------------------------------------------------------------*/
 #include <mrpt/graphs.h>
 #include <mrpt/graphslam/levmarq.h>

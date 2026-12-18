@@ -8,7 +8,9 @@
   <maintainer email="joseluisblancoc@gmail.com">Jose-Luis Blanco-Claraco</maintainer>
   <license file="LICENSE">BSD-3-Clause</license>
 
-  <url type="website">https://github.com/MRPT/</url>
+  <url type="website">https://www.mrpt.org/</url>
+  <url type="repository">https://github.com/MRPT/mrpt</url>
+  <url type="bugtracker">https://github.com/MRPT/mrpt/issues</url>
 
   <buildtool_depend>cmake</buildtool_depend>
 

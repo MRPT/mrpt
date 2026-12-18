@@ -15,7 +15,7 @@
 /*
   Example  : kinect-online-offline-demo
   Web page :
-  https://www.mrpt.org/Switching_between_reading_live_Kinect_RGBD_dataset_for_debugging
+  https://docs.mrpt.org/reference/latest/page_hwdrivers_kinect_online_offline_example.html
 
   Purpose  : Demonstrate how to programmatically switch between online Kinect
         grabbing and offline parsing a Rawlog dataset. Refer to the launch
@@ -338,7 +338,7 @@ void Test_KinectOnlineOffline(bool is_online, const string& rawlog_file = string
       // There are several methods to do this.
       //  Switch the #if's to select among the options:
       // See also:
-      // https://www.mrpt.org/Generating_3D_point_clouds_from_RGB_D_observations
+      // https://www.mrpt.org/tutorials/programming/miscellaneous/generating_3d_point_clouds_from_rgb_d_observations/
       // -------------------------------------------------------
       if (newObs->hasRangeImage)
       {

@@ -210,7 +210,7 @@ class CGraphSlamEngine : public mrpt::system::COutputLogger
    * "output_graph" if not
    * set by the user
    *
-   * \sa save3DScene, https://www.mrpt.org/Robotics_file_formats
+   * \sa save3DScene, https://docs.mrpt.org/reference/latest/robotics_file_formats.html
    */
   void saveGraph(const std::string* fname_in = nullptr) const;
   /**\brief Wrapper method around the Scene::saveToFile method.
@@ -346,7 +346,7 @@ class CGraphSlamEngine : public mrpt::system::COutputLogger
    * timestamps are not needed.
    *
    * \sa readGTFile,
-   * https://www.mrpt.org/Collection_of_Kinect_RGBD_datasets_with_ground_truth_CVPR_TUM_2011
+   * https://www.mrpt.org/Collection_of_Kinect_RGBD_datasets_with_ground_truth_CVPR_TUM_2011/
    */
   static void readGTFileRGBD_TUM(
       const std::string& fname_GT,

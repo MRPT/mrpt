@@ -48,11 +48,12 @@ namespace mrpt::maps
  *
  * The cells keep the log-odd representation of probabilities instead of the
  *probabilities themselves.
- *  More details can be found at https://www.mrpt.org/Occupancy_Grids
+ *  More details can be found at
+ *https://www.mrpt.org/tutorials/programming/maps-for-localization-slam-map-building/occupancy_grids/
  *
  * The algorithm for updating the grid from a laser scanner can optionally take
  *into account the progressive widening of the beams, as
- *   described in [this page](https://www.mrpt.org/Occupancy_Grids)
+ *   described in the page linked above.
  *
  *   Some implemented methods are:
  *		- Update of individual cells
