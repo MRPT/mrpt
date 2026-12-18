@@ -327,7 +327,8 @@ bool COccupancyGridMap2D::internal_insertObservation(
       {
         // ---------------------------------
         //  		Widen rays
-        // Algorithm in: https://www.mrpt.org/tutorials/programming/maps-for-localization-slam-map-building/occupancy_grids/
+        // Algorithm in:
+        // https://www.mrpt.org/tutorials/programming/maps-for-localization-slam-map-building/occupancy_grids/
         // ---------------------------------
         if (o.rightToLeft ^ sensorIsBottomwards)
         {
@@ -852,7 +853,8 @@ bool COccupancyGridMap2D::internal_insertObservation(
 #endif
       // ---------------------------------
       //  		Widen rays
-      // Algorithm in: https://www.mrpt.org/tutorials/programming/maps-for-localization-slam-map-building/occupancy_grids/
+      // Algorithm in:
+      // https://www.mrpt.org/tutorials/programming/maps-for-localization-slam-map-building/occupancy_grids/
       // ---------------------------------
       A = d2f(laserPose.phi());
       dAK = 0;

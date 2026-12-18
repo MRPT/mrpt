@@ -35,7 +35,8 @@
    picked by the metric given by the user (maha vs. match. lik.)
 
    Related papers:
-  - Matching likelihood. See:  https://www.mrpt.org/an-alternative-to-the-mahalanobis-distance-for-determining-optimal-correspondences-in-data-association/
+  - Matching likelihood. See:
+  https://www.mrpt.org/an-alternative-to-the-mahalanobis-distance-for-determining-optimal-correspondences-in-data-association/
 
   - JCBB: Joint Compatibility Branch & Bound \cite neira2001data
 

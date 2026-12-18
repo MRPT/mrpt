@@ -50,8 +50,8 @@ class CObservationImage : public CObservation
   mrpt::poses::CPose3D cameraPose;
 
   /** Intrinsic and distortion parameters of the camera.
-   * See the <a href="https://www.mrpt.org/tutorials/programming/images-image-processing-camera-models/" >tutorial</a>
-   * for a discussion of these parameters.
+   * See this tutorial for a discussion of these parameters:
+   * https://www.mrpt.org/tutorials/programming/images-image-processing-camera-models/
    */
   mrpt::img::TCamera cameraParams;
 

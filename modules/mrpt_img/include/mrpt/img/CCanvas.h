@@ -40,7 +40,8 @@ class CImage;
  *  - "18x18ja" (Japanese, UNICODE character values)
  *
  *  For an example of each font check the <a
- * href="https://docs.mrpt.org/reference/latest/page_gui_text_fonts_example.html">corresponding wiki page</a>.
+ * href="https://docs.mrpt.org/reference/latest/page_gui_text_fonts_example.html">corresponding wiki
+ * page</a>.
  *
  * \sa CImage
  * \ingroup mrpt_img_grp

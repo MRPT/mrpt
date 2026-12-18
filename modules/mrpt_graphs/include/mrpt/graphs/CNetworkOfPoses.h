@@ -83,8 +83,8 @@ struct graph_ops;
  *    (actually, read below on the template argument MAPS_IMPLEMENTATION).
  *
  * Graphs can be loaded and saved to text file in the format used by TORO &
- * HoG-man (more on the format <a href="https://docs.mrpt.org/reference/latest/robotics_file_formats.html" >here</a>),
- * using \a loadFromTextFile and \a saveToTextFile.
+ * HoG-man, using \a loadFromTextFile and \a saveToTextFile. More on the format:
+ * https://docs.mrpt.org/reference/latest/robotics_file_formats.html
  *
  * This class is the base for representing networks of poses, which are the  main data type of a
  * series of SLAM algorithms implemented in the library mrpt-slam, in the namespace mrpt::graphslam.
