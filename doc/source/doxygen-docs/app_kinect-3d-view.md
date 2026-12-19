@@ -27,9 +27,10 @@ are used. The file has these sections (see mrpt::hwdrivers::CKinect):
   camera, as `pose_quaternion = [x y z qr qx qy qz]`.
 
 If the file exists, `[KINECT_LEFT]` and `[KINECT_RIGHT]` are required, each with
-at least `resolution`, `fx`, `fy`, `cx`, `cy` and `dist`: a missing or incomplete
-section leaves that camera with invalid (zero) intrinsics, and stops reading the
-rest of the calibration. `dist` must be present even without distortion; its
+at least `resolution`, `fx`, `fy`, `cx`, `cy` and `dist`. A missing section
+leaves that camera with invalid (zero) intrinsics, and an incomplete one leaves it
+partially loaded (only the fields before the first missing one); in both cases,
+the rest of the calibration is not read. `dist` must be present even without distortion; its
 format depends on the optional `distortion_model` key:
 
 | `distortion_model` | `dist` |
