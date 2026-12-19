@@ -73,9 +73,10 @@ class type_caster<mrpt::Clock::time_point>
       const int64_t microseconds = PyDateTime_DELTA_GET_MICROSECONDS(delta.ptr());
       const int64_t ticks =
           ((days * 86400 + seconds) * 1000000 + microseconds) * TICKS_PER_MICROSECOND;
-      if (ticks < 0)
+      // Time 0 is INVALID_TIMESTAMP:
+      if (ticks <= 0)
       {
-        throw value_error("Timestamps before 1601 are not supported");
+        throw value_error("Timestamps must be later than 1601-01-01 00:00 UTC");
       }
       value = mrpt::Clock::time_point(mrpt::Clock::duration(ticks));
       return true;
@@ -90,11 +91,15 @@ class type_caster<mrpt::Clock::time_point>
         PyErr_Clear();
         return false;
       }
-      if (!std::isfinite(t) || t < MIN_UNIX_SECONDS || t > MAX_UNIX_SECONDS)
+      if (!std::isfinite(t) || t <= MIN_UNIX_SECONDS || t >= MAX_UNIX_SECONDS)
       {
         throw value_error("Timestamp out of range: " + std::to_string(t) + " s");
       }
       value = mrpt::Clock::fromDouble(t);
+      if (value == mrpt::Clock::time_point())
+      {
+        throw value_error("Timestamp out of range: " + std::to_string(t) + " s");
+      }
       return true;
     }
     return false;
@@ -140,10 +145,10 @@ class type_caster<mrpt::Clock::time_point>
 
  private:
   static constexpr int64_t TICKS_PER_MICROSECOND = 10;
-  // Time points from 1601 (the epoch of mrpt::Clock) to about the year 30000,
-  // as seconds since the UNIX epoch:
+  // The range of time points datetime can represent, from the epoch of
+  // mrpt::Clock (1601) to the year 10000, as seconds since the UNIX epoch:
   static constexpr double MIN_UNIX_SECONDS = -11644473600.0;
-  static constexpr double MAX_UNIX_SECONDS = 9.0e11;
+  static constexpr double MAX_UNIX_SECONDS = 253402300800.0;
 
   static void importDateTimeApi()
   {
