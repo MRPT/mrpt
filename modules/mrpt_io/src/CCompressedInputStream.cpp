@@ -59,6 +59,7 @@ struct CCompressedInputStream::Impl
   std::vector<uint8_t> zstdInBuffer;
   ZSTD_inBuffer zstdInput = {nullptr, 0, 0};
   uint64_t zstdCompressedBytesRead = 0;
+  bool zstdFrameComplete = true;  // false while in the middle of a frame
 
   // Plain file state
   std::ifstream plainFile;
@@ -321,6 +322,7 @@ void CCompressedInputStream::close()
   m_impl->uncompressedSizeHint = 0;
   m_impl->gzCompressedBytesRead = 0;
   m_impl->zstdCompressedBytesRead = 0;
+  m_impl->zstdFrameComplete = true;
 }
 
 CCompressedInputStream::~CCompressedInputStream() { close(); }
@@ -343,6 +345,18 @@ size_t CCompressedInputStream::Read(void* Buffer, size_t Count)
           m_impl->gz_raw_file ? static_cast<uint64_t>(ftell(m_impl->gz_raw_file)) : 0;
 
       const int result = gzread(m_impl->gz_file, Buffer, static_cast<unsigned int>(Count));
+      // Corrupted data, or a truncated file (Z_BUF_ERROR), must not look like
+      // a clean end of file:
+      if (result < 0 || static_cast<size_t>(result) < Count)
+      {
+        int err = Z_OK;
+        const char* errMsg = gzerror(m_impl->gz_file, &err);
+        if (err != Z_OK)
+        {
+          THROW_EXCEPTION_FMT(
+              "Error decompressing '%s': %s", m_impl->filename.c_str(), errMsg ? errMsg : "");
+        }
+      }
       bytesRead = (result < 0) ? 0 : static_cast<size_t>(result);
 
       // Track compressed position after read
@@ -374,32 +388,34 @@ size_t CCompressedInputStream::Read(void* Buffer, size_t Count)
           m_impl->zstdInput.src = m_impl->zstdInBuffer.data();
           m_impl->zstdInput.pos = 0;
 
-          if (m_impl->zstdInput.size == 0)
-          {
-            break;  // EOF
-          }
-
           // Track how many compressed bytes we read from file
           compressedBytesConsumed += m_impl->zstdInput.size;
         }
 
-        // const size_t inputPosBefore = m_impl->zstdInput.pos;
-
+        // Even without more input, the decoder may still hold output to flush:
+        const size_t inputPosBefore = m_impl->zstdInput.pos;
+        const size_t outputPosBefore = output.pos;
         const size_t result =
             ZSTD_decompressStream(m_impl->zstdStream, &output, &m_impl->zstdInput);
-
-        // Track how many bytes from the input buffer were consumed
-        // const size_t inputBytesConsumed = m_impl->zstdInput.pos - inputPosBefore;
-
         if (ZSTD_isError(result))
         {
-          break;  // Error
+          THROW_EXCEPTION_FMT(
+              "Error decompressing '%s': %s", m_impl->filename.c_str(), ZSTD_getErrorName(result));
         }
-
-        if (result == 0)
+        if (m_impl->zstdInput.pos != inputPosBefore || output.pos != outputPosBefore)
         {
-          break;  // End of frame
+          // 0 means a frame was completely decoded and flushed:
+          m_impl->zstdFrameComplete = (result == 0);
+          continue;
         }
+        // No progress: end of the input.
+        if (!m_impl->zstdFrameComplete)
+        {
+          THROW_EXCEPTION_FMT(
+              "Unexpected end of compressed data in '%s' (truncated file?)",
+              m_impl->filename.c_str());
+        }
+        break;
       }
 
       bytesRead = output.pos;

@@ -406,6 +406,26 @@ TEST(CArchive, readObjectFromEmptyStreamThrowsEOF)
   EXPECT_THROW(a.ReadObject(), CExceptionEOF);
 }
 
+TEST(CArchive, readObjectStreamErrorIsNotEOF)
+{
+  // A stream failing (here, one that cannot be read) before an object starts
+  // is an error, not the end of the data:
+  std::ostringstream os;
+  mrpt::serialization::CArchiveStreamBase<std::ostream> a(os);
+  try
+  {
+    a.ReadObject();
+    FAIL() << "No exception";
+  }
+  catch (const CExceptionEOF&)
+  {
+    FAIL() << "Reported as the end of the stream";
+  }
+  catch (const std::exception&)
+  {
+  }
+}
+
 TEST(CArchive, readObjectTruncatedMidObjectThrowsPlainException)
 {
   SerTestNS::registerTestClasses();

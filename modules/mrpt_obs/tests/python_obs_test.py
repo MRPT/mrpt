@@ -215,7 +215,7 @@ with tempfile.TemporaryDirectory() as tmpdir:
         archiveFrom(fout).WriteObject(o)
     fout.close()
     with open(plain_fname, "rb") as fin:
-        data = fin.read()
+        data = plain_data = fin.read()
     with open(plain_fname, "wb") as fout:
         fout.write(data[: len(data) - 10])
     n_read = 0
@@ -240,6 +240,24 @@ with tempfile.TemporaryDirectory() as tmpdir:
         except Exception:
             pass
     check("iterateFile truncated whole CRawlog", not silent_cuts, f"read silently: {silent_cuts}")
+    # Compressed files whose compressed data is truncated, even at the end of an
+    # object, are errors too:
+    import gzip
+    gz_data = gzip.compress(plain_data)
+    gz_fname = os.path.join(tmpdir, "plain.rawlog.gz")
+    for what, bad in [("only the gzip header", gz_data[:4]), ("no gzip trailer", gz_data[:-8])]:
+        with open(gz_fname, "wb") as fout:
+            fout.write(bad)
+        try:
+            n_read = sum(1 for _ in CRawlog.iterateFile(gz_fname))
+            check(f"iterateFile with {what}", False, f"no exception, {n_read} read")
+        except EOFError:
+            check(f"iterateFile with {what}", False, "EOFError")
+        except RuntimeError:
+            check(f"iterateFile with {what}", True)
+    with open(gz_fname, "wb") as fout:
+        fout.write(gz_data)
+    check("iterateFile gzip file", len(list(CRawlog.iterateFile(gz_fname))) == 3)
 
     from mrpt.io import CCompressedInputStream
     # EOF on generic object reading maps to EOFError:

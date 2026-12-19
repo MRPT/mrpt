@@ -393,8 +393,9 @@ class CArchive
    */
   virtual size_t write(const void* buf, size_t len) = 0;
   /** Reads a block of bytes.
-   * \exception std::exception On any error, or if ZERO bytes are read.
-   * \return Number of bytes actually read if >0.
+   * \return Number of bytes actually read: 0 only at the end of the data,
+   * which ReadObject() reports as CExceptionEOF if an object should start.
+   * \exception std::exception On any error (not for the end of the data).
    */
   virtual size_t read(void* buf, size_t len) = 0;
   /** @} */

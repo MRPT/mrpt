@@ -46,6 +46,10 @@ class CArchiveStreamBase<std::vector<uint8_t>> : public CArchive
   size_t read(void* d, size_t n) override
   {
     const auto avail = m_v.size() - m_pos_read;
+    if (avail == 0)
+    {
+      return 0;  // The end of the data
+    }
     if (avail < n)
     {
       throw std::runtime_error("CArchiveStreamBase: EOF reading from std::vector!");
@@ -73,6 +77,10 @@ class CArchiveStreamBase<const std::vector<uint8_t>> : public CArchive
   size_t read(void* d, size_t n) override
   {
     const auto avail = m_v.size() - m_pos_read;
+    if (avail == 0)
+    {
+      return 0;  // The end of the data
+    }
     if (avail < n)
     {
       throw std::runtime_error("CArchiveStreamBase: EOF reading from std::vector!");

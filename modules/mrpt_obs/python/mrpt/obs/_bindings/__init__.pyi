@@ -1327,7 +1327,8 @@ class CRawlog(mrpt.serialization.CSerializable):
             derived from CObservation) in rawlogs of observations, or CActionCollection
             and CSensoryFrame objects in rawlogs of (actions, sensory frame) pairs.
             The file may be compressed (gzip or zstd). Raises an exception on any error,
-            including a file that ends in the middle of an object. Example::
+            including a file that ends in the middle of an object, or truncated or
+            corrupted compressed data. Example::
         
                 for obj in CRawlog.iterateFile("dataset.rawlog"):
                     if isinstance(obj, CObservationIMU):

@@ -128,6 +128,11 @@ class CCompressedInputStream : public CStream
   /** This method is not implemented in this class */
   [[nodiscard]] uint64_t Seek(int64_t Offset, CStream::TSeekOrigin Origin) override;
 
+  /** Reads up to Count uncompressed bytes. It returns fewer bytes only at the
+   * end of the data (0 once there is nothing left).
+   * \exception std::exception On corrupted or truncated compressed data, so
+   * they are not mistaken for the end of the file.
+   */
   [[nodiscard]] size_t Read(void* Buffer, size_t Count) override;
   [[nodiscard]] size_t Write(const void* Buffer, size_t Count) override;
 };

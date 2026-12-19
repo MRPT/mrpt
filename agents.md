@@ -165,6 +165,10 @@ mrpt_add_library(
   store a separate count field. Missing entries read as 0, `false` or `""`.
   Large per-element arrays in `mrpt_obs` use the base64 blobs of
   `src/schema_base64_array.h` (`{"dtype": "<f4", "base64": ...}`) instead.
+  `CArchive::read()` overrides must return 0 at the end of the data, not
+  throw: only that is a `CExceptionEOF` where an object starts. Exceptions of
+  the stream (e.g. `CCompressedInputStream` on truncated or corrupted data)
+  pass through.
 * **mrpt_img**: `CImage::at<T>()` is a raw `reinterpret_cast`; for 3-channel
   images use `at<uint8_t>(x, y, channel)`, not `at<TColor>()`.
   `scaleHalf()`/`grayscale()` dispatch to SSE2/SSSE3 kernels and return whether
