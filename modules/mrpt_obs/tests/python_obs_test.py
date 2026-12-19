@@ -316,7 +316,7 @@ try:
     check("get() of a value not set", False, "no exception")
 except RuntimeError:
     check("get() of a value not set", True)
-for bad in [-1, len(TIMUDataIndex.__members__)]:
+for bad in [-1, len(TIMUDataIndex)]:
     try:
         imu.set(bad, 1.0)
         check(f"invalid index {bad}", False, "no exception")
