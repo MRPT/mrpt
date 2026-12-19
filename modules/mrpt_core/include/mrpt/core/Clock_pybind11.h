@@ -40,7 +40,14 @@ template <>
 class type_caster<mrpt::Clock::time_point>
 {
  public:
+#if PYBIND11_VERSION_MAJOR >= 3
+  // Different type hints for arguments and return values:
+  PYBIND11_TYPE_CASTER(
+      mrpt::Clock::time_point,
+      io_name("datetime.datetime | float | None", "datetime.datetime | None"));
+#else
   PYBIND11_TYPE_CASTER(mrpt::Clock::time_point, const_name("datetime.datetime | None"));
+#endif
 
   bool load(handle src, bool convert)
   {
@@ -66,10 +73,9 @@ class type_caster<mrpt::Clock::time_point>
           ((days * 86400 + seconds) * 1000000 + microseconds) * TICKS_PER_MICROSECOND));
       return true;
     }
-    // Any real number, including NumPy scalars, but not bool:
-    const bool isNumber =
-        PyNumber_Check(src.ptr()) && !PyBool_Check(src.ptr()) && !PyComplex_Check(src.ptr());
-    if (convert && isNumber)
+    // Any real number (numbers.Real, e.g. also NumPy scalars), but not bool:
+    if (convert && !PyBool_Check(src.ptr()) &&
+        isinstance(src, module_::import("numbers").attr("Real")))
     {
       const double t = PyFloat_AsDouble(src.ptr());
       if (t == -1.0 && PyErr_Occurred())

@@ -73,6 +73,12 @@ try:
     import numpy as np
     check("NumPy scalars as seconds",
           Clock.toDouble(np.float32(2.5)) == 2.5 and Clock.toDouble(np.int64(7)) == 7.0)
+    for bad in [np.bool_(True), np.complex64(1.0), np.datetime64("2023-11-14")]:
+        try:
+            Clock.toDouble(bad)
+            check(f"rejects {bad!r}", False, "no exception")
+        except TypeError:
+            check(f"rejects {bad!r}", True)
 except ImportError:
     pass
 for bad in ["2023-11-14", datetime.date(2023, 11, 14), [1.0], True, 1j]:

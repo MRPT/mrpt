@@ -484,6 +484,12 @@ with tempfile.TemporaryDirectory() as tmpdir:
           close(loaded.interpolate(t_query).x, 2.5))
     check("loadFromTextFile_TUM of a missing file",
           not loaded.loadFromTextFile_TUM(os.path.join(tmpdir, "missing.tum")))
+n_iter = 0
+for t, p in interp:
+    if n_iter == 0:
+        interp.clear()  # the iteration goes on over a copy
+    n_iter += 1
+check("modify the trajectory while iterating", n_iter == 5 and len(interp) == 0)
 
 interp2 = CPose2DInterpolator()
 for i in range(4):
@@ -504,6 +510,12 @@ check("CPose3DQuat as array", np.asarray(CPose3DQuat(CPose3D(1, 2, 3, 0, 0, 0)))
 check("CPoint3D as array", np.allclose(np.asarray(CPoint3D(1, 2, 3)), [1, 2, 3]))
 check("CPoint2D as array", np.allclose(np.asarray(CPoint2D(1, 2)), [1, 2]))
 check("array dtype", np.asarray(CPose3D(1, 2, 3, 0, 0, 0), dtype=np.float32).dtype == np.float32)
+if int(np.__version__.split(".")[0]) >= 2:
+    try:
+        np.asarray(CPoint2D(1, 2), copy=False)
+        check("copy=False is rejected", False, "no exception")
+    except ValueError:
+        check("copy=False is rejected", True)
 
 # ---------------------------------------------------------------------------
 # Summary

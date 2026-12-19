@@ -59,8 +59,8 @@ def _iterateFile(fileName):
     Yields the objects stored in the file, in order: observations (classes
     derived from CObservation) in rawlogs of observations, or CActionCollection
     and CSensoryFrame objects in rawlogs of (actions, sensory frame) pairs.
-    The file may be compressed (gzip or zstd). Raises an exception on any error
-    other than reaching the end of the file. Example::
+    The file may be compressed (gzip or zstd). Raises an exception on any error,
+    including a file that ends in the middle of an object. Example::
 
         for obj in CRawlog.iterateFile("dataset.rawlog"):
             if isinstance(obj, CObservationIMU):
@@ -75,9 +75,14 @@ def _iterateFile(fileName):
     try:
         archive = mrpt.io.archiveFrom(stream)
         while True:
+            start = stream.getUncompressedPosition()
             try:
                 obj = archive.ReadObject()
             except EOFError:
+                if stream.getUncompressedPosition() != start:
+                    raise RuntimeError(
+                        f"Unexpected end of file in the middle of an object: {fileName}"
+                    ) from None
                 return
             if isinstance(obj, CRawlog):
                 # An old format: the whole dataset as a single CRawlog object

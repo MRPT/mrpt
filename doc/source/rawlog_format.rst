@@ -214,11 +214,11 @@ format), and ``CRawlog.loadFromRawLogFile()`` loads it whole. Timestamps are tim
    from mrpt.obs import CObservationIMU, CObservationPointCloud, CRawlog, TIMUDataIndex
 
    for obs in CRawlog.iterateFile("dataset.rawlog"):
-       t = obs.timestamp.timestamp()  # UNIX time, in seconds
        if isinstance(obs, CObservationPointCloud):
            fields = obs.pointcloud.getPointFieldsAsNumpy()  # dict: "x", "y", "z", ...
-           print(t, obs.sensorLabel, len(fields["x"]), obs.sensorPose)
+           print(obs.timestamp, obs.sensorLabel, len(fields["x"]), obs.sensorPose)
        elif isinstance(obs, CObservationIMU):
+           t = obs.timestamp.timestamp()  # UNIX time, in seconds
            w = obs.getRawMeasurementsAsNumpy()[
                [TIMUDataIndex.IMU_WX, TIMUDataIndex.IMU_WY, TIMUDataIndex.IMU_WZ]]
            print(t, obs.sensorLabel, w)

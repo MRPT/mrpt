@@ -38,7 +38,7 @@ class CPose3D(mrpt.serialization.CSerializable):
         """
     def __add__(self, arg0: CPose3D) -> CPose3D:
         ...
-    def __array__(self, dtype = None, **kw):
+    def __array__(self, dtype = None, copy = None):
         ...
     def __copy__(self) -> CPose3D:
         """
@@ -184,7 +184,7 @@ class CPose2D(mrpt.serialization.CSerializable):
         """
     def __add__(self, arg0: CPose2D) -> CPose2D:
         ...
-    def __array__(self, dtype = None, **kw):
+    def __array__(self, dtype = None, copy = None):
         ...
     def __copy__(self) -> CPose2D:
         """
@@ -653,7 +653,7 @@ class CPoint2D(mrpt.serialization.CSerializable):
         """
         Construct CPoint2D from a lightweight mrpt.math.TPoint2D
         """
-    def __array__(self, dtype = None, **kw):
+    def __array__(self, dtype = None, copy = None):
         ...
     def __copy__(self) -> CPoint2D:
         """
@@ -702,7 +702,7 @@ class CPoint3D(mrpt.serialization.CSerializable):
         """
         Construct CPoint3D from a lightweight mrpt.math.TPoint3D
         """
-    def __array__(self, dtype = None, **kw):
+    def __array__(self, dtype = None, copy = None):
         ...
     def __copy__(self) -> CPoint3D:
         """
@@ -752,7 +752,7 @@ class CPose3DQuat(mrpt.serialization.CSerializable):
         """
         Construct CPose3DQuat from a lightweight mrpt.math.TPose3DQuat
         """
-    def __array__(self, dtype = None, **kw):
+    def __array__(self, dtype = None, copy = None):
         ...
     def __copy__(self) -> CPose3DQuat:
         """
@@ -1178,7 +1178,7 @@ class CPose2DInterpolator(mrpt.serialization.CSerializable):
         """
     def setMaxTimeInterpolation(self, time: datetime.timedelta) -> None:
         """
-        Sets the longest gap between poses (a timedelta, or seconds) interpolate() bridges. Zero or negative (the default): no limit.
+        Sets the longest gap between poses (a positive timedelta, or seconds) interpolate() bridges. There is no limit by default.
         """
     def size(self) -> int:
         """
@@ -1256,7 +1256,7 @@ class CPose3DInterpolator(mrpt.serialization.CSerializable):
         """
     def setMaxTimeInterpolation(self, time: datetime.timedelta) -> None:
         """
-        Sets the longest gap between poses (a timedelta, or seconds) interpolate() bridges. Zero or negative (the default): no limit.
+        Sets the longest gap between poses (a positive timedelta, or seconds) interpolate() bridges. There is no limit by default.
         """
     def size(self) -> int:
         """

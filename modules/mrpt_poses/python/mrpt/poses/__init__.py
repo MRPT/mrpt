@@ -64,16 +64,20 @@ SE_average3 = _b.SE_average3
 
 # NumPy conversion, with the values of the equivalent mrpt.math types: [x, y,
 # phi], [x, y, z, yaw, pitch, roll], [x, y, z, qr, qx, qy, qz], [x, y], [x, y, z]
-def _pose_array(self, dtype=None, **kw):
-    return np.asarray(self.asTPose(), dtype=dtype)
+def _array_conversion(values):
+    def __array__(self, dtype=None, copy=None):
+        if copy is False:
+            raise ValueError(f"{type(self).__name__} cannot be converted to an array without a copy")
+        return np.array(values(self), dtype=dtype)
+
+    return __array__
 
 
 for _cls in (CPose2D, CPose3D, CPose3DQuat):
-    _cls.__array__ = _pose_array
-CPoint2D.__array__ = lambda self, dtype=None, **kw: np.array([self.x, self.y], dtype=dtype)
-CPoint3D.__array__ = lambda self, dtype=None, **kw: np.array(
-    [self.x, self.y, self.z], dtype=dtype)
-del _cls, _pose_array
+    _cls.__array__ = _array_conversion(lambda p: p.asTPose())
+CPoint2D.__array__ = _array_conversion(lambda p: [p.x, p.y])
+CPoint3D.__array__ = _array_conversion(lambda p: [p.x, p.y, p.z])
+del _cls, _array_conversion
 
 # ----- Optional __all__ -----
 __all__ = [

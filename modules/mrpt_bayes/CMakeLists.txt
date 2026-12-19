@@ -68,7 +68,7 @@ mrpt_add_python_module(bayes
 )
 
 
-mrpt_add_python_binding_test(bayes
+mrpt_add_python_binding_test(bayes NEEDS_NUMPY
   SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/python_bayes_test.py
 )
 

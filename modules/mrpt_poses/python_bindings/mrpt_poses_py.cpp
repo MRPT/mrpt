@@ -110,8 +110,17 @@ void bindPoseInterpolator(PyClass &cls)
           "t is out of the trajectory or farther than getMaxTimeInterpolation() from its poses.")
       .def(
           "__iter__",
-          [](const Interpolator &self) { return py::make_iterator(self.begin(), self.end()); },
-          py::keep_alive<0, 1>(), "Iterates over the (timestamp, pose) pairs, sorted by time.")
+          [](const Interpolator &self)
+          {
+            // A copy, so changing the trajectory while iterating is safe:
+            py::list items;
+            for (const auto &[t, pose] : self)
+            {
+              items.append(py::make_tuple(t, pose));
+            }
+            return py::iter(items);
+          },
+          "Iterates over the (timestamp, pose) pairs, sorted by time.")
       .def("size", &Interpolator::size, "Returns the number of poses in the trajectory.")
       .def("__len__", &Interpolator::size)
       .def("empty", &Interpolator::empty, "Returns true if the trajectory has no poses.")
@@ -124,8 +133,8 @@ void bindPoseInterpolator(PyClass &cls)
           "Returns the current interpolation method.")
       .def(
           "setMaxTimeInterpolation", &Interpolator::setMaxTimeInterpolation, "time"_a,
-          "Sets the longest gap between poses (a timedelta, or seconds) interpolate() bridges. "
-          "Zero or negative (the default): no limit.")
+          "Sets the longest gap between poses (a positive timedelta, or seconds) interpolate() "
+          "bridges. There is no limit by default.")
       .def(
           "getMaxTimeInterpolation", &Interpolator::getMaxTimeInterpolation,
           "Returns the longest gap between poses interpolate() bridges, as a timedelta.")

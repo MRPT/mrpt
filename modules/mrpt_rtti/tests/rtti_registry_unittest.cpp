@@ -358,16 +358,20 @@ TEST(rtti_registry, classNotFoundHandler)
 {
   registerTestClasses();
 
+  // A new name on each run, so it is unknown also if the test is repeated:
+  static int run = 0;
+  const std::string onDemandName = "RegNS::OnDemand_" + std::to_string(run++);
+
   std::vector<std::string> requested;
   mrpt::rtti::setClassNotFoundHandler(
-      [&requested](const std::string& className)
+      [&requested, &onDemandName](const std::string& className)
       {
         requested.push_back(className);
-        if (className != "RegNS::OnDemand")
+        if (className != onDemandName)
         {
           return false;
         }
-        mrpt::rtti::registerClass(CLASS_ID(RegNS::OnDemand));
+        mrpt::rtti::registerClassCustomName(onDemandName.c_str(), CLASS_ID(RegNS::OnDemand));
         // Lookups from within the handler must not call it again:
         EXPECT_EQ(mrpt::rtti::findRegisteredClass("RegNS::StillUnknown"), nullptr);
         return true;
@@ -378,14 +382,14 @@ TEST(rtti_registry, classNotFoundHandler)
   EXPECT_TRUE(requested.empty());
 
   // An unknown class is requested to the handler, then looked up again:
-  auto o = mrpt::rtti::classFactory("RegNS::OnDemand");
+  auto o = mrpt::rtti::classFactory(onDemandName);
   ASSERT_TRUE(o);
   EXPECT_TRUE(IS_CLASS(*o, RegNS::OnDemand));
   ASSERT_EQ(requested.size(), 1U);
-  EXPECT_EQ(requested.at(0), "RegNS::OnDemand");
+  EXPECT_EQ(requested.at(0), onDemandName);
 
   // Now it is registered:
-  EXPECT_EQ(mrpt::rtti::findRegisteredClass("RegNS::OnDemand"), CLASS_ID(RegNS::OnDemand));
+  EXPECT_EQ(mrpt::rtti::findRegisteredClass(onDemandName), CLASS_ID(RegNS::OnDemand));
   EXPECT_EQ(requested.size(), 1U);
 
   // A handler returning false leaves the class unknown:

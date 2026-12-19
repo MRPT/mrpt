@@ -227,6 +227,19 @@ with tempfile.TemporaryDirectory() as tmpdir:
         check("iterateFile truncated file", False, "EOFError")
     except RuntimeError:
         check("iterateFile truncated file", n_read == 2, f"{n_read} read")
+    # Also within an object stored in another one, wherever the file ends:
+    with open(whole_fname, "rb") as fin:
+        data = fin.read()
+    silent_cuts = []
+    for cut in range(1, len(data)):
+        with open(whole_fname, "wb") as fout:
+            fout.write(data[:cut])
+        try:
+            list(CRawlog.iterateFile(whole_fname))
+            silent_cuts.append(cut)
+        except Exception:
+            pass
+    check("iterateFile truncated whole CRawlog", not silent_cuts, f"read silently: {silent_cuts}")
 
     from mrpt.io import CCompressedInputStream
     # EOF on generic object reading maps to EOFError:
