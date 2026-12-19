@@ -320,6 +320,10 @@ mrpt_add_library(
   the environment, which may use a decimal comma.
 * Plain `char` used as a signed byte: it is unsigned on ARM and s390x. Use
   `int8_t` / `signed char`.
+* Public headers using a macro or type (`MRPT_WARNING`, `size_t`, `std::deque`)
+  without including its header: they only compile after other includes. Check
+  with `echo '#include <mrpt/x/y.h>' | g++ -fsyntax-only -x c++ -I... -`
+  (`*_impl.h` files and headers documented to need Eigen first are exempt).
 * Members read but never written; declared-but-never-defined functions.
 * Documented defaults set only in `loadFromConfigFile()`, with the member
   itself left uninitialized.
