@@ -1,33 +1,29 @@
-project(mrpt_zeromq_example)
-
-cmake_minimum_required(VERSION 3.16)
-
-# --------------------------------------------------------------------------
-#   The list of "libs" which can be included can be found in:
-#     https://docs.mrpt.org/reference/latest/modules.html
+# ------------------------------------------------------------------------------
+#        Mobile Robot Programming Toolkit (MRPT)
 #
-#   The dependencies of a library are automatically added, so you only
-#    need to specify the top-most libraries your code depend on.
-# --------------------------------------------------------------------------
-find_package( MRPT REQUIRED base)
+# Copyright (c) 2005-2026, Individual contributors, see AUTHORS file
+# See: https://www.mrpt.org/Authors - All rights reserved.
+# SPDX-License-Identifier: BSD-3-Clause
+# ------------------------------------------------------------------------------
+# Example of sending and receiving MRPT objects through ZeroMQ sockets, with
+# the header-only functions of <mrpt/serialization/zmq_serialization.h>.
+cmake_minimum_required(VERSION 3.16)
+project(mrpt_zeromq_example LANGUAGES CXX)
 
-# Find ZMQ
-find_path (ZMQ_INCLUDE_DIR zmq.h )
-find_library (ZMQ_LIBRARY NAMES zmq )
+find_package(mrpt_img REQUIRED)
+find_package(mrpt_io REQUIRED)
+find_package(mrpt_poses REQUIRED)
 
-if(ZMQ_INCLUDE)
-	include_directories(${ZMQ_INCLUDE})
+# libzmq (e.g. "sudo apt install libzmq3-dev"):
+find_path(ZMQ_INCLUDE_DIR zmq.h)
+find_library(ZMQ_LIBRARY NAMES zmq libzmq)
+if (NOT ZMQ_INCLUDE_DIR OR NOT ZMQ_LIBRARY)
+  message(FATAL_ERROR "libzmq not found")
 endif()
 
-# Set optimized building:
-if(CMAKE_COMPILER_IS_GNUCXX AND NOT CMAKE_BUILD_TYPE MATCHES "Debug")
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")
-endif()
-
-# Subscriber:
-add_executable(mrpt_zmq_example_sub main_sub.cpp)
-target_link_libraries(mrpt_zmq_example_sub ${MRPT_LIBS} ${ZMQ_LIBRARY})
-
-# Publisher:
-add_executable(mrpt_zmq_example_pub main_pub.cpp)
-target_link_libraries(mrpt_zmq_example_pub ${MRPT_LIBS} ${ZMQ_LIBRARY})
+foreach(name pub sub)
+  add_executable(mrpt_zmq_example_${name} main_${name}.cpp)
+  target_include_directories(mrpt_zmq_example_${name} PRIVATE ${ZMQ_INCLUDE_DIR})
+  target_link_libraries(mrpt_zmq_example_${name}
+    mrpt::mrpt_img mrpt::mrpt_io mrpt::mrpt_poses ${ZMQ_LIBRARY})
+endforeach()

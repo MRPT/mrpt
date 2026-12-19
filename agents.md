@@ -21,6 +21,8 @@ or reviewing code in this repository.
 * Build: `colcon build --packages-up-to mrpt_XXX`, then `. install/setup.bash`
   to run executables or tests. `colcon_defaults.yaml` at the repo root already
   sets symlink install, RelWithDebInfo and `CMAKE_EXPORT_COMPILE_COMMANDS`.
+  Installed headers are still copies: after editing a header, rebuild its own
+  module before building or testing the modules that include it.
 * CMake: `cmake_minimum_required(VERSION 3.16)`, always
   `find_package(mrpt_common REQUIRED)`, and define libraries with
   `mrpt_add_library` (handles C++ standard, exports, install, .so versioning):
@@ -169,6 +171,8 @@ mrpt_add_library(
   throw: only that is a `CExceptionEOF` where an object starts. Exceptions of
   the stream (e.g. `CCompressedInputStream` on truncated or corrupted data)
   pass through.
+  The header-only `zmq_serialization.h` is tested in `mrpt_poses`, only if
+  libzmq (`libzmq3-dev`) is found.
 * **mrpt_img**: `CImage::at<T>()` is a raw `reinterpret_cast`; for 3-channel
   images use `at<uint8_t>(x, y, channel)`, not `at<TColor>()`.
   `scaleHalf()`/`grayscale()` dispatch to SSE2/SSSE3 kernels and return whether
@@ -288,8 +292,9 @@ mrpt_add_library(
   exceptions; longitude 180 is zone 1).
 * Known-unreachable code kept on purpose: `mrpt_rtti`'s deferred
   class-registration queue, the `shared_ptr<yaml>` alternative in
-  `mrpt_containers`' `scalar_t` (ABI-affecting), and `mrpt_viz`'s
-  `CTextMessageCapable::regenerateGLobjects()`.
+  `mrpt_containers`' `scalar_t` (ABI-affecting), `mrpt_viz`'s
+  `CTextMessageCapable::regenerateGLobjects()`, and `mrpt_io`'s
+  `internal::free_fn_for_zmq()` (ABI).
 
 ## 5. Recurring defect shapes worth grepping for
 
@@ -324,6 +329,10 @@ mrpt_add_library(
   the environment, which may use a decimal comma.
 * Plain `char` used as a signed byte: it is unsigned on ARM and s390x. Use
   `int8_t` / `signed char`.
+* Public headers using a macro or type (`MRPT_WARNING`, `size_t`, `std::deque`)
+  without including its header: they only compile after other includes. Check
+  with `echo '#include <mrpt/x/y.h>' | g++ -fsyntax-only -x c++ -I... -`
+  (`*_impl.h` files and headers documented to need Eigen first are exempt).
 * Members read but never written; declared-but-never-defined functions.
 * Documented defaults set only in `loadFromConfigFile()`, with the member
   itself left uninitialized.
