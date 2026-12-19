@@ -44,7 +44,9 @@ the rawlog file; use
 `--externalize` leaves images that are already external untouched, without
 copying them into the new `<output>_Images` directory: for a recording that
 mixes both kinds, copy the files of the original `_Images` directory into the
-new one too.
+new one too, without overwriting the files that `--externalize` generated (if
+two files have the same name, one of them must be renamed and its reference in
+the rawlog updated).
 
 # Configuration file
 

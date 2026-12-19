@@ -5,8 +5,9 @@ Environment variables that MRPT looks for
 ====================================================
 
 The following environment variables change some MRPT behaviors at run time, without rebuilding.
-For Boolean flags, unless noted otherwise, ``true``, ``True``, ``TRUE`` or any nonzero integer
-(e.g. ``1``) mean "true", an empty value selects the default, and anything else means "false".
+For Boolean flags, unless noted otherwise, ``true``, ``True``, ``TRUE`` or a value starting with a
+nonzero integer (e.g. ``1``; also ``1.5``) mean "true", an empty value selects the default, and
+anything else means "false".
 Variables marked with "(any value)" are enabled just by being defined.
 
 .. contents:: :local:
@@ -68,8 +69,8 @@ Sensors (mrpt::hwdrivers)
   Default: ``18`` (valid since January 2017).
 
 - ``MRPT_HWDRIVERS_VERBOSE``: Set to ``1`` to enable verbose output from the
-  ``mrpt::hwdrivers`` sensor classes and ``rawlog-grabber``. Default: ``0``. Only nonzero integers
-  mean "true" (not ``true``).
+  ``mrpt::hwdrivers`` sensor classes and ``rawlog-grabber``. Default: ``0``. Only values starting with
+  a nonzero integer mean "true" (not ``true``).
 
 
 3D rendering (OpenGL)

@@ -544,8 +544,12 @@ colored points:
      return m;
    }
 
-   void toPointsMaps(CObservation3DRangeScan& obs)
+   void toPointsMaps(const CObservation3DRangeScan& obsIn)
    {
+     // Unprojecting into another container may modify the observation's own
+     // point arrays (see the note above), so work on a copy:
+     CObservation3DRangeScan obs = obsIn;
+
      T3DPointsProjectionParams pp;
      pp.takeIntoAccountSensorPoseOnRobot = true;  // in the robot frame
 

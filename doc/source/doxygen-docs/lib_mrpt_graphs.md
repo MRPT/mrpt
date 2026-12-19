@@ -101,7 +101,9 @@ class raises an exception. By default (its `collapse_dup_edges` argument),
 the first `a -> b` edge in the file, or the first `b -> a` edge if there is no
 `a -> b` one, where `a` and `b` are the node IDs after applying the `EQUIV`
 entries. Pass `false` to keep duplicate edges. Edges whose two ends become the
-same node after `EQUIV` are always skipped.
+same node after `EQUIV` are always skipped. Each endpoint is mapped only once,
+so chains of equivalences (e.g. `EQUIV 2 1` and `EQUIV 1 0`) are not resolved:
+normalize them before loading.
 `saveToTextFile()` writes `VERTEX_SE2` and `EDGE_SE2` lines (2D) or `VERTEX3`
 and `EDGE3` lines (3D), plus `FIX` for the root. Edges without uncertainty are
 written with an identity information matrix.

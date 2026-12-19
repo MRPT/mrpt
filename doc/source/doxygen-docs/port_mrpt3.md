@@ -488,14 +488,10 @@ COccupancyGridMap2D::saveAsBitmapTwoMapsWithCorrespondences(file, &m1, &m2, corr
 COccupancyGridMap2D::saveAsBitmapTwoMapsWithCorrespondences(file, m1, m2, corrs);
 ```
 
-**Ray-trace step size** moved from a global static to a per-instance option:
-
-```cpp
-// MRPT 2.x:
-COccupancyGridMap2D::RAYTRACE_STEP_SIZE_IN_CELL_UNITS = 0.5;
-// MRPT 3.0:
-grid.insertionOptions.raytraceStepSizeInCellUnits = 0.5;
-```
+**Ray-trace step size**: the global `COccupancyGridMap2D::RAYTRACE_STEP_SIZE_IN_CELL_UNITS`
+was removed. MRPT 3 sensor simulation visits exactly every cell a ray crosses, so no step size is
+needed; the per-instance `insertionOptions.raytraceStepSizeInCellUnits` still exists for
+compatibility, but it has no effect.
 
 **Critical points** — struct-of-arrays → array-of-structs (const accessor):
 
