@@ -92,7 +92,7 @@ class CICP : public mrpt::slam::CMetricMapsAlignmentAlgorithm
     /** @name Algorithms selection
       @{ */
     /** The algorithm to use (default: icpClassic). See
-     * https://www.mrpt.org/tutorials/programming/scan-matching-and-icp/ for
+     * https://docs.mrpt.org/reference/latest/tutorial-icp-alignment.html for
      * details */
     TICPAlgorithm ICP_algorithm{icpClassic};
     /** The method to use for covariance estimation (Default:

@@ -62,8 +62,8 @@ namespace mrpt::img
  *   }
  * \endcode
  *
- *  Read also the tutorial page online:
- * https://www.mrpt.org/tutorials/programming/images-image-processing-camera-models/rectifying_stereo_images/
+ *  A video illustrating the effect of the rectification parameters:
+ * https://www.youtube.com/watch?v=Ta6kH-GAfe4
  *
  * \sa CUndistortMap, mrpt::obs::CObservationStereoImages,
  * mrpt::img::TCamera, the application <a
