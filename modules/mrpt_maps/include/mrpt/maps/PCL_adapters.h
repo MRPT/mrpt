@@ -13,7 +13,6 @@
 */
 #pragma once
 
-#include <mrpt/config.h>
 #include <mrpt/viz/pointcloud_adapters.h>
 
 // NOTE: Only include this file if you have PCL installed in your system

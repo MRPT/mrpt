@@ -154,6 +154,13 @@ if (BUILD_TESTING)
     list(APPEND LIB_UNIT_TEST_SOURCES tests/gtsam_wrappers_unittest.cpp)
     list(APPEND LIB_UNIT_TEST_LINK_LIBRARIES gtsam)
   endif()
+  # Optional: tests of the header-only ZMQ functions of mrpt_serialization
+  find_path(ZMQ_INCLUDE_DIR zmq.h)
+  find_library(ZMQ_LIBRARY NAMES zmq libzmq)
+  if (ZMQ_INCLUDE_DIR AND ZMQ_LIBRARY)
+    list(APPEND LIB_UNIT_TEST_SOURCES tests/zmq_serialization_unittest.cpp)
+    list(APPEND LIB_UNIT_TEST_LINK_LIBRARIES ${ZMQ_LIBRARY})
+  endif()
 endif()
 
 mrpt_add_library(
@@ -169,6 +176,10 @@ mrpt_add_library(
   UNITTEST_LINK_LIBRARIES
     ${LIB_UNIT_TEST_LINK_LIBRARIES}
 )
+
+if (TARGET test_${PROJECT_NAME} AND ZMQ_INCLUDE_DIR AND ZMQ_LIBRARY)
+  target_include_directories(test_${PROJECT_NAME} PRIVATE ${ZMQ_INCLUDE_DIR})
+endif()
 
 target_precompile_headers(${PROJECT_NAME} PRIVATE
     <vector>

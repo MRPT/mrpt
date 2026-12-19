@@ -100,14 +100,16 @@ class CMemoryStream : public CStream
 
 namespace internal
 {
+/** Unused since mrpt_send_to_zmq() copies the data into ZMQ messages; kept for
+ * ABI compatibility. */
 struct TFreeFnDataForZMQ
 {
   CMemoryStream* buf{nullptr};
   bool do_free{true};
   TFreeFnDataForZMQ() = default;
 };
-/** Used in mrpt_send_to_zmq(). `hint` points to a `TFreeFnDataForZMQ` struct,
- * to be freed here. */
+/** Unused, kept for ABI compatibility. `hint` points to a `TFreeFnDataForZMQ`
+ * struct, to be freed here. */
 void free_fn_for_zmq(void* data, void* hint);
 }  // namespace internal
 }  // namespace io

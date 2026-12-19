@@ -14,6 +14,8 @@
 
 #pragma once
 
+#include <mrpt/core/common.h>  // MRPT_WARNING
+
 #ifndef MRPT_NO_WARN_BIG_HDR
 MRPT_WARNING(
     "Including <mrpt/maps.h> makes compilation much slower, consider including "

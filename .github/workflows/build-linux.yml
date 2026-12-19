@@ -67,7 +67,8 @@ jobs:
                            lcov yamllint \
                            libicu-dev libsimpleini-dev \
                            libcli11-dev \
-                           libzstd-dev libtbb-dev
+                           libzstd-dev libtbb-dev \
+                           libzmq3-dev
 
           # libjpeg-turbo only in the gcc job, so CI builds both JPEG
           # decoder configurations (libjpeg-turbo and stb_image):
