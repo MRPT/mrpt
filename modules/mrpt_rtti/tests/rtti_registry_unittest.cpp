@@ -363,6 +363,15 @@ TEST(rtti_registry, classNotFoundHandler)
   const std::string onDemandName = "RegNS::OnDemand_" + std::to_string(run++);
 
   std::vector<std::string> requested;
+  // Removes the handler, which uses these locals, on any exit from the test:
+  struct HandlerReset
+  {
+    HandlerReset() = default;
+    HandlerReset(const HandlerReset&) = delete;
+    HandlerReset& operator=(const HandlerReset&) = delete;
+    ~HandlerReset() { mrpt::rtti::setClassNotFoundHandler({}); }
+  } handlerReset;
+
   mrpt::rtti::setClassNotFoundHandler(
       [&requested, &onDemandName](const std::string& className)
       {

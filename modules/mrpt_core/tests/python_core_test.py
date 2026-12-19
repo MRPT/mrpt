@@ -69,6 +69,14 @@ check("sub-microsecond floor", Clock.fromDouble(1700000000.0000017).microsecond 
 check("sub-microsecond floor before 1970",
       Clock.fromDouble(-0.0000015) == datetime.datetime(1969, 12, 31, 23, 59, 59, 999998,
                                                         tzinfo=UTC))
+for bad in [float("nan"), float("inf"), 1e20, -2e10, datetime.datetime(1600, 12, 31, tzinfo=UTC)]:
+    try:
+        Clock.toDouble(bad)
+        check(f"out of range: {bad!r}", False, "no exception")
+    except ValueError:
+        check(f"out of range: {bad!r}", True)
+check("earliest timestamp", Clock.toDouble(datetime.datetime(1601, 1, 1, 0, 0, 1, tzinfo=UTC)) ==
+      -11644473599.0)
 try:
     import numpy as np
     check("NumPy scalars as seconds",

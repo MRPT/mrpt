@@ -32,7 +32,9 @@
 // Python's datetime C API (after pybind11, which includes Python.h):
 #include <datetime.h>
 
+#include <cmath>
 #include <cstdint>
+#include <string>
 
 namespace pybind11::detail
 {
@@ -69,8 +71,13 @@ class type_caster<mrpt::Clock::time_point>
       const int64_t days = PyDateTime_DELTA_GET_DAYS(delta.ptr());
       const int64_t seconds = PyDateTime_DELTA_GET_SECONDS(delta.ptr());
       const int64_t microseconds = PyDateTime_DELTA_GET_MICROSECONDS(delta.ptr());
-      value = mrpt::Clock::time_point(mrpt::Clock::duration(
-          ((days * 86400 + seconds) * 1000000 + microseconds) * TICKS_PER_MICROSECOND));
+      const int64_t ticks =
+          ((days * 86400 + seconds) * 1000000 + microseconds) * TICKS_PER_MICROSECOND;
+      if (ticks < 0)
+      {
+        throw value_error("Timestamps before 1601 are not supported");
+      }
+      value = mrpt::Clock::time_point(mrpt::Clock::duration(ticks));
       return true;
     }
     // Any real number (numbers.Real, e.g. also NumPy scalars), but not bool:
@@ -82,6 +89,10 @@ class type_caster<mrpt::Clock::time_point>
       {
         PyErr_Clear();
         return false;
+      }
+      if (!std::isfinite(t) || t < MIN_UNIX_SECONDS || t > MAX_UNIX_SECONDS)
+      {
+        throw value_error("Timestamp out of range: " + std::to_string(t) + " s");
       }
       value = mrpt::Clock::fromDouble(t);
       return true;
@@ -129,6 +140,10 @@ class type_caster<mrpt::Clock::time_point>
 
  private:
   static constexpr int64_t TICKS_PER_MICROSECOND = 10;
+  // Time points from 1601 (the epoch of mrpt::Clock) to about the year 30000,
+  // as seconds since the UNIX epoch:
+  static constexpr double MIN_UNIX_SECONDS = -11644473600.0;
+  static constexpr double MAX_UNIX_SECONDS = 9.0e11;
 
   static void importDateTimeApi()
   {
