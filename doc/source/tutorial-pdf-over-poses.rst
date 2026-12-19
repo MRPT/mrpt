@@ -4,8 +4,11 @@
 Probability Density Functions (PDFs) over spatial transformations
 ===================================================================
 
-These distributions can be used to represent the robot positioning belief
-and the map uncertainty in many localization and SLAM algorithms.
+The classes in this page represent probability distributions over points and
+poses, the uncertain counterparts of the classes described in
+:ref:`tutorial-2d-3d-geometry`. They are used to represent the robot
+positioning belief and the map uncertainty in many localization and SLAM
+algorithms.
 
 They include unimodal Gaussians (in covariance or information form), sums of
 Gaussians, sets of particles, and grid representations, together with methods
@@ -49,6 +52,65 @@ The abstract base classes, and their implementations, are:
   - `mrpt::poses::CPose3DQuatPDF <class_mrpt_poses_CPose3DQuatPDF.html>`_:
     `CPose3DQuatPDFGaussian <class_mrpt_poses_CPose3DQuatPDFGaussian.html>`_,
     `CPose3DQuatPDFGaussianInf <class_mrpt_poses_CPose3DQuatPDFGaussianInf.html>`_.
+
+Common operations
+=================
+
+All these classes share the interface of
+`mrpt::math::CProbabilityDensityFunction <class_mrpt_math_CProbabilityDensityFunction.html>`_
+and of their base classes above:
+
+- ``getMean()``, ``getMeanVal()``, ``getCovariance()`` and
+  ``getCovarianceAndMean()``.
+- ``drawSingleSample()`` and ``drawManySamples()``: random samples.
+- ``copyFrom()``: conversion between representations, for example, from a
+  Gaussian into a set of particles by drawing samples.
+- ``changeCoordinatesReference(p)``: transforms the distribution from local
+  coordinates (relative to the known pose :math:`\mathbf{p}`) into global
+  ones, that is, :math:`\mathbf{p} \oplus \mathbf{x}`.
+- ``bayesianFusion()``: the fusion of two distributions (not available for
+  ``CPose3DQuatPDF``).
+- ``inverse()``: the distribution of the inverse pose (pose PDFs only).
+- ``saveToTextFile()``.
+
+The Gaussian classes also implement the pose composition operators
+:math:`\oplus` and :math:`\ominus` (``+``, ``-``, ``+=`` and ``-=``),
+propagating the uncertainty to first order:
+
+.. code-block:: cpp
+
+   #include <mrpt/poses/CPose3DPDFGaussian.h>
+   #include <mrpt/poses/CPose3DPDFParticles.h>
+
+   using namespace mrpt::literals;  // _deg
+   using namespace mrpt::poses;
+
+   // Uncertain robot pose: mean and 6x6 covariance of (x,y,z,yaw,pitch,roll)
+   mrpt::math::CMatrixDouble66 cov;
+   cov.setDiagonal(6, 0.01);
+   const CPose3DPDFGaussian robot(CPose3D(1.0, 2.0, 0.0, 30.0_deg, 0.0, 0.0), cov);
+
+   // A sensor at a known pose on the robot. Composition with (+) also
+   // propagates the uncertainty (to first order):
+   const CPose3D sensorOnRobot(0.5, 0.0, 1.0, 0.0, 0.0, 0.0);
+   CPose3DPDFGaussian sensor = robot;
+   sensor += sensorOnRobot;
+
+   const auto [C, mean] = sensor.getCovarianceAndMean();
+
+   // Conversion to another representation (here, drawing 1000 samples):
+   CPose3DPDFParticles particles(1000);
+   particles.copyFrom(sensor);
+
+   // Single random samples:
+   CPose3D s;
+   sensor.drawSingleSample(s);
+
+More operations are shown in the examples
+`poses_pdfs_example <page_poses_pdfs_example.html>`_ and
+`poses_unscented_transform_example <page_poses_unscented_transform_example.html>`_,
+which compares linearization, the unscented transform and Monte Carlo sampling
+to propagate uncertainty through nonlinear functions.
 
 The technical report :cite:`blanco_se3_tutorial` contains most
 of the derivations of the implemented Jacobians.

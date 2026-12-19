@@ -29,6 +29,16 @@ This creates the directory `OUT` with:
 - `outSimMap.txt`: the ground truth beacon map: one row per beacon, with its
   ID, `X Y Z` coordinates and (all zero) covariance terms.
 
+To run range-only SLAM on it, from `config_files/rbpf-slam`:
+
+    simul-beacons ../simul-beacons/example_simul-beacons.ini
+    rbpf-slam RO-SLAM_simulatedData_SOG.ini OUT/simBeaconPath.rawlog
+
+The estimated beacon map,
+`LOG_RO_SLAM_SOG/finalMap_mrpt__maps__CBeaconMap_00_covs.txt`, has the same
+row format as `outSimMap.txt`, for comparison (see
+[range-only localization and mapping](range_only_localization_mapping.html)).
+
 # Configuration file
 
 All parameters are read from the `[Params]` section:
@@ -67,3 +77,4 @@ The rawlog is in the "actions-sensory frames" format (see the
 
 - \ref app_simul-landmarks: similar simulator, for range-bearing landmarks.
 - \ref app_rbpf-slam, \ref app_ro-localization.
+- [Range-only localization and mapping](range_only_localization_mapping.html).

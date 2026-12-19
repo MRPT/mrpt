@@ -1,5 +1,9 @@
-This example shows the use of the basic 2D path planning
-algorithm implemented in the mrpt-nav class [PlannerSimple2D](class_mrpt_nav_PlannerSimple2D.html).
+Plans a path for a circular robot in an occupancy grid map with
+[PlannerSimple2D](class_mrpt_nav_PlannerSimple2D.html), which grows the
+obstacles by the robot radius and finds the path with a wavefront search.
 
-See also: [index of motion planning algorithms]()
+It loads a grid map of a campus from the `mrpt_data` package, plans a path
+between two points for a robot of 0.30 m radius, draws it on the map image,
+saves it to `path_planning.png`, and shows it in a window.
 
+See also the [motion planning tutorial](tutorial-motion-planning.html).

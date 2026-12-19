@@ -28,11 +28,18 @@ This performs global localization (40000 initial particles, KLD adaptive
 sample size) of a robot with a 2D laser scanner in the grid map built from
 `datasets/localization_demo.simplemap.gz`.
 
+In the same directory, `ro-localization-demo.ini` localizes a robot from
+ranges to beacons at known positions, given as a landmarks map in the config
+file itself (see
+[range-only localization and mapping](range_only_localization_mapping.html)).
+
 # Configuration file
 
 - `[LocalizationExperiment]`:
-  - `map_file`: the map, either a `.simplemap` (the maps defined in
+  - `map_file`: optional, the map, either a `.simplemap` (the maps defined in
     `[MetricMap]` are built from it) or a `.gridmap` file (`.gz` allowed).
+    Without it, the maps defined in `[MetricMap]` are used as created, e.g. a
+    landmarks map with the positions of range-only beacons.
   - `rawlog_file`, `rawlog_offset`, `use_3D_poses` (default: false).
   - `logOutput_dir` (mandatory): prefix of the output directories.
   - `particles_count` (mandatory): initial number of particles. A list
@@ -43,7 +50,9 @@ sample size) of a robot with a 2D laser scanner in the grid map built from
     `init_PDF_{min,max}_{x,y,z}` and `init_PDF_{min,max}_{yaw,pitch,roll}_deg`.
   - `ground_truth_path_file`: optional ground truth robot path, to compute errors.
   - `SHOW_PROGRESS_3D_REAL_TIME`, `SHOW_PROGRESS_3D_REAL_TIME_DELAY_MS`,
-    `3DSceneFrequency`, `3DSceneFollowRobot`: live 3D view and saved scenes.
+    `3DSceneFollowRobot`: live 3D view.
+  - `3DSceneFrequency`: save a 3D scene and the particles every N steps
+    (default: 10; -1 to disable).
   - `SAVE_STATS_ONLY`: only save statistics, not particles nor 3D scenes.
   - `initial_odo_{x,y,phi}`: initial value of the accumulated odometry pose.
 - `[PF_options]`: particle filter algorithm, resampling method, KLD adaptive
@@ -62,8 +71,9 @@ sample size) of a robot with a 2D laser scanner in the grid map built from
 For each number of particles `N` and repetition `R`, a directory
 `<logOutput_dir>_RRR_NNNNNNN/` with:
 
-- `particles/particles_NNNNN.txt`: the particles at each step, and
-  `3D/progress_NNNNN.3Dscene`: 3D views (unless `SAVE_STATS_ONLY`).
+- `particles/particles_NNNNN.txt`: the particles, and
+  `3D/progress_NNNNN.3Dscene`: 3D views, every `3DSceneFrequency` steps
+  (unless `SAVE_STATS_ONLY`).
 - `map*`: images/representations of the map.
 - `PF_stats.txt`, `cov_est.txt`, `odo_est.txt`, `exec_times.txt`, and,
   with ground truth, `GT_error.txt` and `ODO_error.txt`.
@@ -77,5 +87,7 @@ to `<logOutput_dir>_SUMMARY.txt`.
   to build the map.
 - [ro-localization](page_app_ro-localization.html): range-only localization
   with beacon bias estimation.
+- [Particle filters in MRPT](tutorial-particle-filters.html): the PF
+  algorithms and resampling methods of `[PF_options]`.
 - mrpt::slam::CMonteCarloLocalization2D, mrpt::slam::CMonteCarloLocalization3D,
   mrpt::bayes::CParticleFilter

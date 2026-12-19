@@ -44,10 +44,14 @@ means occupied, and mid gray (0.5) unknown. Values are clamped to
 
 The output is a compressed (zstd) serialized mrpt::maps::COccupancyGridMap2D,
 despite the `.gz` default extension. MRPT programs detect the compression
-format automatically when reading it.
+format automatically when reading it. From C++, load it with
+mrpt::io::CCompressedInputStream and mrpt::serialization::archiveFrom(), or
+do the whole conversion with mrpt::maps::COccupancyGridMap2D::loadFromBitmapFile().
 
 # See also
 
+- [Occupancy grid maps](tutorial-occupancy-grids.html): how grid maps work
+  in MRPT, and how they are converted to and from images.
 - \ref app_ros-map-yaml2mrpt: imports ROS `map_server` maps (image plus YAML
   metadata).
 - \ref app_simul-gridmap: simulates laser scans in a grid map.

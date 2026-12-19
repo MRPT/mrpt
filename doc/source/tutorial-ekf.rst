@@ -6,9 +6,6 @@ Writing an Extended Kalman Filter (EKF) with mrpt::bayes
 
 .. contents:: :local:
 
-.. toctree::
-  :maxdepth: 2
-
 In MRPT, the family of `Kalman Filter algorithms <https://en.wikipedia.org/wiki/Kalman_filter>`_
 such as the Extended KF (EKF) or the Iterative EKF (IEKF) are centralized in
 one single virtual class, `mrpt::bayes::CKalmanFilterCapable <class_mrpt_bayes_CKalmanFilterCapable.html>`_.
@@ -31,7 +28,7 @@ shown in this video (`full source code <page_bayes_tracking_example.html>`_):
 
 
 
-1. Kalman Filters in the MRPT
+1. Kalman filters in MRPT
 --------------------------------
 
 A set of parameters that are problem-independent can be changed in the member `KF_options <struct_mrpt_bayes_TKF_options.html>`_ 
@@ -45,9 +42,10 @@ Currently it can be chosen from the following ones (``mrpt::bayes::TKFMethod``):
   model around increasingly more accurate values of the state vector
   (``KF_options.IKF_iterations`` times).
 
-.. note:: 
-  
-  An alternative implementation of Bayesian filtering in MRPT are Particle Filters.
+.. note::
+
+  Bayesian filtering can also be implemented with particle filters: see
+  :ref:`tutorial-particle-filters`.
 
 
 2. Writing a KF class for a specific problem
@@ -79,7 +77,9 @@ according to the following order:
   
   - ``OnGetAction()``
   - ``OnTransitionModel()``
-  - ``OnTransitionJacobian()``
+  - ``OnTransitionJacobian()``: if it is not implemented, or if
+    ``KF_options.use_analytic_transition_jacobian`` is false, the Jacobian is
+    approximated numerically.
   - ``OnTransitionNoise()``
   - ``OnNormalizeStateVector()``: This can be optionally implemented if required for the concrete problem.
 
@@ -89,7 +89,9 @@ according to the following order:
   - ``OnObservationModel()``: predicts the observations for all map elements.
   - ``OnPreComputingPredictions()`` (only in SLAM-like problems): decides which predictions
     need their Jacobians and covariances computed.
-  - ``OnObservationJacobians()`` (or numerical Jacobians, if not implemented).
+  - ``OnObservationJacobians()``: if it is not implemented, or if
+    ``KF_options.use_analytic_observation_jacobian`` is false, the Jacobians
+    are approximated numerically.
   - ``OnGetObservationsAndDataAssociation()``: This is the ideal place for generating observations in those
     applications where it requires an estimate of the current state (e.g. in visual SLAM, to predict where each
     landmark will be found in the image). At this point the internal state vector and covariance contain the

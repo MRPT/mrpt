@@ -13,7 +13,9 @@ This library is part of MRPT and can be installed in Debian-based systems with:
 Read also [how to import MRPT into your CMake scripts](mrpt_from_cmake.html).
 
 `mrpt-poses` provides SE(2)/SE(3) rigid-body transformations and their
-probability distributions:
+probability distributions. For the conventions (units, yaw/pitch/roll angles,
+quaternions) and the pose composition operators, read the
+[2D/3D geometry tutorial](tutorial-2d-3d-geometry.html).
 
 ## Deterministic poses
 
@@ -25,8 +27,9 @@ probability distributions:
 | mrpt::poses::CPoint2D | 2D point |
 | mrpt::poses::CPoint3D | 3D point |
 
-Lightweight (non-serializable) equivalents live in `mrpt-math`:
-`mrpt::math::TPose2D`, `mrpt::math::TPose3D`, `mrpt::math::TPoint3D`.
+Lightweight equivalents (plain structs, not `CSerializable`) live in
+`mrpt-math`: mrpt::math::TPoint2D, mrpt::math::TPoint3D, mrpt::math::TPose2D,
+mrpt::math::TPose3D and mrpt::math::TPose3DQuat.
 
 ## Probabilistic pose PDFs
 
@@ -58,5 +61,16 @@ sequences and interpolate between them with the methods in
 mrpt::poses::TInterpolatorMethod (linear, splines, SLERP for rotations).
 mrpt::poses::CPoses2DSequence / mrpt::poses::CPoses3DSequence store sequences
 of relative (incremental) poses instead.
+
+## Other utilities
+
+- \ref mrpt_poses_lie_grp: exponential and logarithm maps of SO(2), SO(3),
+  SE(2) and SE(3), and their Jacobians (mrpt::poses::Lie).
+- mrpt::poses::SO_average and mrpt::poses::SE_average: averages of several
+  orientations or poses.
+- mrpt::poses::FrameTransformer: a standalone tree of named coordinate frames,
+  similar to ROS `tf2`.
+- mrpt::poses::CRobot2DPoseEstimator: extrapolates the 2D pose of a robot from
+  odometry and localization data with different timestamps.
 
 # Library contents

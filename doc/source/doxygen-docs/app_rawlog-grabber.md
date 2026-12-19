@@ -32,8 +32,12 @@ scanner:
     rawlog-grabber config_files/rawlog-grabber/hokuyo_UTM.ini
 
 The output is a file like `dataset_2026-01-31_10h20m30s.rawlog` in the current
-directory. Camera images, if any, are stored as external files in the
-directory `dataset_2026-01-31_10h20m30s_Images`.
+directory. Images grabbed by mrpt::hwdrivers::CCameraSensor are stored as
+external files in the directory `dataset_2026-01-31_10h20m30s_Images`, while
+RGB-D camera drivers (e.g. mrpt::hwdrivers::CKinect,
+mrpt::hwdrivers::COpenNI2Sensor) embed their images in the rawlog file; use
+`rawlog-edit --externalize` afterwards to move them out (see
+[Grabbing your own RGBD camera datasets](tutorial-grabbing-3dcamera-dataset.html)).
 
 # Configuration file
 

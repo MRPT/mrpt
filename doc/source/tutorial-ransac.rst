@@ -1,113 +1,137 @@
 .. _tutorial-ransac:
 
 ===================================================================
-RANSAC C++ examples
+RANSAC: robust model fitting
 ===================================================================
 
-1. RANSAC algorithm
-----------------------
-
-Random sample consensus (RANSAC) was originally presented in the 
-seminal work :cite:`fischler1981random` and is still widely used nowadays 
-(e.g. in the front-end of Visual SLAM or Visual Odometry systems).
-For a theoretical description of the algorithm, refer to 
-:cite:`fischler1981random` or to 
-`this Wikipedia article <https://en.wikipedia.org/wiki/Random_sample_consensus>`_
-and the references therein.
-
-MRPT comprises a generic, template-based C++ implementation of this
-robust model fit algorithm, useful for outliers rejection.
-See also `this excellent MATLAB toolkit <https://www.peterkovesi.com/matlabfns/>`_
-by Peter Kovesi, on which MRPT implementation is strongly based.
+Random sample consensus (RANSAC) was introduced in :cite:`fischler1981random`
+and is still widely used to fit models to data with outliers, e.g. in the
+front-end of visual SLAM or visual odometry systems. MRPT provides a generic,
+template-based C++ implementation, strongly based on the
+`MATLAB functions by Peter Kovesi <https://www.peterkovesi.com/matlabfns/>`_,
+plus ready-to-use detectors of planes and lines.
 
 .. image:: images/math_ransac_examples_screenshot.webp
   :alt: RANSAC C++ examples
 
+.. contents:: :local:
+
+1. The RANSAC algorithm
+=========================
+
+Given :math:`N` data points and a model that can be fitted to a minimal
+sample of :math:`s` points (e.g. :math:`s=2` for a 2D line, :math:`s=3` for a
+plane), each RANSAC iteration:
+
+1. draws a random minimal sample of :math:`s` distinct points, discarding
+   degenerate ones (e.g. coincident points),
+2. fits the model (or several candidate models) to that sample, and
+3. counts the inliers: the points whose distance to the model is below a
+   threshold.
+
+The model with the largest set of inliers is kept. The number of iterations is
+not fixed: after each new best model, with an inlier ratio :math:`w`, it is
+updated to the number of iterations needed to draw at least one sample free of
+outliers with a given probability :math:`p` (by default, 0.999):
+
+.. math::
+
+   N_{iters} = \left\lceil \frac{\log(1-p)}{\log(1-w^s)} \right\rceil
+
+so RANSAC ends quickly when there are few outliers, up to a maximum number of
+iterations (by default, 2000).
+
 2. C++ API
-----------------------
+============
 
-The base C++ API for RANSAC in MRPT
-is `mrpt::math::RANSAC_Template <class_mrpt_math_RANSAC_Template.html>`_,
-while some specialized classes exist for particular instances of common problems, 
-e.g. fit a plane or a line to a point cloud, as shown below.
+The generic implementation is
+`mrpt::math::RANSAC_Template <class_mrpt_math_RANSAC_Template.html>`_ (with
+``mrpt::math::RANSAC`` as a shortcut for ``double`` precision). Its method
+``execute()`` takes the dataset (by default, a matrix with one point per
+column; other types are possible by providing ``ransacDatasetSize()`` for them)
+and three user functions:
 
-A simple genetic-like modification of RANSAC is also available 
-through the template class `mrpt::math::ModelSearch <class_mrpt_math_ModelSearch.html>`_.
+- ``fit_func``: fits one or more candidate models to a minimal sample, given
+  the indices of its points.
+- ``dist_func``: for a list of candidate models, selects the best one and
+  returns the indices of its inliers for the given distance threshold.
+- ``degen_func``: returns true if a minimal sample is degenerate.
+
+It returns the best model and the indices of its inliers. See the
+`plane fitting example <page_math_ransac_plane3d_example2.html>`_, which
+defines a custom model and these functions.
+
+`mrpt::math::ModelSearch <class_mrpt_math_ModelSearch.html>`_ is an alternative
+implementation, where the model and data are defined by a single user class,
+with both a RANSAC search (``ransacSingleModel()``) and a genetic-like
+algorithm (``geneticSingleModel()``), which combines and mutates the minimal
+samples of the best models found so far. See the
+`model search example <page_math_model_search_example.html>`_.
+
+All these are documented in the API group
+`RANSAC and other model fitting algorithms <group_ransac_grp.html>`_.
 
 3. Particular applications
-----------------------------
+============================
 
-3.1. Fit a plane from 3D points
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+3.1. Fit a plane to 3D points
+--------------------------------
 
-Refer to the `example source code <page_math_ransac_plane3d_example2.html>`_ 
-for a direct usage of the generic C++ RANSAC template to see how to define
-custom models and test functions.
+The `plane fitting example <page_math_ransac_plane3d_example2.html>`_ uses
+the generic ``RANSAC_Template`` directly, showing how to define custom models
+and test functions.
 
 .. image:: images/math_ransac_plane3d_example_screenshot.webp
   :alt: RANSAC C++ detect 3D plane from point cloud
 
+3.2. Detect several planes or lines
+--------------------------------------
 
-3.2. Fit many planes from 3D points
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+These functions in ``<mrpt/math/ransac_applications.h>`` detect as many planes
+(or lines) as there are in the data: RANSAC is run repeatedly, removing the
+inliers of each detected model, until no model with at least the given number
+of inliers is found:
 
-MRPT provides the following functions for detecting planes
-(see `their C++ API documentation <group_ransac_grp.html#global-functions>`_
-or the `complete example <page_math_ransac_examples.html>`_):
+- ``mrpt::math::ransac_detect_3D_planes()``: from three vectors with the
+  :math:`x,y,z` coordinates of the points, or from a point map
+  (e.g. ``mrpt::maps::CSimplePointsMap``).
+- ``mrpt::math::ransac_detect_2D_lines()``: from two vectors with the
+  :math:`x,y` coordinates of the points.
 
-.. code-block:: cpp
-   :caption: Fit planes C++ API
-
-   template <typename NUMTYPE>
-   void mrpt::math::ransac_detect_3D_planes(
-       const CVectorDynamic<NUMTYPE>& x,
-       const CVectorDynamic<NUMTYPE>& y,
-       const CVectorDynamic<NUMTYPE>& z,
-       std::vector<std::pair<size_t, TPlane>>& out_detected_planes,
-       const double threshold,
-       const size_t min_inliers_for_valid_plane = 10
-       )
-   
-   template <class POINTSMAP>
-   void mrpt::math::ransac_detect_3D_planes(
-       const POINTSMAP* points_map,
-       std::vector<std::pair<size_t, TPlane>>& out_detected_planes,
-       const double threshold,
-       const size_t min_inliers_for_valid_plane
-       )
-
-
-3.3. Fit 2D lines
-~~~~~~~~~~~~~~~~~~~~~
-
-MRPT provides the following function to detect lines
-(see `their C++ API documentation <group_ransac_grp.html#global-functions>`_
-or the `complete example <page_math_ransac_examples.html>`_):
+Both return a list of pairs: number of inliers, and the detected
+``mrpt::math::TPlane`` or ``mrpt::math::TLine2D``:
 
 .. code-block:: cpp
-   :caption: Fit lines C++ API
 
-   template <typename NUMTYPE>
-   void mrpt::math::ransac_detect_2D_lines(
-       const CVectorDynamic<NUMTYPE>& x,
-       const CVectorDynamic<NUMTYPE>& y,
-       std::vector<std::pair<size_t, TLine2D>>& out_detected_lines,
-       const double threshold,
-       const size_t min_inliers_for_valid_line = 5
-       )
+    #include <mrpt/math/CVectorDynamic.h>
+    #include <mrpt/math/TLine2D.h>
+    #include <mrpt/math/ransac_applications.h>
 
-3.4. Data association with RANSAC
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    mrpt::math::CVectorDouble xs, ys;
+    // ... fill in the point coordinates ...
 
-`This example <page_maps_ransac_data_association.html>`_ illustrates how RANSAC
-can be used to establish the pairings (the "data association" problem)
-between a set of 2D noisy observations and another set of 2D predictions from a map.
-For example it could be used to match planar range-bearing landmarks against a 2D map, 
-or a subset of image keypoints against a larger image mosaic.
+    std::vector<std::pair<size_t, mrpt::math::TLine2D>> lines;
+    mrpt::math::ransac_detect_2D_lines(xs, ys, lines, 0.05 /*threshold*/, 10 /*min inliers*/);
 
-This method was discussed in our paper :cite:`blanco2013robust`.
+    for (const auto& [nInliers, line] : lines)
+    {
+      std::cout << nInliers << " inliers: " << line.asString() << "\n";
+    }
 
+See the `complete example <page_math_ransac_examples.html>`_.
+
+3.3. Data association with RANSAC
+-----------------------------------
+
+`This example <page_maps_ransac_data_association.html>`_ illustrates how
+RANSAC can establish the pairings (the "data association" problem) between a
+set of noisy 2D observations and another set of 2D predictions from a map,
+estimating their relative pose at the same time. For example, it can be used
+to match planar range-bearing landmarks against a 2D map, or a subset of image
+keypoints against a larger image mosaic. It runs
+``mrpt::tfest::se2_l2_robust()`` on all the potential pairings, a method
+discussed in :cite:`blanco2013robust` (see also
+:ref:`tutorial-icp-alignment`).
 
 .. image:: images/maps_ransac_data_association_screenshot.webp
   :alt: MRPT RANSAC data association screenshot
-

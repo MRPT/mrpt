@@ -7,8 +7,8 @@ Dynamic and fixed-size vectors and matrices, basic linear Algebra
 
 # Design rationale
 
-Unlike in older MRPT 1.x versions, matrices and vectors since MRPT v2.0.0 **do
-no longer inherit** from Eigen classes. Instead, they are now thin wrappers
+Unlike in MRPT 1.x, matrices and vectors since MRPT v2.0.0 **no longer
+inherit** from Eigen classes. Instead, they are now thin wrappers
 around static/dynamic memory containers, which *can* be casted to
 Eigen-compatible classes, but which allow most common operations to be done
 without Eigen.
@@ -30,7 +30,10 @@ raised in MRPT math headers were not always included first.
 corresponding MRPT headers.
 
  - If some particular feature is not exposed in the MRPT API, then you can map
-the MRPT container into an Eigen Map and use the regular Eigen API.
+the MRPT container into an Eigen Map with `.asEigen()` and use the regular Eigen
+API. This requires `#include <Eigen/Dense>` and linking your target against
+`Eigen3::Eigen` (`find_package(Eigen3 REQUIRED)` in CMake), since
+`mrpt::mrpt_math` uses Eigen only internally and does not export it.
 
  - For fixed-sized matrices and vectors, only a subset of all infinite possible
 sizes are explicitly instantiated in the mrpt-math library. This means that if
@@ -50,10 +53,14 @@ to a dynamic-sized container.
 describing their types, via: \ref mrpt_typemeta_grp
 
  - For binary serialization of dynamic-sized matrices, the following classes are
-provided which implements the CSerializable interface (see: \ref
+provided which implement the CSerializable interface (see: \ref
 mrpt_serialization_grp):
    - mrpt::math::CMatrixF (float, NxM).
    - mrpt::math::CMatrixD (double, NxM).
+
+ - Fixed-size matrices can be written to and read from a
+mrpt::serialization::CArchive directly, with the operators in
+`<mrpt/math/matrix_serialization.h>`.
 
 ## Example: matrix sum (MRPT methods, no explicit call to Eigen)
 
@@ -62,8 +69,8 @@ mrpt_serialization_grp):
 #include <iostream>
 // ...
 mrpt::math::CMatrixDouble M1;
-M1.setDiagonal(4,0.1);
-//M1.loadFromTextFile("M1.txt");
+M1.setDiagonal(4, 0.1);
+// M1.loadFromTextFile("M1.txt");
 
 auto M2 = mrpt::math::CMatrixDouble::Identity(4);
 
@@ -76,20 +83,22 @@ R.saveToTextFile("R.txt");
 ## Example: QR-based linear system solving (With explicit call to Eigen)
 
 ```
-#include <mrpt/math/CMatrixDynamic.h>
-#include <Eigen/Dense>  // Must add this one to use .asEigen()
+#include <mrpt/math/CMatrixFixed.h>
+#include <mrpt/math/CVectorFixed.h>
+
+#include <Eigen/Dense>  // needed to use .asEigen()
 #include <iostream>
 // ...
 mrpt::math::CMatrixDouble33 A;
-A.setDiagonal(3,0.2);
+A.setDiagonal(3, 0.2);
 
-mrpt::math::CVectorDouble<3> b;
-b.fill(0.1);;
+mrpt::math::CVectorFixedDouble<3> b;
+b.fill(0.1);
 
-mrpt::math::CVectorDouble<3> x;
+mrpt::math::CVectorFixedDouble<3> x;
 
 // Solve Ax=b
-x.asEigen() = A.asEigen().fullPivHouseholderQr().solve(x);
+x.asEigen() = A.asEigen().fullPivHouseholderQr().solve(b.asEigen());
 
 std::cout << "x:\n" << x.asString() << "\n";
 ```

@@ -15,49 +15,60 @@ It uses wxWidgets.
 
 There are no command line arguments. At startup, the navigator parameters
 are loaded from `config_files/navigation-ptgs/reactivenav-app-config.ini` in
-the MRPT shared directory, and a default map is shown.
+the MRPT shared directory (`mrpt_data` package), and a built-in map is shown.
 
 # User interface
 
-The main view shows the map, the robot and its laser scan, the target and
-the predicted path of the selected PTG; a second view shows the robot local
-view. Typical workflow: select the robot kinematics type and navigator, press
-**RUN**, then **Set target...** and click on the map.
+The main view shows the map, the robot with its laser scan, the target and,
+optionally, the path predicted by the PTG chosen by the navigator in each
+step. The **Local view** shows the TP-Space of the PTG selected in **Show for
+PTG**: its TP-Obstacles, the relative target, the direction chosen by the
+holonomic method and, for the Nearness Diagram method, the gaps (also listed
+in the text box below). Typical workflow: select the robot kinematics type and
+the navigator, press **RUN**, then **Set target...** and click on the map.
 
-- **Robot kinematics type**: differential (Ackermann) drive or holonomic.
-  Parameters are taken from the sections with prefix `DIFF_` or `HOLO_`,
-  respectively, of the reactive navigator parameters.
+- **Robot kinematics type**: "Differential (Ackermann) drive", simulated with
+  mrpt::kinematics::CVehicleSimul_DiffDriven, or "Holonomic", simulated with
+  mrpt::kinematics::CVehicleSimul_Holo. The navigator parameters are read from
+  the sections with the prefix `DIFF_` or `HOLO_`, respectively (e.g.
+  `[DIFF_CReactiveNavigationSystem]`).
 - **Navigator**: "Autonavigation (reactive)", or "Preprogrammed sequences"
   of velocity commands (mrpt::nav::CNavigatorManualSequence), for debugging.
 - **RUN** / **STOP**: initialize (reloading all parameters) and start, or
   stop, the simulation.
 - **Set target...**: click on the map to navigate to that point.
 - **Waypoint list...**: left-click to add waypoints (Shift+click: the
-  waypoint can't be skipped; Ctrl+click: with the heading given in "Waypt yaw
+  waypoint cannot be skipped; Ctrl+click: with the heading given in "Waypt yaw
   (deg)"), right-click to finish and start navigating them
   (mrpt::nav::CWaypointsNavigator).
 - **Replace robot...**: click to move the robot to a new position.
-- **Draw occupied...** / **Draw empty...**: edit the map by clicking on it.
-- **Show for PTG**: select the PTG whose predicted path is drawn.
-- **Record .navlog files**: save the navigation logs, to be analyzed with
-  [navlog-viewer](page_app_navlog-viewer.html).
+- **Draw occupied...** / **Draw empty...**: edit the map by dragging the
+  mouse over it with the left button pressed.
+- **Load map...**: an image (its cell size and central pixel are asked for),
+  or a `.gridmap` / `.gridmap.gz` file. **New map...**: an empty map of a
+  given size and resolution. **Save map...**: to a `.gridmap(.gz)` file.
+- **Show selected PTG prediction** (and **draw robot shape**): draw the
+  predicted path in the main view.
+- **Record .navlog files** (applied on **RUN**): save the navigation logs, to
+  be analyzed with [navlog-viewer](page_app_navlog-viewer.html).
 - **Log trajectory**: save the robot trajectory to `traj_log.txt`.
-- Tabs **Params: Reactive navigator**, **Params: Preprogrammed seq.** and
-  **Params: Simulation**: editable INI texts with the parameters of the
-  navigator, the manual sequences, and the simulator (`[SIMULATOR]`: sensor
-  range, field of view, number of rays, noise and rate). **Generate template
-  config file...** fills the navigator parameters with all the options and
-  their default values.
-- **File** menu: new map (empty, with a given size and resolution), load a
-  map (an image, or a `.gridmap` / `.gridmap.gz` file) and save it.
+- Tabs **Params: Simulation**, **Params: Reactive navigator** and
+  **Params: Preprogrammed seq.**: editable INI texts with the parameters of
+  the simulator (`[SIMULATOR]`: sensor range, field of view, number of rays
+  and noise, and the sensor and navigation rates), the navigator, and the
+  manual sequences (`[DIFF_CMDS]`, `[HOLO_CMDS]`).
+  **Generate template config file...** replaces the navigator parameters with
+  all the options and their default values, in sections without the `DIFF_` /
+  `HOLO_` prefix (add it before pressing **RUN**).
 - **View** menu: show or hide the sensor range and the robot path, and clear
   the path.
 
 # Output
 
-Navigation logs (`*.reactivenavlog`) are written to `./reactivenav.logs/`
-when enabled. The PTGs may also cache their precomputed collision grids as
-`ReacNavGrid_*.dat.gz` files in the current directory.
+Navigation logs (`log_NNN.reactivenavlog`) are written to
+`./reactivenav.logs/` when enabled. The `CPTG_DiffDrive_*` PTGs cache their
+precomputed collision grids as `ReacNavGrid_NNN.dat.gz` files in the current
+directory.
 
 # See also
 

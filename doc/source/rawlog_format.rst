@@ -222,3 +222,35 @@ format), and ``CRawlog.loadFromRawLogFile()`` loads it whole. Timestamps are tim
            w = obs.getRawMeasurementsAsNumpy()[
                [TIMUDataIndex.IMU_WX, TIMUDataIndex.IMU_WY, TIMUDataIndex.IMU_WZ]]
            print(t, obs.sensorLabel, w)
+
+
+Joining rawlog files
+====================
+
+A dataset recorded in several segments (for example, because the grabber was restarted) can be
+joined into a single rawlog by just concatenating the files, as long as all of them use the same
+compression (all Zstandard, all gzip, or all uncompressed). A compressed stream made of several
+concatenated frames is read as one continuous stream:
+
+.. code-block:: bash
+
+   $ cat part1.rawlog part2.rawlog part3.rawlog > all.rawlog
+
+Things to check first:
+
+- **Same compression in all files.** Mixing formats does not raise an error: reading silently
+  stops at the end of the first file. Files written by MRPT 3 use Zstandard; older datasets may be
+  gzip-compressed. Use ``rawlog-edit --info -i FILE`` to check that the joined file has the expected
+  number of objects, or recompress the parts first (for example, ``gunzip``, or rewrite them with
+  ``rawlog-edit`` as below, which writes Zstandard files).
+- **No truncated objects.** If a recording was interrupted, its last object may be incomplete, and
+  reading stops there (so everything after it in the joined file would be lost). Rewriting the file
+  with ``rawlog-edit`` keeps all the complete objects and drops the truncated one:
+
+  .. code-block:: bash
+
+     $ rawlog-edit --cut --from-index 0 -i part1.rawlog -o part1_fixed.rawlog
+
+- **Order.** In the observations-only format, objects should be sorted by timestamp. Concatenating
+  consecutive recordings in order keeps them sorted; otherwise, sort the result with
+  ``rawlog-edit --sort-by-timestamp -i all.rawlog -o all_sorted.rawlog``.
