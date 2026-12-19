@@ -11,7 +11,7 @@ convenience of users, if Eigen3 is not present in the system MRPT's CMake build
 system will automatically switch to an embedded version of this library.
 
 Read more about the integration of MRPT and Eigen3 in
-https://www.mrpt.org/tutorials/programming/maths-and-geometry/matrices_vectors_arrays_and_linear_algebra_mrpt_and_eigen_classes/
+https://docs.mrpt.org/reference/latest/group_mrpt_math_vectors_matrices_grp.html
 
 ## 2. Optional but strongly recommended
 

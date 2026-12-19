@@ -43,7 +43,7 @@ class CParticleFilterCapable;
  *
  * For a complete example and further details, see the Particle Filter
  * tutorial:
- * https://www.mrpt.org/tutorials/programming/statistics-and-bayes-filtering/particle_filters/
+ * https://docs.mrpt.org/reference/latest/tutorial-particle-filters.html
  *
  *   The basic SIR algorithm (pfStandardProposal) consists of:
  *		- Execute a prediction with the given "action".
@@ -71,7 +71,7 @@ class CParticleFilter : public mrpt::system::COutputLogger
    *\cite blanco2010optimal).
    *
    * See the theoretical discussion of resampling schemes in:
-   * https://www.mrpt.org/tutorials/programming/statistics-and-bayes-filtering/resampling_schemes/
+   * https://docs.mrpt.org/reference/latest/tutorial-particle-filters.html#pf-resampling
    */
   enum class TParticleFilterAlgorithm : uint8_t
   {
@@ -101,7 +101,7 @@ class CParticleFilter : public mrpt::system::COutputLogger
    *[0,1/M). See Carpenter et al. 1999.
    *
    * See the theoretical discussion of resampling schemes in:
-   * https://www.mrpt.org/tutorials/programming/statistics-and-bayes-filtering/resampling_schemes/
+   * https://docs.mrpt.org/reference/latest/tutorial-particle-filters.html#pf-resampling
    */
   enum class TParticleResamplingAlgorithm : uint8_t
   {

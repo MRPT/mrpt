@@ -26,6 +26,7 @@ Tutorials
 
   tutorial-slam-for-beginners-the-basics
   tutorial-slam-algorithms
+  tutorial-rbpf-slam
   tutorial-mrpt-maps-model
   range_only_localization_mapping
   tutorial-icp-alignment
@@ -49,6 +50,7 @@ Tutorials
   :caption: Maths, Geometry
 
   tutorial-ekf
+  tutorial-particle-filters
   page_tutorial_math_levenberg_marquardt
   tutorial-ransac
   tutorial-pdf-over-poses

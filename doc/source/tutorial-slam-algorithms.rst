@@ -8,6 +8,8 @@ Not all SLAM algorithms fit any kind of observation (sensor data) and produce an
 The following summarizes the SLAM algorithms implemented in MRPT and their associated map and observation types, 
 grouped by input sensors.
 
+The particle filter algorithms behind ``rbpf-slam`` are described in :ref:`tutorial-rbpf-slam`.
+
 - 2D laser scanner `mrpt::obs::CObservation2DRangeScan <class_mrpt_obs_CObservation2DRangeScan.html>`_:
    - To generate 2D occupancy grids (`mrpt::maps::COccupancyGridMap2D <class_mrpt_maps_COccupancyGridMap2D.html>`_) 
      or point clouds (`mrpt::maps::CPointsMap <class_mrpt_maps_CPointsMap.html>`_).
