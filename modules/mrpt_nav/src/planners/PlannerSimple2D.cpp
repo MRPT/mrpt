@@ -315,10 +315,27 @@ std::optional<std::deque<math::TPoint2D>> PlannerSimple2D::computePath(
   };
   if (!isInsideGrid(origin) || !isInsideGrid(target)) return std::nullopt;
 
-  // Special case: origin and target in the same cell:
-  if (theMap.x2idx(origin.x) == theMap.x2idx(target.x) &&
-      theMap.y2idx(origin.y) == theMap.y2idx(target.y))
+  // Special case: origin and target in the same cell. Use the same criterion
+  // as the wave-front search below, where a target can only be reached if no
+  // obstacle lies closer than the obstacle enlargement (robotRadius):
+  const int target_cx = theMap.x2idx(target.x);
+  const int target_cy = theMap.y2idx(target.y);
+  if (theMap.x2idx(origin.x) == target_cx && theMap.y2idx(origin.y) == target_cy)
   {
+    const int obsEnlargement = static_cast<int>(ceil(robotRadius / theMap.getResolution()));
+    const int r = std::max(0, obsEnlargement - 1);
+    for (int cy = std::max(0, target_cy - r);
+         cy <= std::min(static_cast<int>(theMap.getSizeY()) - 1, target_cy + r); cy++)
+    {
+      for (int cx = std::max(0, target_cx - r);
+           cx <= std::min(static_cast<int>(theMap.getSizeX()) - 1, target_cx + r); cx++)
+      {
+        if (theMap.getCell(cx, cy) <= occupancyThreshold)
+        {
+          return std::nullopt;
+        }
+      }
+    }
     path.emplace_back(target.x, target.y);
     return path;
   }

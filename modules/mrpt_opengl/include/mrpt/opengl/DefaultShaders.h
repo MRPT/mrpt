@@ -27,6 +27,7 @@ struct DefaultShaderID
   // Regular geometric elements:
   static constexpr shader_id_t POINTS = 0;
   static constexpr shader_id_t WIREFRAME = 1;
+  /// Not used by the renderer: text is drawn with the triangle and line shaders
   static constexpr shader_id_t TEXT = 2;
   static constexpr shader_id_t POINTS_HIDE_BACK_FACING = 3;
   /// Lines wider than 1 pixel, drawn as instanced screen-space quads

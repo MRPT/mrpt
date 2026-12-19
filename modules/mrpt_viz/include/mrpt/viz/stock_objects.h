@@ -18,34 +18,34 @@
 namespace mrpt::viz
 {
 /** A collection of pre-built 3D objects for quick insertion in
- * opengl::Scene objects.
+ * mrpt::viz::Scene objects.
  * \ingroup mrpt_viz_grp
  */
 namespace stock_objects
 {
 /** Returns a representation of Rhodon.
- *  The generated object must be inserted in a opengl::Scene or
- * opengl::CSetOfObjects.
+ *  The generated object must be inserted in a mrpt::viz::Scene or
+ * mrpt::viz::CSetOfObjects.
  * ![mrpt::viz::stock_objects::RobotRhodon()](preview_stock_objects_RobotRhodon.png)
  */
 CSetOfObjects::Ptr RobotRhodon();
 
 /** Returns a representation of RobotGiraff.
- *  The generated object must be inserted in a opengl::Scene or
- * opengl::CSetOfObjects.
+ *  The generated object must be inserted in a mrpt::viz::Scene or
+ * mrpt::viz::CSetOfObjects.
  */
 CSetOfObjects::Ptr RobotGiraff();
 
 /** Returns a representation of a Pioneer II mobile base.
- *  The generated object must be inserted in a opengl::Scene or
- * opengl::CSetOfObjects.
+ *  The generated object must be inserted in a mrpt::viz::Scene or
+ * mrpt::viz::CSetOfObjects.
  * ![mrpt::viz::stock_objects::RobotPioneer()](preview_stock_objects_RobotPioneer.png)
  */
 CSetOfObjects::Ptr RobotPioneer();
 
 /** Returns three arrows representing a X,Y,Z 3D corner.
- *  The generated object must be inserted in a opengl::Scene or
- * opengl::CSetOfObjects.
+ *  The generated object must be inserted in a mrpt::viz::Scene or
+ * mrpt::viz::CSetOfObjects.
  * \sa CornerXYZSimple, CornerXYSimple, CornerXYZEye
  * ![mrpt::viz::stock_objects::CornerXYZ()](preview_stock_objects_CornerXYZ.png)
  */
@@ -56,8 +56,8 @@ CSetOfObjects::Ptr CornerXYZ(float scale = 1.0);
  * placed.
  *  This is useful if you want to place this object with the same position and
  * orientation of a camera.
- *  The generated object must be inserted in a opengl::Scene or
- * opengl::CSetOfObjects.
+ *  The generated object must be inserted in a mrpt::viz::Scene or
+ * mrpt::viz::CSetOfObjects.
  * \sa CornerXYZSimple, CornerXYSimple
  * ![mrpt::viz::stock_objects::CornerXYZ()](preview_stock_objects_CornerXYZ.png)
  */
@@ -67,8 +67,8 @@ CSetOfObjects::Ptr CornerXYZEye();
  * instead of complex arrows for faster rendering than CornerXYZ).
  * \param scale Length of each axis line.
  * \param lineWidth Width of the lines, in pixels.
- *  The generated object must be inserted in a opengl::Scene or
- * opengl::CSetOfObjects.
+ *  The generated object must be inserted in a mrpt::viz::Scene or
+ * mrpt::viz::CSetOfObjects.
  * \sa CornerXYZ, CornerXYSimple
  * ![mrpt::viz::stock_objects::CornerXYZSimple()](preview_stock_objects_CornerXYZSimple.png)
  */
@@ -78,37 +78,37 @@ CSetOfObjects::Ptr CornerXYZSimple(float scale = 1.0, float lineWidth = 1.0);
  * render).
  * \param scale Length of each axis line.
  * \param lineWidth Width of the lines, in pixels.
- *  The generated object must be inserted in a opengl::Scene or
- * opengl::CSetOfObjects.
+ *  The generated object must be inserted in a mrpt::viz::Scene or
+ * mrpt::viz::CSetOfObjects.
  * \sa CornerXYZSimple, CornerXYZ, CornerXYZEye
  * ![mrpt::viz::stock_objects::CornerXYSimple()](preview_stock_objects_CornerXYSimple.png)
  */
 CSetOfObjects::Ptr CornerXYSimple(float scale = 1.0, float lineWidth = 1.0);
 
 /** Returns a simple 3D model of a PointGrey Bumblebee stereo camera.
- *  The generated object must be inserted in a opengl::Scene or
- * opengl::CSetOfObjects.
+ *  The generated object must be inserted in a mrpt::viz::Scene or
+ * mrpt::viz::CSetOfObjects.
  * ![mrpt::viz::stock_objects::BumblebeeCamera()](preview_stock_objects_BumblebeeCamera.png)
  */
 CSetOfObjects::Ptr BumblebeeCamera();
 
 /** Returns a simple 3D model of a Hokuyo URG scanner.
- *  The generated object must be inserted in a opengl::Scene or
- * opengl::CSetOfObjects.
+ *  The generated object must be inserted in a mrpt::viz::Scene or
+ * mrpt::viz::CSetOfObjects.
  * ![mrpt::viz::stock_objects::Hokuyo_URG()](preview_stock_objects_Hokuyo_URG.png)
  */
 CSetOfObjects::Ptr Hokuyo_URG();
 
 /** Returns a simple 3D model of a Hokuyo UTM scanner.
- *  The generated object must be inserted in a opengl::Scene or
- * opengl::CSetOfObjects.
+ *  The generated object must be inserted in a mrpt::viz::Scene or
+ * mrpt::viz::CSetOfObjects.
  * ![mrpt::viz::stock_objects::Hokuyo_UTM()](preview_stock_objects_Hokuyo_UTM.png)
  */
 CSetOfObjects::Ptr Hokuyo_UTM();
 
 /** Returns a simple 3D model of a househam sprayer.
- *  The generated object must be inserted in a opengl::Scene or
- * opengl::CSetOfObjects.
+ *  The generated object must be inserted in a mrpt::viz::Scene or
+ * mrpt::viz::CSetOfObjects.
  * ![mrpt::viz::stock_objects::Househam_Sprayer()](preview_stock_objects_Househam_Sprayer.png)
  */
 CSetOfObjects::Ptr Househam_Sprayer();

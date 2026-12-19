@@ -567,6 +567,43 @@ TEST(CustomizableObsViz, Obs3DScanToViz)
   EXPECT_EQ(pnts->size(), 4u);
 }
 
+TEST(CustomizableObsViz, Obs3DScanToVizKeepsImageColors)
+{
+  constexpr int W = 16;
+  constexpr int H = 12;
+  auto obs = CObservation3DRangeScan::Create();
+  obs->hasRangeImage = true;
+  obs->rangeUnits = 1e-3f;
+  obs->rangeImage_setSize(H, W);
+  obs->rangeImage.fill(2000);
+  obs->cameraParams.ncols = W;
+  obs->cameraParams.nrows = H;
+  obs->cameraParams.setIntrinsicParamsFromValues(20.0, 20.0, 7.5, 5.5);
+  obs->cameraParamsIntensity = obs->cameraParams;
+
+  // Same size and pose as the depth camera: each point takes its pixel color.
+  const mrpt::img::TColor color(10, 20, 30);
+  obs->hasIntensityImage = true;
+  obs->intensityImage = mrpt::img::CImage(W, H, mrpt::img::CH_RGB);
+  obs->intensityImage.filledRectangle({0, 0}, {W - 1, H - 1}, color);
+
+  VisualizationParameters p;
+  ASSERT_TRUE(p.colorFromRGBimage);
+  mrpt::viz::CSetOfObjects out;
+  obs3Dscan_to_viz(obs, p, out);
+
+  auto pnts = out.getByClass<mrpt::viz::CPointCloudColoured>();
+  ASSERT_TRUE(pnts);
+  ASSERT_EQ(pnts->size(), static_cast<size_t>(W * H));
+  for (size_t i = 0; i < pnts->size(); i++)
+  {
+    const auto c = pnts->getPointColor(i);
+    EXPECT_EQ(c.R, color.R) << "point " << i;
+    EXPECT_EQ(c.G, color.G) << "point " << i;
+    EXPECT_EQ(c.B, color.B) << "point " << i;
+  }
+}
+
 TEST(CustomizableObsViz, ObsVelodyneToViz)
 {
   auto obs = CObservationVelodyneScan::Create();

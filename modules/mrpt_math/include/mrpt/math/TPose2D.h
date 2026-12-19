@@ -218,6 +218,11 @@ struct TPose2D :
   }
 };
 
+/** Unary ⊖ operator: returns the SE(2) group inverse T^{-1}, with phi wrapped
+ *  to [-pi,pi]. Note: this is **not** the elementwise negation of (x,y,phi).
+ *  \sa mrpt::poses::CPose2D::inverse() */
+TPose2D operator-(const TPose2D& p);
+
 /** Exact comparison between 2D poses, taking possible cycles into account */
 inline bool operator==(const TPose2D& p1, const TPose2D& p2)
 {

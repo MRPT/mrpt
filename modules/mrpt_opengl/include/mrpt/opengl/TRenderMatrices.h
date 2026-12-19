@@ -128,7 +128,8 @@ struct TRenderMatrices
    * Replacement for obsolete: gluPerspective() and glOrtho() */
   void computeProjectionMatrix(float zmin, float zmax);
 
-  /** Updates light_pv (single shadow map, legacy) */
+  /** Updates light_pv (single shadow map, legacy). Not used by the
+   * renderer, see computeCascadedLightProjectionMatrices() */
   void computeLightProjectionMatrix(float zmin, float zmax, const mrpt::viz::TLightParameters& lp);
 
   /** Computes cascaded shadow map light projection matrices using PSSM.

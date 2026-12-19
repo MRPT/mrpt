@@ -19,6 +19,8 @@
 #include <mrpt/obs/CObservationRange.h>
 #include <mrpt/serialization/CArchive.h>
 
+#include <vector>
+
 using namespace mrpt;
 using namespace mrpt::maps;
 using namespace mrpt::obs;
@@ -93,8 +95,7 @@ bool COccupancyGridMap2D::internal_insertObservation(
     unsigned int decimation = insertionOptions.decimation;
 
     // Check the altitude of the map (if feature enabled!)
-    if (insertionOptions.useMapAltitude &&
-        std::fabs(insertionOptions.mapAltitude - sensorPose3D.z()) > 0.001)
+    if (!isAtMapAltitude(sensorPose3D.z()))
     {
       reallyInsert = false;
     }
@@ -167,7 +168,7 @@ bool COccupancyGridMap2D::internal_insertObservation(
         new_y_max = py;
         new_y_min = py;
 
-        // Compute scan endpoints. Use index-based access — pointer
+        // Compute scan endpoints. Use index-based access: pointer
         // arithmetic with stride K was the source of a SEGFAULT when
         // K > 1 caused out-of-bounds writes:
         for (idx = 0; idx < nRanges; idx += K)
@@ -807,99 +808,95 @@ bool COccupancyGridMap2D::internal_insertObservation(
   else if (IS_CLASS(obs, CObservationRange))
   {
     const auto& o = dynamic_cast<const CObservationRange&>(obs);
-    const CPose3D spose = o.getSensorPose();
-    CPose3D sensorPose3D = robotPose3D + spose;
-    CPose2D laserPose(sensorPose3D);
 
-    // Insert only HORIZONTAL scans, since the grid is supposed to
-    //  be a horizontal representation of space.
-    bool reallyInsert = true;
-    unsigned int decimation = insertionOptions.decimation;
+    // Parameters values:
+    const float maxDistanceInsertion = insertionOptions.maxDistanceInsertion;
+    const bool invalidAsFree = insertionOptions.considerInvalidRangesAsFreeSpace;
+    const int K = m_updateInfoChangeOnly.enabled ? m_updateInfoChangeOnly.laserRaysSkip
+                                                 : insertionOptions.decimation;
+    const size_t nRanges = o.sensedData.size();
 
-    // Check the altitude of the map (if feature enabled!)
-    if (insertionOptions.useMapAltitude &&
-        std::fabs(insertionOptions.mapAltitude - sensorPose3D.z()) > 0.001)
+    // Each reading is a cone centered on the heading of its own sensor:
+    struct TSonarRay
     {
-      reallyInsert = false;
+      float px = 0;  // Sensor position and heading in the map
+      float py = 0;
+      float phi = 0;
+      float R = 0;         // Length of the cone to insert
+      bool valid = false;  // Valid echo: the end of the cone is occupied
+    };
+    std::vector<TSonarRay> rays;
+    rays.reserve(nRanges);
+
+    float last_valid_range = maxDistanceInsertion;
+    for (size_t idx = 0; idx < nRanges; idx += K)
+    {
+      const auto& m = o.sensedData[idx];
+      const CPose3D sensorPose3D = robotPose3D + CPose3D(m.sensorPose);
+
+      // Check the altitude of the map (if feature enabled!)
+      if (!isAtMapAltitude(sensorPose3D.z()))
+      {
+        continue;
+      }
+
+      TSonarRay r;
+      r.px = d2f(sensorPose3D.x());
+      r.py = d2f(sensorPose3D.y());
+      r.phi = d2f(sensorPose3D.yaw());
+      r.valid = m.sensedDistance < maxDistanceInsertion;
+      if (r.valid)
+      {
+        r.R = m.sensedDistance;
+        last_valid_range = m.sensedDistance;
+      }
+      else if (invalidAsFree)
+      {
+        r.R = min(maxDistanceInsertion, 0.5f * last_valid_range);
+      }
+      rays.push_back(r);
     }
-    if (reallyInsert)
+
+    if (insertionOptions.useMapAltitude && rays.empty())
     {
-      // ---------------------------------------------
-      //		Insert the scan as simple rays:
-      // ---------------------------------------------
+      return false;  // No sensor at the altitude of this map
+    }
 
-      // int		/*cx,cy,*/ N =  o.sensedData.size();
-      float px, py;
-      float A, dAK;
-
-      // Parameters values:
-      const float maxDistanceInsertion = insertionOptions.maxDistanceInsertion;
-      const bool invalidAsFree = insertionOptions.considerInvalidRangesAsFreeSpace;
-      float new_x_max, new_x_min;
-      float new_y_max, new_y_min;
-      float last_valid_range = maxDistanceInsertion;
-
-      int K = m_updateInfoChangeOnly.enabled ? m_updateInfoChangeOnly.laserRaysSkip : decimation;
-      size_t idx, nRanges = o.sensedData.size();
-      float curRange = 0;
-
-      // Start position:
-      px = d2f(laserPose.x());
-      py = d2f(laserPose.y());
-
+    if (!rays.empty())
+    {
 #if defined(_DEBUG)
-      MRPT_CHECK_NORMAL_NUMBER(px);
-      MRPT_CHECK_NORMAL_NUMBER(py);
+      for (const auto& r : rays)
+      {
+        MRPT_CHECK_NORMAL_NUMBER(r.px);
+        MRPT_CHECK_NORMAL_NUMBER(r.py);
+      }
 #endif
       // ---------------------------------
       //  		Widen rays
       // Algorithm in:
       // https://www.mrpt.org/tutorials/programming/maps-for-localization-slam-map-building/occupancy_grids/
       // ---------------------------------
-      A = d2f(laserPose.phi());
-      dAK = 0;
+      const float dA_2 = 0.5f * o.sensorConeAperture;
 
-      // The grid must contain the sensor too, not only the ray endpoints:
-      new_x_max = px;
-      new_x_min = px;
-      new_y_max = py;
-      new_y_min = py;
-
-      last_valid_range = maxDistanceInsertion;
-
-      for (idx = 0; idx < nRanges; idx += K)
+      // The grid must contain the sensors and the whole cones:
+      float new_x_max = rays[0].px;
+      float new_x_min = rays[0].px;
+      float new_y_max = rays[0].py;
+      float new_y_min = rays[0].py;
+      for (const auto& r : rays)
       {
-        float scanPoint_x, scanPoint_y;
-        if (o.sensedData[idx].sensedDistance < maxDistanceInsertion)
+        for (const float a : {r.phi - dA_2, r.phi + dA_2})
         {
-          curRange = o.sensedData[idx].sensedDistance;
-          float R = min(maxDistanceInsertion, curRange);
-
-          scanPoint_x = px + std::cos(A) * R;
-          scanPoint_y = py + std::sin(A) * R;
-          last_valid_range = curRange;
-        }
-        else
-        {
-          if (invalidAsFree)
+          for (const float R : {0.0f, r.R})
           {
-            float R = min(maxDistanceInsertion, 0.5f * last_valid_range);
-            scanPoint_x = px + std::cos(A) * R;
-            scanPoint_y = py + std::sin(A) * R;
-          }
-          else
-          {
-            scanPoint_x = px;
-            scanPoint_y = py;
+            const float x = r.px + std::cos(a) * R;
+            const float y = r.py + std::sin(a) * R;
+            new_x_max = max(new_x_max, x);
+            new_x_min = min(new_x_min, x);
+            new_y_max = max(new_y_max, y);
+            new_y_min = min(new_y_min, y);
           }
         }
-        A += dAK;
-
-        // Adjust bounding box:
-        new_x_max = max(new_x_max, scanPoint_x);
-        new_x_min = min(new_x_min, scanPoint_x);
-        new_y_max = max(new_y_max, scanPoint_y);
-        new_y_min = min(new_y_min, scanPoint_y);
       }
 
       // Add an extra margin:
@@ -948,44 +945,18 @@ bool COccupancyGridMap2D::internal_insertObservation(
       cellType* theMapArray = &m_map[0];
       unsigned theMapSize_x = m_size_x;
 
-      // int  cx0 = x2idx(px);		// Remember: This must be after the
-      // resizeGrid!!
-      // int  cy0 = y2idx(py);
-
       // Now go and insert the triangles of each beam:
       // -----------------------------------------------
-      A = d2f(laserPose.phi()) - 0.5f * o.sensorConeAperture;
-      dAK = 0;
-
-      // Insert the rays:
-      // ------------------------------------------
       // Vertices of the triangle: In meters
       TLocalPoint P0, P1, P2, P1b;
 
-      last_valid_range = maxDistanceInsertion;
-
-      const float dA_2 = 0.5f * o.sensorConeAperture;
-      for (idx = 0; idx < nRanges; idx += K, A += dAK)
+      for (const auto& r : rays)
       {
-        float theR;  // The range of this beam
-        if (o.sensedData[idx].sensedDistance < maxDistanceInsertion)
-        {
-          curRange = o.sensedData[idx].sensedDistance;
-          last_valid_range = curRange;
-          theR = min(maxDistanceInsertion, curRange);
-        }
-        else
-        {
-          // Invalid range:
-          if (invalidAsFree)
-          {
-            theR = min(maxDistanceInsertion, 0.5f * last_valid_range);
-          }
-          else
-          {
-            continue;  // Nothing to do
-          }
-        }
+        const float px = r.px;
+        const float py = r.py;
+        const float A = r.phi;
+
+        float theR = r.R;  // The range of this beam
         if (theR < m_resolution)
         {
           continue;  // Range must be larger than a cell...
@@ -1230,7 +1201,7 @@ bool COccupancyGridMap2D::internal_insertObservation(
         //  - It was a valid ray, and
         //  - The ray was not truncated
         // ----------------------------------------------------
-        if (o.sensedData[idx].sensedDistance < maxDistanceInsertion)
+        if (r.valid)
         {
           theR += m_resolution;
 
@@ -1298,13 +1269,9 @@ bool COccupancyGridMap2D::internal_insertObservation(
         }  // end if we must set occupied cells
 
       }  // End of each range
-
-      return true;
-    }  // end reallyInsert
-    else
-    {
-      return false;
     }
+
+    return true;
   }
   else
   {

@@ -17,8 +17,11 @@
 // the small sample datasets in mrpt_data/datasets/.
 
 #include <gtest/gtest.h>
+#include <mrpt/img/CImage.h>
+#include <mrpt/io/CCompressedInputStream.h>
 #include <mrpt/io/CCompressedOutputStream.h>
 #include <mrpt/obs/CActionCollection.h>
+#include <mrpt/obs/CObservationImage.h>
 #include <mrpt/obs/CSensoryFrame.h>
 #include <mrpt/serialization/CArchive.h>
 #include <mrpt/system/filesystem.h>
@@ -570,6 +573,66 @@ TEST_F(RawlogEditCLITest, Externalize_NoConvertibleObservations)
   EXPECT_EQ(r.exitCode, 0);
   EXPECT_TRUE(mrpt::system::fileExists(out));
   EXPECT_TRUE(mrpt::system::directoryExists(m_tempDir + "/externalized_Images"));
+}
+
+namespace
+{
+// Writes a rawlog with one image observation, stored in the external file
+// `extFile` (relative to the `<rawlog>_Images` directory), and creates that
+// file unless `createFile` is false.
+void writeRawlogWithExternalImage(
+    const std::string& rawlogFile, const std::string& extFile, bool createFile)
+{
+  const std::string imgDir = rawlogFile.substr(0, rawlogFile.size() - 7) + "_Images";
+  ASSERT_TRUE(mrpt::system::createDirectory(imgDir));
+  if (createFile)
+  {
+    mrpt::img::CImage im(4, 3, mrpt::img::CH_RGB);
+    im.filledRectangle({0, 0}, {3, 2}, mrpt::img::TColor(1, 2, 3));
+    ASSERT_TRUE(im.saveToFile(imgDir + "/" + extFile));
+  }
+  auto obs = mrpt::obs::CObservationImage::Create();
+  obs->sensorLabel = "CAM";
+  obs->timestamp = mrpt::Clock::now();
+  obs->image.setExternalStorage(extFile);
+
+  mrpt::io::CCompressedOutputStream f(rawlogFile);
+  auto arch = mrpt::serialization::archiveFrom(f);
+  arch << obs;
+}
+}  // namespace
+
+TEST_F(RawlogEditCLITest, Externalize_CopiesAlreadyExternalImages)
+{
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlogWithExternalImage(in, "ext_img.png", true);
+
+  const auto out = m_tempDir + "/ext_out.rawlog";
+  const auto r = run({"--externalize", "-i", in, "-o", out, "-q"});
+  ASSERT_EQ(r.exitCode, 0) << r.output;
+
+  // The image is copied with the same name, so the output reference is valid:
+  const auto outImgDir = m_tempDir + "/ext_out_Images";
+  EXPECT_TRUE(mrpt::system::fileExists(outImgDir + "/ext_img.png"));
+
+  mrpt::io::CCompressedInputStream f(out);
+  mrpt::serialization::CSerializable::Ptr o;
+  mrpt::serialization::archiveFrom(f) >> o;
+  const auto obs = std::dynamic_pointer_cast<mrpt::obs::CObservationImage>(o);
+  ASSERT_TRUE(obs);
+  ASSERT_TRUE(obs->image.isExternallyStored());
+  EXPECT_EQ(obs->image.getExternalStorageFile(), "ext_img.png");
+}
+
+TEST_F(RawlogEditCLITest, Externalize_MissingExternalImage_Fails)
+{
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlogWithExternalImage(in, "missing_img.png", false);
+
+  const auto out = m_tempDir + "/ext_out.rawlog";
+  const auto r = run({"--externalize", "-i", in, "-o", out, "-q"});
+  EXPECT_NE(r.exitCode, 0);
+  EXPECT_NE(r.output.find("missing_img.png"), std::string::npos) << r.output;
 }
 
 TEST_F(RawlogEditCLITest, DeExternalize_NoExternalReferences)

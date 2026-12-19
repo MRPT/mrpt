@@ -56,6 +56,19 @@ TEST(CConfigFile, SetFileNameReplacesAndParsesContents)
   mrpt::system::deleteFile(fileB);
 }
 
+TEST(CConfigFile, commentAfterAnEmptyValueIsNotTheValue)
+{
+  const std::string tmpFile = mrpt::system::getTempFileName();
+  std::ofstream(tmpFile) << "[s]\nempty =   // just a comment\nfull = 3  // a comment\n";
+
+  {
+    const CConfigFile cfg(tmpFile);
+    EXPECT_EQ(cfg.read_string("s", "empty", "def"), "");
+    EXPECT_EQ(cfg.read_int("s", "full", 0), 3);
+  }
+  mrpt::system::deleteFile(tmpFile);
+}
+
 TEST(CConfigFile, NonExistentFileToleratedOnConstruction)
 {
   // Constructing from a path that doesn't exist yet must not throw: the file

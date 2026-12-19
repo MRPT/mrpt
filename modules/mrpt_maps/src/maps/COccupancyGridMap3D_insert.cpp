@@ -19,10 +19,24 @@
 #include <mrpt/obs/CObservationPointCloud.h>
 #include <mrpt/poses/CPose3D.h>
 
+#include <cmath>
+#include <cstdint>
+
 using namespace mrpt::maps;
 
-// bits to left-shift for fixed-point arithmetic simulation in raytracing.
-static constexpr unsigned FRBITS = 9;
+namespace
+{
+// Bits of the fractional part of the fixed-point voxel coordinates used in
+// ray tracing:
+constexpr int FRBITS = 24;
+constexpr double FR_SCALE = static_cast<double>(int64_t(1) << FRBITS);
+
+// A coordinate as a fixed-point number, in voxel units from the grid origin:
+int64_t toFixedPoint(double coord, double coordMin, double resolution)
+{
+  return static_cast<int64_t>(std::llround((coord - coordMin) / resolution * FR_SCALE));
+}
+}  // namespace
 
 bool COccupancyGridMap3D::internal_insertObservation(
     const mrpt::obs::CObservation& obs, const std::optional<const mrpt::poses::CPose3D>& robotPose)
@@ -77,7 +91,7 @@ void COccupancyGridMap3D::internal_insertObservationScan2D(
 void COccupancyGridMap3D::insertPointCloud(
     const mrpt::math::TPoint3D& sensorPt,
     const mrpt::maps::CPointsMap& pts,
-    const float /*maxValidRange*/,
+    const float maxValidRange,
     const std::optional<poses::CPose3D>& robotPose)
 {
   MRPT_START
@@ -86,13 +100,31 @@ void COccupancyGridMap3D::insertPointCloud(
   const auto& ys = pts.getPointsBufferRef_y();
   const auto& zs = pts.getPointsBufferRef_z();
 
+  const double maxDistanceInsertion = insertionOptions.maxDistanceInsertion;
+
   // Process points one by one as rays:
   for (std::size_t idx = 0; idx < xs.size(); idx += insertionOptions.decimation)
   {
     auto pt = mrpt::math::TPoint3D(xs[idx], ys[idx], zs[idx]);
-    if (robotPose) pt = robotPose->composePoint(pt);
+    if (robotPose)
+    {
+      pt = robotPose->composePoint(pt);
+    }
 
-    insertRay(sensorPt, pt);
+    const mrpt::math::TVector3D ray = pt - sensorPt;
+    const double range = ray.norm();
+
+    // Points beyond maxValidRange are not echoes:
+    bool endIsOccupied = range <= static_cast<double>(maxValidRange);
+
+    // Long rays are truncated, and their end is not an obstacle:
+    if (range >= maxDistanceInsertion)
+    {
+      pt = sensorPt + ray * (maxDistanceInsertion / range);
+      endIsOccupied = false;
+    }
+
+    insertRay(sensorPt, pt, endIsOccupied);
   }
 
   MRPT_END
@@ -115,18 +147,18 @@ void COccupancyGridMap3D::internal_insertObservationScan3D(
   // Shift everything to its proper pose in the global frame:
   pts.changeCoordinatesReference(sensorPose3D);
 
+  // All unprojected points are valid ranges. Note that o.maxRange may be a
+  // limit on depth, not on the distance to the sensor, so it is not used here.
   const auto sensorPt = mrpt::math::TPoint3D(sensorPose3D.asTPose());
-  insertPointCloud(sensorPt, pts, o.maxRange);
+  insertPointCloud(sensorPt, pts);
 
   MRPT_END
 }
 
 void COccupancyGridMap3D::insertRay(
-    const mrpt::math::TPoint3D& sensor, const mrpt::math::TPoint3D& end, bool /*endIsOccupied*/)
+    const mrpt::math::TPoint3D& sensor, const mrpt::math::TPoint3D& end, bool endIsOccupied)
 {
   MRPT_START
-
-  // m_likelihoodCacheOutDated = true;
 
   // the occupied and free probabilities:
   const float maxCertainty = insertionOptions.maxOccupancyUpdateCertainty;
@@ -142,15 +174,28 @@ void COccupancyGridMap3D::insertRay(
   const voxelType logodd_thres_free =
       CLogOddsGridMap3D<voxelType>::CELLTYPE_MAX - logodd_observation_free;
 
+  // Start and end points as fixed-point voxel coordinates, so rays are
+  // traced from and to the actual points, not from voxel corners:
+  const double resXY = m_grid.getResolutionXY();
+  const double resZ = m_grid.getResolutionZ();
+
+  int64_t frCX = toFixedPoint(sensor.x, m_grid.getXMin(), resXY);
+  int64_t frCY = toFixedPoint(sensor.y, m_grid.getYMin(), resXY);
+  int64_t frCZ = toFixedPoint(sensor.z, m_grid.getZMin(), resZ);
+
+  const int64_t frEX = toFixedPoint(end.x, m_grid.getXMin(), resXY);
+  const int64_t frEY = toFixedPoint(end.y, m_grid.getYMin(), resXY);
+  const int64_t frEZ = toFixedPoint(end.z, m_grid.getZMin(), resZ);
+
   // Start: (in cell index units)
-  int cx = m_grid.x2idx(sensor.x);
-  int cy = m_grid.y2idx(sensor.y);
-  int cz = m_grid.z2idx(sensor.z);
+  int cx = static_cast<int>(frCX >> FRBITS);
+  int cy = static_cast<int>(frCY >> FRBITS);
+  int cz = static_cast<int>(frCZ >> FRBITS);
 
   // End: (in cell index units)
-  int trg_cx = m_grid.x2idx(end.x);
-  int trg_cy = m_grid.y2idx(end.y);
-  int trg_cz = m_grid.z2idx(end.z);
+  const int trg_cx = static_cast<int>(frEX >> FRBITS);
+  const int trg_cy = static_cast<int>(frEY >> FRBITS);
+  const int trg_cz = static_cast<int>(frEZ >> FRBITS);
 
   // Skip if totally out of bounds:
   if (m_grid.isOutOfBounds(cx, cy, cz))
@@ -158,38 +203,29 @@ void COccupancyGridMap3D::insertRay(
     return;
   }
   // The occupied cell at the end:
-  updateCell_fast_occupied(
-      trg_cx, trg_cy, trg_cz, logodd_observation_occupied, logodd_thres_occupied);
+  if (endIsOccupied)
+  {
+    updateCell_fast_occupied(
+        trg_cx, trg_cy, trg_cz, logodd_observation_occupied, logodd_thres_occupied);
+  }
 
-  if (!insertionOptions.raytraceEmptyCells) return;  // done!
+  if (!insertionOptions.raytraceEmptyCells)
+  {
+    return;  // done!
+  }
 
-  // Use "fractional integers" to approximate float operations
-  //  during the ray tracing:
-  const int Acx = trg_cx - cx;
-  const int Acy = trg_cy - cy;
-  const int Acz = trg_cz - cz;
+  const int nStepsRay =
+      mrpt::max3(std::abs(trg_cx - cx), std::abs(trg_cy - cy), std::abs(trg_cz - cz));
+  if (!nStepsRay)
+  {
+    return;  // May be...
+  }
 
-  const int Acx_ = std::abs(Acx);
-  const int Acy_ = std::abs(Acy);
-  const int Acz_ = std::abs(Acz);
-
-  const int nStepsRay = mrpt::max3(Acx_, Acy_, Acz_);
-  if (!nStepsRay) return;  // May be...
-
-  const float N_1 = 1.0f / static_cast<float>(nStepsRay);
-
-  // Increments at each raytracing step:
-  const int frAcx =
-      (Acx < 0 ? -1 : +1) * static_cast<int>(round(static_cast<float>(Acx_ << FRBITS) * N_1));
-  const int frAcy =
-      (Acy < 0 ? -1 : +1) * static_cast<int>(round(static_cast<float>(Acy_ << FRBITS) * N_1));
-  const int frAcz =
-      (Acz < 0 ? -1 : +1) * static_cast<int>(round(static_cast<float>(Acz_ << FRBITS) * N_1));
-
-  // fractional integers for the running raytracing point:
-  int frCX = cx << FRBITS;
-  int frCY = cy << FRBITS;
-  int frCZ = cz << FRBITS;
+  // Increments at each raytracing step, which visits the next voxel along the
+  // dominant axis:
+  const int64_t frAcx = (frEX - frCX) / nStepsRay;
+  const int64_t frAcy = (frEY - frCY) / nStepsRay;
+  const int64_t frAcz = (frEZ - frCZ) / nStepsRay;
 
   for (int nStep = 0; nStep < nStepsRay; nStep++)
   {
@@ -199,12 +235,15 @@ void COccupancyGridMap3D::insertRay(
     frCY += frAcy;
     frCZ += frAcz;
 
-    cx = frCX >> FRBITS;
-    cy = frCY >> FRBITS;
-    cz = frCZ >> FRBITS;
+    cx = static_cast<int>(frCX >> FRBITS);
+    cy = static_cast<int>(frCY >> FRBITS);
+    cz = static_cast<int>(frCZ >> FRBITS);
 
     // Already out of bounds?
-    if (m_grid.isOutOfBounds(cx, cy, cz)) break;
+    if (m_grid.isOutOfBounds(cx, cy, cz))
+    {
+      break;
+    }
   }
 
   MRPT_END

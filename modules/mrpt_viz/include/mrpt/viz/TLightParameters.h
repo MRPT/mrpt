@@ -211,11 +211,15 @@ struct TLightParameters
   /** Multiplier from eye distance to the length size of the squared area in
    * which to evaluate shadow casting by the primary directional light.
    * Unitless (meter/meter).
+   * \note Currently unused by the renderer: the cascaded shadow maps are
+   * sized from the camera view frustum (see shadow_max_distance).
    */
   double eyeDistance2lightShadowExtension = 2.0;
 
   /** Minimum extension (in [0,1] ratio of the light distance) of the shadow
-   * map square ortho frustum. */
+   * map square ortho frustum.
+   * \note Currently unused by the renderer, like
+   * eyeDistance2lightShadowExtension. */
   float minimum_shadow_map_extension_ratio = 0.03f;
 
   /** Number of cascaded shadow map splits (1-4). Default 4.

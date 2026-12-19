@@ -81,6 +81,15 @@ class PointCloudAdapter<pcl::PointCloud<pcl::PointXYZ>>
     pcl::PointXYZ& p = m_obj.points[idx];
     p.x = p.y = p.z = std::numeric_limits<float>::quiet_NaN();
   }
+
+  /** Set RGBu8 color of i'th point (ignored: this point type has no color) */
+  void setPointRGBu8(
+      [[maybe_unused]] size_t idx,
+      [[maybe_unused]] const uint8_t r,
+      [[maybe_unused]] const uint8_t g,
+      [[maybe_unused]] const uint8_t b)
+  {
+  }
 };  // end of mrpt::viz::PointCloudAdapter<pcl::PointCloud<pcl::PointXYZ> >
 
 /** Specialization
@@ -134,6 +143,13 @@ class PointCloudAdapter<pcl::PointCloud<pcl::PointXYZRGB>>
     p.y = y;
     p.z = z;
     p.r = p.g = p.b = 255;
+  }
+
+  /** Set Invalid Point */
+  void setInvalidPoint(size_t idx)
+  {
+    pcl::PointXYZRGB& p = m_obj.points[idx];
+    p.x = p.y = p.z = std::numeric_limits<float>::quiet_NaN();
   }
 
   /** Get XYZ_RGBf coordinates of i'th point */

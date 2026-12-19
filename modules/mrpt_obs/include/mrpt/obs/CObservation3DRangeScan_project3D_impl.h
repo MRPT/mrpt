@@ -67,7 +67,9 @@ void range2XYZ_LUT(
     const int H,
     const int W,
     const int decimation,
-    const bool use_rotated_LUT)
+    const bool use_rotated_LUT,
+    std::vector<uint16_t>& idxs_x,
+    std::vector<uint16_t>& idxs_y)
 {
   const size_t WH = W * H;
   const auto& lut = src_obs.get_unproj_lut();
@@ -103,13 +105,12 @@ void range2XYZ_LUT(
   if ((W & 0x07) == 0 && pp.USE_SSE2 && decimation == 1 &&
       mrpt::cpu::supports(mrpt::cpu::feature::SSE2))
     do_project_3d_pointcloud_SSE2(
-        H, W, kxs, kys, kzs, *ri, src_obs.rangeUnits, pca, src_obs.points3D_idxs_x,
-        src_obs.points3D_idxs_y, fp, pp.MAKE_ORGANIZED);
+        H, W, kxs, kys, kzs, *ri, src_obs.rangeUnits, pca, idxs_x, idxs_y, fp, pp.MAKE_ORGANIZED);
   else
 #endif
     do_project_3d_pointcloud(
-        H, W, kxs, kys, kzs, *ri, src_obs.rangeUnits, pca, src_obs.points3D_idxs_x,
-        src_obs.points3D_idxs_y, fp, pp.MAKE_ORGANIZED, decimation);
+        H, W, kxs, kys, kzs, *ri, src_obs.rangeUnits, pca, idxs_x, idxs_y, fp, pp.MAKE_ORGANIZED,
+        decimation);
 
   // Do final traslation, if we were generating points in the vehicle frame:
   if (use_rotated_LUT)
@@ -171,13 +172,25 @@ void unprojectInto(
   ASSERT_(W != 0 && H != 0);
   const size_t WH = W * H;
 
+  // The pixel coordinates of each output point are stored in points3D_idxs_{x,y}, except when
+  // unprojecting into another container while the observation has its own 3D points, which
+  // must be left unchanged:
+  const bool intoItself =
+      static_cast<const void*>(&dest_pointcloud) == static_cast<const void*>(&src_obs);
+  std::vector<uint16_t> tmpIdxsX;
+  std::vector<uint16_t> tmpIdxsY;
+  const bool keepObsPoints = !intoItself && src_obs.hasPoints3D;
+  std::vector<uint16_t>& idxs_x = keepObsPoints ? tmpIdxsX : src_obs.points3D_idxs_x;
+  std::vector<uint16_t>& idxs_y = keepObsPoints ? tmpIdxsY : src_obs.points3D_idxs_y;
+
   const auto decimation = pp.decimation;
   if (pp.decimation == 1)
   {
     // No decimation: one point per range image pixel
 
-    // This is to make sure points3D_idxs_{x,y} have the expected sizes
-    src_obs.resizePoints3DVectors(WH);
+    // This is to make sure the pixel index vectors have the expected sizes
+    idxs_x.resize(WH);
+    idxs_y.resize(WH);
     // Reserve memory for 3D points. It will be later resized again to the
     // actual number of valid points
     pca.resize(WH);
@@ -197,11 +210,12 @@ void unprojectInto(
     ASSERT_(Wd != 0 && Hd != 0);
     const size_t WHd = Wd * Hd;
 
-    src_obs.resizePoints3DVectors(WHd);
+    idxs_x.resize(WHd);
+    idxs_y.resize(WHd);
     pca.resize(WHd);
     if (pp.MAKE_ORGANIZED) pca.setDimensions(Hd, Wd);
   }
-  range2XYZ_LUT<POINTMAP>(pca, src_obs, pp, fp, H, W, decimation, use_rotated_LUT);
+  range2XYZ_LUT<POINTMAP>(pca, src_obs, pp, fp, H, W, decimation, use_rotated_LUT, idxs_x, idxs_y);
 
   // -------------------------------------------------------------
   // Stage 2/3: Project local points into RGB image to get colors
@@ -266,8 +280,8 @@ void unprojectInto(
         if (isDirectCorresp)
         {
           pointWithinImage = true;
-          img_idx_x = src_obs.points3D_idxs_x[i];
-          img_idx_y = src_obs.points3D_idxs_y[i];
+          img_idx_x = idxs_x[i];
+          img_idx_y = idxs_y[i];
         }
         else
         {
@@ -530,25 +544,25 @@ void do_project_3d_pointcloud_SSE2(
           if (fp.rangeMask_min)
           {
             const __m128 Dmin = _mm_load_ps(Dgt_ptr);
-            valid_range_mask = _mm_or_ps(_mm_cmpgt_ps(D, Dmin), _mm_cmpeq_ps(Dmin, D_zeros));
+            valid_range_mask = _mm_or_ps(_mm_cmpge_ps(D, Dmin), _mm_cmpeq_ps(Dmin, D_zeros));
           }
           else
           {
             const __m128 Dmax = _mm_load_ps(Dlt_ptr);
-            valid_range_mask = _mm_or_ps(_mm_cmplt_ps(D, Dmax), _mm_cmpeq_ps(Dmax, D_zeros));
+            valid_range_mask = _mm_or_ps(_mm_cmple_ps(D, Dmax), _mm_cmpeq_ps(Dmax, D_zeros));
           }
           valid_range_mask = _mm_and_ps(valid_range_mask, nz_mask);  // Filter out D=0 points
         }
         else
         {
-          // We have both: D>Dmin and D<Dmax conditions, with XOR to
+          // We have both: D>=Dmin and D<=Dmax conditions, with XOR to
           // optionally invert the selection:
           const __m128 Dmin = _mm_load_ps(Dgt_ptr);
           const __m128 Dmax = _mm_load_ps(Dlt_ptr);
 
-          const __m128 gt_mask = _mm_or_ps(_mm_cmpgt_ps(D, Dmin), _mm_cmpeq_ps(Dmin, D_zeros));
-          const __m128 lt_mask = _mm_or_ps(_mm_cmplt_ps(D, Dmax), _mm_cmpeq_ps(Dmax, D_zeros));
-          // (D>Dmin && D<Dmax) & skip points at zero
+          const __m128 gt_mask = _mm_or_ps(_mm_cmpge_ps(D, Dmin), _mm_cmpeq_ps(Dmin, D_zeros));
+          const __m128 lt_mask = _mm_or_ps(_mm_cmple_ps(D, Dmax), _mm_cmpeq_ps(Dmax, D_zeros));
+          // (D>=Dmin && D<=Dmax) & skip points at zero
           valid_range_mask = _mm_and_ps(nz_mask, _mm_and_ps(gt_mask, lt_mask));
           valid_range_mask = _mm_xor_ps(valid_range_mask, xormask);
           // Add the case of D_min & D_max = 0 (no filtering)
@@ -592,14 +606,19 @@ void do_project_3d_pointcloud_SSE2(
           }
         }
       }
-      else if (MAKE_ORGANIZED)
+      else
       {
         for (int q = 0; q < 4; q++)
         {
-          pca.setInvalidPoint(idx);
-          ++idx;
-          const int actual_c = (c << 2) + q;
-          if (fp.mark_invalid_ranges) rangeImage.coeffRef(r, actual_c) = 0;
+          if (MAKE_ORGANIZED)
+          {
+            pca.setInvalidPoint(idx);
+            ++idx;
+          }
+          if (fp.mark_invalid_ranges)
+          {
+            rangeImage.coeffRef(r, (c << 2) + q) = 0;
+          }
         }
       }
       Du16_ptr += 4;

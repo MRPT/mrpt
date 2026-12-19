@@ -48,10 +48,14 @@ uniform highp vec2 point_shadow_near_far[MAX_SHADOW_POINT_LIGHTS];
 // v_matrix is uploaded per-shader in processRenderQueue
 uniform highp mat4 v_matrix;
 
+// Returns the shadow amount [0,1] of the primary directional light (the first
+// directional light, see TLightParameters::primaryDirectionalDirection()).
+// lightDir is the direction toward that light.
 mediump float ShadowCalculation(
     highp vec3 fragWorldPos,
     mediump vec3 normal,
-    mediump float cam2fragDist)
+    mediump float cam2fragDist,
+    highp vec3 lightDir)
 {
     // Compute view-space depth for cascade selection
     highp float viewDepth = abs((v_matrix * vec4(fragWorldPos, 1.0)).z);
@@ -83,10 +87,10 @@ mediump float ShadowCalculation(
 
     highp float currentDepth = projCoords.z;
 
-    // Shadow bias: normal-dependent term uses NdotL (dot with direction-toward-light = -light_direction).
+    // Shadow bias: normal-dependent term uses NdotL (dot with the direction toward the light).
     // At grazing angles NdotL->0 so bias grows to prevent shadow acne on slanted surfaces.
     highp float bias = shadow_bias + shadow_bias_cam2frag * cam2fragDist +
-                       shadow_bias_normal * (1.0 - max(0.0, dot(normal, -light_direction[0])));
+                       shadow_bias_normal * (1.0 - max(0.0, dot(normal, lightDir)));
 
     // PCF 3x3 with hardware bilinear shadow comparison.
     // Each texture() call does 2x2 bilinear-filtered depth comparison,

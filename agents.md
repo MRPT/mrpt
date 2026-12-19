@@ -224,7 +224,8 @@ mrpt_add_library(
 * **mrpt_imgui**: the shared framework of the ImGui apps (app shell with
   docking, background scene, timeline, image/plot/log panels, file dialogs,
   `AsyncTask`). It links Dear ImGui + ImPlot PUBLIC from `mrpt_imgui_vendor`
-  (static library; both packages are skipped without `libglfw3-dev`). Keep it
+  (static library; without GLFW, configuring the vendor package fails unless
+  `-DMRPT_IMGUI_VENDOR_ENABLE=OFF`, and then both packages are skipped). Keep it
   free of `mrpt_obs`/`mrpt_maps`: per-observation panels belong to the
   registry in `apps/mrpt_apps_gui/imgui-common/` (internal, not installed).
   `renderAsBackground()` draws from an ImGui draw callback straight into the
@@ -254,13 +255,16 @@ mrpt_add_library(
   `CObservation3DRangeScan::unprojectInto()` colors points straight from the
   intensity pixel of each depth pixel only if both cameras coincide and their
   images have the same size; otherwise it projects them, with the intensity lens
-  distortion (feature macro `MRPT_HAS_3DSCAN_INTENSITY_PROJECTION`).
+  distortion (feature macro `MRPT_HAS_3DSCAN_INTENSITY_PROJECTION`). Into
+  another container, it stores each output pixel in `points3D_idxs_{x,y}` only
+  if `hasPoints3D` is false: the observation's own points are never altered.
   GNSS message fields are `#pragma pack(1)`: copy them before binding them to a
   reference (e.g. in `EXPECT_EQ`), or they crash on armhf (Bus error).
 * **mrpt_maps**: `CVoxelMapRGB` / `CColouredOctoMap` color 3D scans via
   `hasRangeImage` + camera intrinsics, not `hasPoints3D` (a hand-built
   `CObservation3DRangeScan` needs `setIntrinsicParamsFromValues()` and a filled
-  `rangeImage`). `CGasConcentrationGridMap2D::build_Gaussian_Wind_Grid()`
+  `rangeImage`); without a range image, `CVoxelMapRGB` inserts the uncolored
+  `points3D_*`. `CGasConcentrationGridMap2D::build_Gaussian_Wind_Grid()`
   caches a LUT file in the current working directory.
   `COccupancyGridMap3D`'s `determineMatching2D()` and `compute3DMatchingRatio()`
   are unimplemented and throw; it has no observation likelihood

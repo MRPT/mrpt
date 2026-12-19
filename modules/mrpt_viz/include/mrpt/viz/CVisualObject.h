@@ -121,7 +121,7 @@ void notifySceneStructureChange();
  *color information (triangle sets,...)
  * - Shininess: See materialShininess(float)
  *
- * See the main class opengl::Scene
+ * See the main class mrpt::viz::Scene
  *
  *
  * RENDERING FLOW
@@ -142,7 +142,16 @@ void notifySceneStructureChange();
  *
  * 3. Rendering proceeds with the updated GPU buffers
  *
- *  \sa opengl::Scene, mrpt::viz
+ * THREAD SAFETY
+ * ===============
+ * The properties of this base class (pose, color, name, material,
+ * visibility...) are protected by an internal mutex, but the setters of
+ * derived classes (e.g. CSphere::setRadius(), CBox::setBoxCorners()) are not
+ * in general. Objects of a scene being rendered in another thread must be
+ * modified only while holding the lock of that scene (e.g.
+ * mrpt::gui::CDisplayWindow3D::get3DSceneAndLock()).
+ *
+ *  \sa mrpt::viz::Scene, mrpt::viz
  * \ingroup mrpt_viz_grp
  */
 class CVisualObject : public mrpt::serialization::CSerializable
@@ -165,7 +174,7 @@ class CVisualObject : public mrpt::serialization::CSerializable
     float materialShininess = 0.2f;
 
     /** Specular exponent for Blinn-Phong lighting (higher = sharper highlight).
-     *  Typical values: 8 (rough), 32 (default, plastic), 128 (metal/mirror). */
+     *  Typical values: 8 (rough), 16 (default), 32 (plastic), 128 (metal/mirror). */
     float materialSpecularExponent = 16.0f;
 
     /** Emissive color: light emitted by the object regardless of scene
@@ -374,7 +383,8 @@ class CVisualObject : public mrpt::serialization::CSerializable
   }
 
   /** Blinn-Phong specular exponent. Higher values produce a smaller, sharper
-   *  specular highlight. Typical values: 8 (rough), 32 (default), 128 (metal).
+   *  specular highlight. Typical values: 8 (rough), 16 (default), 32 (plastic),
+   *  128 (metal).
    */
   float materialSpecularExponent() const
   {
@@ -383,7 +393,8 @@ class CVisualObject : public mrpt::serialization::CSerializable
   }
 
   /** Blinn-Phong specular exponent. Higher values produce a smaller, sharper
-   *  specular highlight. Typical values: 8 (rough), 32 (default), 128 (metal).
+   *  specular highlight. Typical values: 8 (rough), 16 (default), 32 (plastic),
+   *  128 (metal).
    */
   void materialSpecularExponent(float exponent)
   {

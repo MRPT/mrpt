@@ -24,7 +24,7 @@ namespace mrpt::viz
  * will be independent of its orientation or shadows cast on it.
  * This can be changed calling enableLighting(true)
  *
- *  \sa opengl::Scene
+ *  \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CTexturedPlane :

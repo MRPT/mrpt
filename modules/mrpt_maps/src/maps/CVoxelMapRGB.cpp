@@ -120,13 +120,53 @@ bool CVoxelMapRGB::internal_insertObservation_3DScan(
 {
   mrpt::maps::CGenericPointsMap colPts;
 
-  mrpt::obs::T3DPointsProjectionParams pp;
-  pp.takeIntoAccountSensorPoseOnRobot = true;
-  pp.robotPoseInTheWorld = robotPose;
+  // Colors are only available when unprojecting a range image with an
+  // intensity image:
+  bool hasColors = false;
 
-  // remove const (keep walking...)
-  auto& oobs = const_cast<mrpt::obs::CObservation3DRangeScan&>(obs);
-  oobs.unprojectInto(colPts, pp);
+  if (obs.hasRangeImage)
+  {
+    mrpt::obs::T3DPointsProjectionParams pp;
+    pp.takeIntoAccountSensorPoseOnRobot = true;
+    pp.robotPoseInTheWorld = robotPose;
+
+    hasColors = obs.hasIntensityImage;
+    if (hasColors)
+    {
+      // unprojectInto() only fills in colors if the map has these fields:
+      colPts.registerField_float(CPointsMap::POINT_FIELD_COLOR_Rf);
+      colPts.registerField_float(CPointsMap::POINT_FIELD_COLOR_Gf);
+      colPts.registerField_float(CPointsMap::POINT_FIELD_COLOR_Bf);
+    }
+
+    // remove const (keep walking...)
+    auto& oobs = const_cast<mrpt::obs::CObservation3DRangeScan&>(obs);
+    oobs.unprojectInto(colPts, pp);
+  }
+  else if (obs.hasPoints3D)
+  {
+    // Use the existing points, given wrt the sensor:
+    obs.load();  // in case they are externally stored
+    const mrpt::poses::CPose3D sensorPose =
+        robotPose ? (*robotPose + obs.sensorPose) : obs.sensorPose;
+    const size_t n = obs.points3D_x.size();
+    colPts.reserve(n);
+    for (size_t i = 0; i < n; i++)
+    {
+      const float lx = obs.points3D_x[i];
+      const float ly = obs.points3D_y[i];
+      const float lz = obs.points3D_z[i];
+      if (lx == 0 && ly == 0 && lz == 0)
+      {
+        continue;  // invalid point, by convention
+      }
+      float gx = 0;
+      float gy = 0;
+      float gz = 0;
+      sensorPose.composePoint(lx, ly, lz, gx, gy, gz);
+      colPts.insertPointFast(gx, gy, gz);
+    }
+  }
 
   if (colPts.empty())
   {
@@ -171,6 +211,11 @@ bool CVoxelMapRGB::internal_insertObservation_3DScan(
 
     // Update occupancy:
     updateCell_fast_occupied(cell, logodd_observation_occupied, logodd_thres_occupied);
+
+    if (!hasColors)
+    {
+      continue;
+    }
 
     // and merge color:
     mrpt::img::TColorf colF;

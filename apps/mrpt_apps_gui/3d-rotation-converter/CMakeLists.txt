@@ -13,7 +13,7 @@ find_package(mrpt_gui REQUIRED)
 
 # This app requires nanogui (part of mrpt_gui). Skip if not available.
 if(NOT TARGET mrpt_nanogui AND NOT TARGET mrpt::mrpt_nanogui)
-  message(STATUS "nanogui not available — skipping ${PROJECT_NAME}")
+  message(STATUS "nanogui not available: skipping ${PROJECT_NAME}")
   return()
 endif()
 

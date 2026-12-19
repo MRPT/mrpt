@@ -30,6 +30,19 @@ TEST(CConfigFileMemory, readwrite)
   EXPECT_STREQ("final", first.read_string(a, b, b).c_str());
 }
 
+TEST(CConfigFileMemory, commentAfterAnEmptyValueIsNotTheValue)
+{
+  mrpt::config::CConfigFileMemory cfg("[s]\nempty =   // just a comment\nfull = 3  // a comment\n");
+  EXPECT_EQ(cfg.read_string("s", "empty", "def"), "");
+  EXPECT_EQ(cfg.read_int("s", "full", 0), 3);
+
+  // Text round trip of an empty value written with a comment:
+  mrpt::config::CConfigFileMemory cfg2;
+  cfg2.write("s", "key", std::string(), 10, 20, "comment");
+  const mrpt::config::CConfigFileMemory cfg3(cfg2.getContent());
+  EXPECT_EQ(cfg3.read_string("s", "key", "def"), "");
+}
+
 TEST(CConfigFileMemory, Sections)
 {
   mrpt::config::CConfigFileMemory second;

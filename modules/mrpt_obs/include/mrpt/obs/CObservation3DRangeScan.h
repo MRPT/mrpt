@@ -227,6 +227,11 @@ class CObservation3DRangeScan : public CObservation
    * \note For multi-return sensors, only the layer specified in
    * T3DPointsProjectionParams::layer will be unprojected.
    *
+   * \note When unprojecting into a container other than this observation, the
+   * pixel coordinates of each output point are stored in \a points3D_idxs_x
+   * and \a points3D_idxs_y, unless this observation has its own 3D points
+   * (\a hasPoints3D=true), which are then left unchanged.
+   *
    * \tparam POINTMAP Supported maps are all those covered by
    * mrpt::viz::PointCloudAdapter (mrpt::maps::CPointsMap and derived,
    * mrpt::viz::CPointCloudColoured, PCL point clouds,...)
@@ -304,7 +309,9 @@ class CObservation3DRangeScan : public CObservation
    * detected by the camera. \sa resizePoints3DVectors */
   std::vector<float> points3D_x, points3D_y, points3D_z;
   /** If hasPoints3D=true, the (x,y) pixel coordinates for each (X,Y,Z) point
-   * in \a points3D_x, points3D_y, points3D_z */
+   * in \a points3D_x, points3D_y, points3D_z.
+   * If hasPoints3D=false, unprojectInto() into another container stores here
+   * the pixel coordinates of each output point. */
   std::vector<uint16_t> points3D_idxs_x, points3D_idxs_y;  //!<
 
   /** Use this method instead of resizing all three \a points3D_x, \a
@@ -455,8 +462,11 @@ class CObservation3DRangeScan : public CObservation
   /** true means the field intensityImage contains valid data */
   bool hasIntensityImage{false};
 
-  /** If hasIntensityImage=true, a color or gray-level intensity image of the
-   * same size than "rangeImage" */
+  /** If hasIntensityImage=true, a color or gray-level intensity image. It may
+   * have a different size than \a rangeImage: unprojectInto() colors points by
+   * projecting them into this image with \a cameraParamsIntensity and \a
+   * relativePoseIntensityWRTDepth, unless both cameras coincide and both images
+   * have the same size (then each point takes the color of its own pixel). */
   mrpt::img::CImage intensityImage;
 
   /** The source of the intensityImage; typically the visible channel \sa

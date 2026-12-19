@@ -87,6 +87,50 @@ mrpt::serialization::CArchive& operator<<(
   return out;
 }
 
+/** Write operator for fixed-size matrices of integer types. The format is:
+ * the number of rows and columns (as uint32_t), then all elements in row-major
+ * order. */
+template <
+    typename T,
+    mrpt::math::matrix_dim_t NROWS,
+    mrpt::math::matrix_dim_t NCOLS,
+    std::enable_if_t<
+        std::is_integral_v<T> && !std::is_same_v<T, bool> &&
+            mrpt::serialization::is_simple_type<T>::value,
+        int> = 0>
+mrpt::serialization::CArchive& operator<<(
+    mrpt::serialization::CArchive& out, const CMatrixFixed<T, NROWS, NCOLS>& M)
+{
+  out.WriteAs<uint32_t>(NROWS).WriteAs<uint32_t>(NCOLS);
+  out.WriteBufferFixEndianness<T>(M.data(), static_cast<size_t>(NROWS * NCOLS));
+  return out;
+}
+
+/** Read operator for fixed-size matrices of integer types. The format is that
+ * of the corresponding write operator. */
+template <
+    typename T,
+    mrpt::math::matrix_dim_t NROWS,
+    mrpt::math::matrix_dim_t NCOLS,
+    std::enable_if_t<
+        std::is_integral_v<T> && !std::is_same_v<T, bool> &&
+            mrpt::serialization::is_simple_type<T>::value,
+        int> = 0>
+mrpt::serialization::CArchive& operator>>(
+    mrpt::serialization::CArchive& in, CMatrixFixed<T, NROWS, NCOLS>& M)
+{
+  const auto nRows = in.ReadAs<uint32_t>();
+  const auto nCols = in.ReadAs<uint32_t>();
+  ASSERTMSG_(
+      nRows == static_cast<uint32_t>(NROWS) && nCols == static_cast<uint32_t>(NCOLS),
+      mrpt::format(
+          "Size mismatch: deserialized is %ux%u, expected is %ux%u", static_cast<unsigned>(nRows),
+          static_cast<unsigned>(nCols), static_cast<unsigned>(NROWS),
+          static_cast<unsigned>(NCOLS)));
+  in.ReadBufferFixEndianness<T>(M.data(), static_cast<size_t>(NROWS * NCOLS));
+  return in;
+}
+
 /** @} */  // end MRPT matrices stream operators
 
 /** @name Binary serialization of symmetric matrices

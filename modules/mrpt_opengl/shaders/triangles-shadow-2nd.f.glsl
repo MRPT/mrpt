@@ -47,6 +47,7 @@ void main()
     mediump vec3 totalDiffuse = ao * light_ambient * ambientColor;
     mediump vec3 totalSpecular = vec3(0.0);
 
+    bool primaryLightFound = false;
     for (int i = 0; i < num_lights; i++)
     {
         highp vec3 lightDir;
@@ -82,11 +83,13 @@ void main()
         // leave bright highlights on surfaces they barely light:
         mediump float specular_factor = diff * specAmount * materialSpecular * light_specular[i];
 
-        // Shadows: the primary directional light (index 0), and point/spot
+        // Shadows: the primary directional light (the first directional one,
+        // which the cascaded shadow maps are rendered for), and point/spot
         // lights with a cube shadow map
         mediump float shadowFactor = 1.0;
-        if (i == 0 && light_type[i] == 0) {
-            mediump float shadow = ShadowCalculation(frag_position, normal, cam2fragDist);
+        if (light_type[i] == 0 && !primaryLightFound) {
+            primaryLightFound = true;
+            mediump float shadow = ShadowCalculation(frag_position, normal, cam2fragDist, lightDir);
             shadowFactor = 1.0 - shadow;
         } else if (light_shadow_index[i] >= 0 && diff > 0.0 && attenuation > 0.0) {
             shadowFactor = 1.0 - PointShadowCalculation(i, light_shadow_index[i], frag_position, normal);

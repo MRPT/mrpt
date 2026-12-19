@@ -169,6 +169,7 @@ class COccupancyGridMap3D :
 
   /** Increases the freeness of a ray segment, and the occupancy of the voxel
    * at its end point (unless endIsOccupied=false).
+   * Rays whose `sensor` point is out of the grid are ignored.
    * Normally, users would prefer the higher-level method
    * CMetricMap::insertObservation()
    */
@@ -182,7 +183,11 @@ class COccupancyGridMap3D :
    * \param[in] maxValidRange If a point has larger distance from
    * `sensorCenter` than `maxValidRange`, it will be considered a non-echo,
    * and NO occupied voxel will be created at the end of the segment.
-   * \sa insertionOptions parameters are observed in this method.
+   * \param[in] robotPose If given, the points are transformed with this pose
+   * before inserting them (`sensorCenter` is not).
+   * \sa insertionOptions parameters are observed in this method: rays longer
+   * than TInsertionOptions::maxDistanceInsertion are truncated, without an
+   * occupied voxel at their end.
    */
   void insertPointCloud(
       const mrpt::math::TPoint3D& sensorCenter,
@@ -232,7 +237,9 @@ class COccupancyGridMap3D :
     void saveToConfigFile(
         mrpt::config::CConfigFileBase& target, const std::string& section) const override;
 
-    /** Largest distance at which voxels are updated (Default: 15 meters) */
+    /** Largest distance at which voxels are updated (Default: 15 meters).
+     * Longer rays are truncated at this distance, and their end voxel is not
+     * marked as occupied. */
     float maxDistanceInsertion{15.0f};
     /** A value in the range [0.5,1] used for updating voxel with a Bayesian
      * approach (default 0.65) */

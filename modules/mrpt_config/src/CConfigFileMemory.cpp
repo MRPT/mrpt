@@ -119,7 +119,8 @@ std::string CConfigFileMemory::readString(
   // Remove possible comments: "//"
   std::string ret = aux;
   const size_t pos = ret.find("//");
-  if (pos != string::npos && pos > 0 && isspace(ret[pos - 1]))
+  // (also when the value is empty, i.e. the comment starts the string)
+  if (pos != string::npos && (pos == 0 || isspace(ret[pos - 1])))
   {
     ret = ret.substr(0, pos);
   }

@@ -19,7 +19,7 @@
 namespace mrpt::viz
 {
 /** A line segment
- *  \sa opengl::Scene
+ *  \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CSimpleLine : virtual public CVisualObject, public VisualObjectParams_Lines

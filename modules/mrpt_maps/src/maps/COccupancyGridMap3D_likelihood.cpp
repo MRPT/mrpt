@@ -44,6 +44,8 @@ void COccupancyGridMap3D::TInsertionOptions::loadFromConfigFile(
     int _tmp = iniFile.read_int(section, "decimation", decimation);
     decimation = static_cast<uint16_t>(_tmp);
   }
+  MRPT_LOAD_CONFIG_VAR_CAST(decimation_3d_range, int, uint16_t, iniFile, section);
+  MRPT_LOAD_CONFIG_VAR(raytraceEmptyCells, bool, iniFile, section);
 }
 
 void COccupancyGridMap3D::TInsertionOptions::saveToConfigFile(
@@ -61,4 +63,11 @@ void COccupancyGridMap3D::TInsertionOptions::saveToConfigFile(
       "means use the same than maxOccupancyUpdateCertainty)");
   MRPT_SAVE_CONFIG_VAR_COMMENT(
       decimation, "Specify the decimation of the range scan (default=1: take all)");
+  MRPT_SAVE_CONFIG_VAR_COMMENT(
+      decimation_3d_range,
+      "Decimation of 3D range scans: one point per block of NxN range pixels (default=8)");
+  MRPT_SAVE_CONFIG_VAR_COMMENT(
+      raytraceEmptyCells,
+      "If true, mark the voxels along each ray as free; if false, only update the ray end points "
+      "(default=true)");
 }

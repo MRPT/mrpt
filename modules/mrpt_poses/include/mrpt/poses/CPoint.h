@@ -45,11 +45,13 @@ class CPoint : public CPoseOrPoint<DERIVEDCLASS, DIM>, public mrpt::Stringifyabl
   template <class OTHERCLASS>
   void AddComponents(const OTHERCLASS& b)
   {
-    const int dims =
-        std::min(size_t(DERIVEDCLASS::static_size), size_t(OTHERCLASS::is3DPoseOrPoint() ? 3 : 2));
-    for (int i = 0; i < dims; i++)
+    // Use public accessors, since m_coords may not be accessible from
+    // another pose/point type:
+    derived().m_coords[0] += b.x();
+    derived().m_coords[1] += b.y();
+    if constexpr (DERIVEDCLASS::is_3D_val != 0 && OTHERCLASS::is_3D_val != 0)
     {
-      derived().m_coords[i] += static_cast<const OTHERCLASS*>(&b)->m_coords[i];
+      derived().m_coords[2] += b.z();
     }
   }
 

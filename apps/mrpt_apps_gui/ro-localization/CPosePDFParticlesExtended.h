@@ -78,14 +78,14 @@ class CPosePDFParticlesExtended :
     std::deque<mrpt::maps::CMetricMap*> metricMaps;
 
     /** Parameters for the KLD adaptive sample size algorithm (see Dieter
-     * Fox's papers), which is used only if the CParticleFilter is created
-     * with the "adaptiveSampleSize" flag set to true.
+     * Fox's papers). Currently unused: this class only implements a fixed
+     * number of particles ("adaptiveSampleSize" must be false).
      */
     float KLD_binSize_XY, KLD_binSize_PHI, KLD_delta, KLD_epsilon;
 
     /** Parameters for the KLD adaptive sample size algorithm (see Dieter
-     * Fox's papers), which is used only if the CParticleFilter is created
-     * with the "adaptiveSampleSize" flag set to true.
+     * Fox's papers). Currently unused: this class only implements a fixed
+     * number of particles ("adaptiveSampleSize" must be false).
      */
     unsigned int KLD_minSampleSize, KLD_maxSampleSize;
 
@@ -99,13 +99,14 @@ class CPosePDFParticlesExtended :
      */
     float probabilityChangingBias;
 
-    /** The bias of each beacon will be added a uniform random variable
-     * [-changingBiasUnifRange/2,changingBiasUnifRange/2] with a probability
-     * "probabilityChangingBias".
+    /** With probability "probabilityChangingBias", the bias of each beacon
+     * (in meters, subtracted from the sensed range) is replaced by a new
+     * value drawn from the uniform distribution
+     * [-changingBiasUnifRange, 1].
      */
     float changingBiasUnifRange;
 
-    /** A number between 0 and 1 (0=standard proposal).
+    /** A number between 0 and 1 (0=standard proposal). Currently unused.
      */
     float mixtureProposalRatio;
 

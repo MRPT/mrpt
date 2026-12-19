@@ -536,6 +536,37 @@ double grayAtColumn(const mrpt::img::CImage& im, int x)
 }
 }  // namespace
 
+TEST(OpenGLLighting, FirstDirectionalLightCastsShadowsAtAnyIndex)
+{
+#if MRPT_IS_BIG_ENDIAN
+  GTEST_SKIP() << "Shadows rendering not tested on big-endian hosts";
+#endif
+  auto renderer = makeRenderer();
+  if (!renderer)
+  {
+    GTEST_SKIP() << "No offscreen rendering available";
+  }
+
+  TopViewScene s;
+  s.vp->enableShadowCasting(true, 512, 512);
+  s.scene->insert(
+      mrpt::viz::CBox::Create(mrpt::math::TPoint3D(-2, -1, 1.0), mrpt::math::TPoint3D(-1, 1, 1.2)));
+
+  // A tilted sun casts the shadow of the slab beside it. Without ambient
+  // light, only shadows are black.
+  const auto sun = mrpt::viz::TLight::Directional({0.70711f, 0, -0.70711f}, {1, 1, 1}, 1.0f, 0.0f);
+  auto& lp = s.vp->lightParameters();
+  lp.lights = {sun};
+  const int shadowPixels = darkPixels(render(*renderer, *s.scene), 30);
+  EXPECT_GT(shadowPixels, 500);
+
+  // The same shadow, with another light (without any effect) before the sun:
+  const auto noEffect =
+      mrpt::viz::TLight::PointLight({0, 0, 3}, {1, 1, 1}, 0.0f /*diffuse*/, 0.0f /*specular*/);
+  lp.lights = {noEffect, sun};
+  EXPECT_NEAR(darkPixels(render(*renderer, *s.scene), 30), shadowPixels, 50);
+}
+
 TEST(OpenGLLighting, CLightFollowsItsParentsAndIsSwitchedWithVisibility)
 {
   auto renderer = makeRenderer();

@@ -960,7 +960,7 @@ function(mrpt_add_python_module MODULE_NAME CPP_SOURCES)
       FILES_MATCHING PATTERN "*.py" PATTERN "*.pyi" PATTERN "py.typed")
 
     # On Windows, the loader searches a loaded extension module's own directory
-    # for its dependent DLLs (mrpt module DLLs, vcpkg runtime DLLs, ...) — PATH
+    # for its dependent DLLs (mrpt module DLLs, vcpkg runtime DLLs, ...): PATH
     # is *not* searched for .pyd dependencies (Python 3.8+). Stage those DLLs
     # next to _bindings.pyd so `import mrpt.<name>` works from the build tree.
     # The IF/true genex makes the copy a no-op for static builds (empty list).
@@ -1022,7 +1022,7 @@ function(mrpt_add_python_binding_test MODULE_NAME)
         set(_MRPT_PYTHON_HAS_NUMPY TRUE CACHE INTERNAL "Python numpy available")
       else()
         set(_MRPT_PYTHON_HAS_NUMPY FALSE CACHE INTERNAL "Python numpy available")
-        message(STATUS "Python numpy not found — some python binding tests will be skipped.")
+        message(STATUS "Python numpy not found: some python binding tests will be skipped.")
       endif()
     endif()
     if (NOT _MRPT_PYTHON_HAS_NUMPY)
@@ -1034,7 +1034,7 @@ function(mrpt_add_python_binding_test MODULE_NAME)
   # Dependency packages (mrpt.rtti, mrpt.serialization, …) are found via
   # PYTHONPATH set at *test-run time* by colcon's command-prefix hooks, which
   # source each dependency's pythonpath.sh.  We must *not* override that
-  # PYTHONPATH — only prepend our staging dir.
+  # PYTHONPATH: only prepend our staging dir.
   set(_staging "${CMAKE_CURRENT_BINARY_DIR}/python_staging")
   # Invoke the interpreter directly (no shell wrapper) and prepend our staging
   # dir to PYTHONPATH via CTest's ENVIRONMENT_MODIFICATION, which uses the

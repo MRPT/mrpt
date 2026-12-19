@@ -19,6 +19,10 @@
 #include <mrpt/obs/CObservationRotatingScan.h>
 #include <mrpt/obs/CObservationStereoImages.h>
 
+#include <filesystem>
+#include <set>
+#include <system_error>
+
 #include "rawlog-edit-declarations.h"
 
 using namespace mrpt;
@@ -40,12 +44,56 @@ DECLARE_OP_FUNCTION(op_externalize)
     TOutputRawlogCreator outrawlog;
 
     string imgFileExtension;
+    string inDir;  // Where the external files of the input rawlog are
     string outDir;
     bool m_external_txt{false};
+    std::set<std::string> m_copiedFiles;
+
+    // Copies an already external file of the input rawlog into the output
+    // directory, with the same relative name, so the output keeps a valid
+    // reference to it.
+    void copyExternalFile(const std::string& storedName)
+    {
+      namespace fs = std::filesystem;
+
+      if (storedName.empty() || fs::path(storedName).is_absolute())
+      {
+        return;  // Absolute paths remain valid
+      }
+      const fs::path src = fs::path(inDir) / storedName;
+      const fs::path dst = fs::path(outDir) / storedName;
+      if (m_copiedFiles.count(dst.string()) != 0)
+      {
+        return;  // Shared by several observations: already copied
+      }
+      if (!fs::exists(src))
+      {
+        throw runtime_error(
+            "*ABORTING*: Cannot copy the external file '" + src.string() +
+            "', referenced by the input rawlog, into the output directory: it does not exist.");
+      }
+      if (fs::exists(dst))
+      {
+        throw runtime_error(
+            "*ABORTING*: Cannot copy the external file '" + src.string() + "' into '" +
+            dst.string() + "': another file with that name already exists.");
+      }
+      std::error_code ec;
+      fs::create_directories(dst.parent_path(), ec);
+      if (ec || !fs::copy_file(src, dst, ec) || ec)
+      {
+        throw runtime_error(
+            "*ABORTING*: Cannot copy the external file '" + src.string() + "' into '" +
+            dst.string() + "': " + ec.message());
+      }
+      m_copiedFiles.insert(dst.string());
+      entries_copied++;
+    }
 
    public:
     size_t entries_converted;
-    size_t entries_skipped;  // Already external
+    size_t entries_copied{0};  // Already external
+    size_t entries_skipped;    // Nothing to externalize
 
     CRawlogProcessor_Externalize(
         CCompressedInputStream& in_rawlog, CLI::App& cmdline, bool _verbose) :
@@ -81,6 +129,7 @@ DECLARE_OP_FUNCTION(op_externalize)
       outDir += "/";
 
       // Establish as reference external path base:
+      inDir = mrpt::io::getLazyLoadPathBase();
       mrpt::io::setLazyLoadPathBase(outDir);
     }
 
@@ -106,7 +155,9 @@ DECLARE_OP_FUNCTION(op_externalize)
           entries_converted++;
         }
         else
-          entries_skipped++;
+        {
+          copyExternalFile(obsSt->imageLeft.getExternalStorageFile());
+        }
 
         if (!obsSt->imageRight.isExternallyStored())
         {
@@ -118,7 +169,9 @@ DECLARE_OP_FUNCTION(op_externalize)
           entries_converted++;
         }
         else
-          entries_skipped++;
+        {
+          copyExternalFile(obsSt->imageRight.getExternalStorageFile());
+        }
       }
       else if (IS_CLASS(*obs, CObservationImage))
       {
@@ -134,13 +187,19 @@ DECLARE_OP_FUNCTION(op_externalize)
           entries_converted++;
         }
         else
-          entries_skipped++;
+        {
+          copyExternalFile(obsIm->image.getExternalStorageFile());
+        }
       }
       else if (IS_CLASS(*obs, CObservationPointCloud))
       {
         auto obsPc = std::dynamic_pointer_cast<CObservationPointCloud>(obs);
 
-        if (obsPc->pointcloud && !obsPc->isExternallyStored())
+        if (obsPc->isExternallyStored())
+        {
+          copyExternalFile(obsPc->getExternalStorageFile());
+        }
+        else if (obsPc->pointcloud)
         {
           const string fileName = "pc_"s + label_time + (m_external_txt ? ".txt"s : ".bin"s);
           obsPc->setAsExternalStorage(
@@ -158,7 +217,11 @@ DECLARE_OP_FUNCTION(op_externalize)
       {
         auto o = std::dynamic_pointer_cast<CObservationRotatingScan>(obs);
 
-        if (!o->organizedPoints.empty() && !o->isExternallyStored())
+        if (o->isExternallyStored())
+        {
+          copyExternalFile(o->getExternalStorageFile());
+        }
+        else if (!o->organizedPoints.empty())
         {
           const string fileName = "scan_"s + label_time + (m_external_txt ? ".txt"s : ".bin"s);
           o->setAsExternalStorage(
@@ -179,7 +242,11 @@ DECLARE_OP_FUNCTION(op_externalize)
 
         // save images to file & convert into external storage:
         // Intensity channel:
-        if (obs3D->hasIntensityImage && !obs3D->intensityImage.isExternallyStored())
+        if (obs3D->hasIntensityImage && obs3D->intensityImage.isExternallyStored())
+        {
+          copyExternalFile(obs3D->intensityImage.getExternalStorageFile());
+        }
+        else if (obs3D->hasIntensityImage)
         {
           const string fileName = "3DCAM_"s + label_time + "_INT."s + imgFileExtension;
           bool savedOk = obs3D->intensityImage.saveToFile(outDir + fileName);
@@ -192,7 +259,11 @@ DECLARE_OP_FUNCTION(op_externalize)
           entries_skipped++;
 
         // Confidence channel:
-        if (obs3D->hasConfidenceImage && !obs3D->confidenceImage.isExternallyStored())
+        if (obs3D->hasConfidenceImage && obs3D->confidenceImage.isExternallyStored())
+        {
+          copyExternalFile(obs3D->confidenceImage.getExternalStorageFile());
+        }
+        else if (obs3D->hasConfidenceImage)
         {
           const string fileName = "3DCAM_"s + label_time + "_CONF."s + imgFileExtension;
           bool savedOk = obs3D->confidenceImage.saveToFile(outDir + fileName);
@@ -205,7 +276,11 @@ DECLARE_OP_FUNCTION(op_externalize)
           entries_skipped++;
 
         // 3D points:
-        if (obs3D->hasPoints3D && !obs3D->points3D_isExternallyStored())
+        if (obs3D->hasPoints3D && obs3D->points3D_isExternallyStored())
+        {
+          copyExternalFile(obs3D->points3D_getExternalStorageFile());
+        }
+        else if (obs3D->hasPoints3D)
         {
           const string fileName = "3DCAM_"s + label_time + "_3D.bin"s;
           obs3D->points3D_convertToExternalStorage(fileName, outDir);
@@ -214,8 +289,16 @@ DECLARE_OP_FUNCTION(op_externalize)
         else
           entries_skipped++;
 
-        // Range image:
-        if (obs3D->hasRangeImage && !obs3D->rangeImage_isExternallyStored())
+        // Range image (one file per layer):
+        if (obs3D->hasRangeImage && obs3D->rangeImage_isExternallyStored())
+        {
+          copyExternalFile(obs3D->rangeImage_getExternalStorageFile(""));
+          for (const auto& layer : obs3D->rangeImageOtherLayers)
+          {
+            copyExternalFile(obs3D->rangeImage_getExternalStorageFile(layer.first));
+          }
+        }
+        else if (obs3D->hasRangeImage)
         {
           const string fileName = "3DCAM_"s + label_time + "_RANGES.bin"s;
           obs3D->rangeImage_convertToExternalStorage(fileName, outDir);
@@ -252,5 +335,6 @@ DECLARE_OP_FUNCTION(op_externalize)
   // ---------------------------------
   VERBOSE_COUT << "Time to process file (sec)        : " << proc.m_timToParse << "\n";
   VERBOSE_COUT << "Entries converted                 : " << proc.entries_converted << "\n";
-  VERBOSE_COUT << "Entries skipped (already external): " << proc.entries_skipped << "\n";
+  VERBOSE_COUT << "Entries copied (already external) : " << proc.entries_copied << "\n";
+  VERBOSE_COUT << "Entries skipped (no data)         : " << proc.entries_skipped << "\n";
 }

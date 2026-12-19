@@ -37,8 +37,9 @@ namespace mrpt::opengl
  * - render_RGBD(): Renders a scene into an RGB and depth images.
  *
  * To define a background color, define it in your
- * `scene.getViewport()->setCustomBackgroundColor()`. You can add overlaid text
- * messages, see base class CTextMessageCapable.
+ * `scene.getViewport()->setCustomBackgroundColor()`. Overlaid text messages
+ * are added to the viewports of the scene too, see
+ * mrpt::viz::Viewport::addTextMessage().
  *
  * The SE(3) pose from which the scene is rendered is defined by the scene
  * `"main"` viewport camera pose, or can be overridden via setCamera().
@@ -50,7 +51,8 @@ namespace mrpt::opengl
  * Architecture (MRPT 3.0):
  * - Uses mrpt::viz::Scene as the abstract scene graph
  * - Internally maintains a CompiledScene for GPU-side representation
- * - Automatically recompiles when the scene changes (dirty flags)
+ * - Updates it incrementally when the scene or its objects change (change
+ *   counters, see mrpt::viz::sceneChangeCount())
  *
  * See \ref gui_fbo_render_example for code examples.
  *
@@ -267,7 +269,8 @@ class CFBORender
 
   /** Force recompilation of the scene on next render.
    *
-   * Normally not needed as changes are detected automatically via dirty flags.
+   * Normally not needed as changes are detected automatically via change
+   * counters.
    */
   void invalidateCompiledScene() { m_compiledScene.reset(); }
 

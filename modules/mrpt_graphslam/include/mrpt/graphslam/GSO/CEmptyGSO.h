@@ -20,10 +20,10 @@
 
 namespace mrpt::graphslam::optimizers
 {
-/**\brief Empty Edge Registration Decider
+/**\brief Empty graph optimizer: it leaves the graph untouched.
  *
  * Handy when you are testing other parts of the application but not the
- * specific registration procedure
+ * specific optimization procedure
  */
 template <class GRAPH_T = typename mrpt::graphs::CNetworkOfPoses2DInf>
 class CEmptyGSO : public mrpt::graphslam::optimizers::CGraphSlamOptimizer<GRAPH_T>
@@ -32,15 +32,18 @@ class CEmptyGSO : public mrpt::graphslam::optimizers::CGraphSlamOptimizer<GRAPH_
   using constraint_t = typename GRAPH_T::constraint_t;
 
   CEmptyGSO() = default;
-  ~CEmptyGSO() = default;
+  ~CEmptyGSO() override = default;
 
   bool updateState(
-      mrpt::obs::CActionCollection::Ptr action,
-      mrpt::obs::CSensoryFrame::Ptr observations,
-      mrpt::obs::CObservation::Ptr observation)
+      [[maybe_unused]] mrpt::obs::CActionCollection::Ptr action,
+      [[maybe_unused]] mrpt::obs::CSensoryFrame::Ptr observations,
+      [[maybe_unused]] mrpt::obs::CObservation::Ptr observation) override
   {
     return true;
   }
+
+ protected:
+  void optimizeGraph() override {}
 
  private:
   void registerNewEdge(

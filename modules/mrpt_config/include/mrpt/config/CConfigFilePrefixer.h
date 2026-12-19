@@ -78,8 +78,13 @@ class CConfigFilePrefixer : public CConfigFileBase
 
   ~CConfigFilePrefixer() override;
 
-  // See base class docs
+  /** Returns the sections of the bound object whose names start with the
+   * section prefix, with the prefix removed (case insensitive, as section
+   * lookups) */
   void getAllSections(std::vector<std::string>& sections) const override;
+  /** Returns the keys of the prefixed `section` of the bound object whose
+   * names start with the key prefix, with the prefix removed (case
+   * insensitive, as key lookups) */
   void getAllKeys(const std::string& section, std::vector<std::string>& keys) const override;
   void clear() override;
 

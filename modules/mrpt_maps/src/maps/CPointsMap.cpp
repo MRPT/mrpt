@@ -1818,6 +1818,8 @@ bool CPointsMap::internal_insertObservation(
         }
       }
     }
+    // Only X,Y,Z are filled in: give default values to the other fields of the new points.
+    resize(size());
     return true;
   }
   else if (IS_CLASS(obs, CObservationVelodyneScan))
@@ -1925,6 +1927,8 @@ bool CPointsMap::internal_insertObservation(
           this->insertPointFast(g.x, g.y, g.z);
         }
       }
+      // Only X,Y,Z are filled in: give default values to the other fields of the new points.
+      resize(size());
 
       mark_as_modified();
     }
@@ -2039,6 +2043,8 @@ void CPointsMap::fuseWith(
       if (notFusedPoints) (*notFusedPoints).push_back(false);
     }
   }
+  // Only X,Y,Z are filled in: give default values to the other fields of the new points.
+  resize(size());
 }
 
 void CPointsMap::loadFromVelodyneScan(

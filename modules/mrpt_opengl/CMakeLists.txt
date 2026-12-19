@@ -23,8 +23,6 @@ find_package(Eigen3 REQUIRED)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(./cmake/script_opengl.cmake REQUIRED)     # Check for OpenGL / EGL / GLES
 
-option(MRPT_OPENGL_PROFILER OFF)
-
 # define lib:
 set(LIB_SOURCES
   src/RenderQueue.cpp
@@ -116,10 +114,6 @@ mrpt_add_library(
 )
 
 mrpt_add_python_module(opengl python_bindings/${PROJECT_NAME}_py.cpp)
-
-if (MRPT_OPENGL_PROFILER)
-  target_compile_definitions(${PROJECT_NAME} PRIVATE MRPT_OPENGL_PROFILER)
-endif()
 
 # https://developer.apple.com/macos/whats-new/#deprecationofopenglandopencl
 if (APPLE)

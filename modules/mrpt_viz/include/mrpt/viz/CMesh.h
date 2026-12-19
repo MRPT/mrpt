@@ -43,7 +43,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CMesh](preview_CMesh.png)
  *
- *  \sa opengl::Scene
+ *  \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CMesh :

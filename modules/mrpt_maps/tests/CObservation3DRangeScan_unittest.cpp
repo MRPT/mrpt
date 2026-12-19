@@ -16,6 +16,7 @@
 #include <mrpt/containers/copy_container_typecasting.h>
 #include <mrpt/img/CImage.h>
 #include <mrpt/io/CCompressedInputStream.h>
+#include <mrpt/io/CMemoryStream.h>
 #include <mrpt/maps/CGenericPointsMap.h>
 #include <mrpt/maps/CSimplePointsMap.h>
 #include <mrpt/math/CHistogram.h>
@@ -228,6 +229,126 @@ TEST(CObservation3DRangeScan, Project3D_filterMax)
 
     o.unprojectInto(o, pp, fp);
     EXPECT_EQ(o.points3D_x.size(), 3U) << " testcase flags: i=" << i << "\n";
+  }
+}
+
+// Range limits are inclusive, with or without SSE2 (the test image width is a multiple of 8).
+TEST(CObservation3DRangeScan, Project3D_filterLimitsAreInclusive)
+{
+  for (int i = 0; i < 16; i++)  // test all combinations of flags
+  {
+    mrpt::obs::T3DPointsProjectionParams pp;
+    mrpt::obs::CObservation3DRangeScan o;
+    fillSampleObs(o, pp, i);
+
+    // Both limits equal to the actual range of each point:
+    mrpt::math::CMatrixF fLimit(TEST_RANGEIMG_HEIGHT, TEST_RANGEIMG_WIDTH);
+    for (unsigned int r = 0; r < TEST_RANGEIMG_HEIGHT; r++)
+    {
+      for (unsigned int c = 0; c < TEST_RANGEIMG_WIDTH; c++)
+      {
+        fLimit(r, c) = o.rangeImage(r, c) * o.rangeUnits;
+      }
+    }
+
+    mrpt::obs::TRangeImageFilterParams fp;
+    const bool useMin = (i & 4) != 0;
+    const bool useMax = (i & 8) != 0;
+    if (useMin)
+    {
+      fp.rangeMask_min = &fLimit;
+    }
+    if (useMax)
+    {
+      fp.rangeMask_max = &fLimit;
+    }
+
+    for (const bool between : {true, false})
+    {
+      fp.rangeCheckBetween = between;
+      mrpt::maps::CSimplePointsMap pts;
+      o.unprojectInto(pts, pp, fp);
+      // rangeCheckBetween only matters if both limits are given:
+      const size_t expected = (useMin && useMax && !between) ? 0U : 21U;
+      EXPECT_EQ(pts.size(), expected) << " testcase flags: i=" << i << " between=" << between;
+    }
+  }
+}
+
+// mark_invalid_ranges must clear all filtered-out pixels, with or without SSE2.
+TEST(CObservation3DRangeScan, Project3D_markInvalidRanges)
+{
+  for (int i = 0; i < 4; i++)  // test all combinations of flags
+  {
+    mrpt::obs::T3DPointsProjectionParams pp;
+    mrpt::obs::CObservation3DRangeScan o;
+    fillSampleObs(o, pp, i);
+
+    // Filter out all the points in row 12 (ranges: 12.0):
+    mrpt::math::CMatrixF fMax(TEST_RANGEIMG_HEIGHT, TEST_RANGEIMG_WIDTH);
+    for (unsigned int c = 0; c < TEST_RANGEIMG_WIDTH; c++)
+    {
+      fMax(12, c) = 11.5f;
+    }
+    mrpt::obs::TRangeImageFilterParams fp;
+    fp.rangeMask_max = &fMax;
+    fp.mark_invalid_ranges = true;
+
+    mrpt::maps::CSimplePointsMap pts;
+    o.unprojectInto(pts, pp, fp);
+    EXPECT_EQ(pts.size(), 21U - 3U) << " testcase flags: i=" << i;
+
+    size_t nonZeroRanges = 0;
+    for (unsigned int r = 0; r < TEST_RANGEIMG_HEIGHT; r++)
+    {
+      for (unsigned int c = 0; c < TEST_RANGEIMG_WIDTH; c++)
+      {
+        if (o.rangeImage(r, c) != 0)
+        {
+          nonZeroRanges++;
+        }
+      }
+    }
+    EXPECT_EQ(nonZeroRanges, pts.size()) << " testcase flags: i=" << i;
+  }
+}
+
+// Unprojecting into another container must not alter the observation own 3D points.
+TEST(CObservation3DRangeScan, Project3D_intoOtherContainerKeepsObsPoints)
+{
+  for (int i = 0; i < 4; i++)  // test all combinations of flags
+  {
+    mrpt::obs::T3DPointsProjectionParams pp;
+    mrpt::obs::CObservation3DRangeScan o;
+    fillSampleObs(o, pp, i);
+
+    o.unprojectInto(o, pp);
+    ASSERT_TRUE(o.hasPoints3D);
+    ASSERT_EQ(o.points3D_x.size(), 21U);
+    const auto xs = o.points3D_x;
+    const auto ys = o.points3D_y;
+    const auto zs = o.points3D_z;
+    const auto idxs_x = o.points3D_idxs_x;
+    const auto idxs_y = o.points3D_idxs_y;
+
+    // A different decimation, so the output has a different number of points:
+    auto pp2 = pp;
+    pp2.decimation = 2;
+    mrpt::maps::CSimplePointsMap pts;
+    o.unprojectInto(pts, pp2);
+    EXPECT_GT(pts.size(), 0U);
+    EXPECT_NE(pts.size(), xs.size());
+
+    EXPECT_EQ(o.points3D_x, xs);
+    EXPECT_EQ(o.points3D_y, ys);
+    EXPECT_EQ(o.points3D_z, zs);
+    EXPECT_EQ(o.points3D_idxs_x, idxs_x);
+    EXPECT_EQ(o.points3D_idxs_y, idxs_y);
+
+    // The observation can still be serialized:
+    mrpt::io::CMemoryStream buf;
+    auto arch = mrpt::serialization::archiveFrom(buf);
+    EXPECT_NO_THROW(arch << o);
   }
 }
 

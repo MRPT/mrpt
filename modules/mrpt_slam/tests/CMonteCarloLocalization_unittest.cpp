@@ -20,12 +20,14 @@
 
 #include <gtest/gtest.h>
 #include <mrpt/bayes/CParticleFilter.h>
+#include <mrpt/config/CConfigFileMemory.h>
 #include <mrpt/core/exceptions.h>
 #include <mrpt/maps/COccupancyGridMap2D.h>
 #include <mrpt/obs/CActionRobotMovement3D.h>
 #include <mrpt/random.h>
 #include <mrpt/slam/CMonteCarloLocalization2D.h>
 #include <mrpt/slam/CMonteCarloLocalization3D.h>
+#include <mrpt/slam/TKLDParams.h>
 
 #include <algorithm>
 #include <string>
@@ -533,5 +535,35 @@ TEST(CMonteCarloLocalization2DSynthetic, resetUniformFreeSpaceClipsBoxToTheMap)
     EXPECT_GT(maxX, c.ex1 - 0.1);
     EXPECT_LT(minY, c.ey0 + 0.1);
     EXPECT_GT(maxY, c.ey1 - 0.1);
+  }
+}
+
+TEST(TKLDParams, loadsAngularBinSizeInDegrees)
+{
+  {
+    // Key used in the example config files:
+    mrpt::config::CConfigFileMemory cfg;
+    cfg.write("KLD", "KLD_binSize_PHI_deg", 10.0);
+    mrpt::slam::TKLDParams p;
+    p.loadFromConfigFile(cfg, "KLD");
+    EXPECT_NEAR(p.KLD_binSize_PHI, mrpt::DEG2RAD(10.0), 1e-9);
+  }
+  {
+    // Name without the "_deg" suffix:
+    mrpt::config::CConfigFileMemory cfg;
+    cfg.write("KLD", "KLD_binSize_PHI", 7.0);
+    mrpt::slam::TKLDParams p;
+    p.loadFromConfigFile(cfg, "KLD");
+    EXPECT_NEAR(p.KLD_binSize_PHI, mrpt::DEG2RAD(7.0), 1e-9);
+  }
+  {
+    // Default value is kept if none is given:
+    mrpt::config::CConfigFileMemory cfg;
+    cfg.write("KLD", "KLD_binSize_XY", 0.3);
+    mrpt::slam::TKLDParams p;
+    const double defaultValue = p.KLD_binSize_PHI;
+    p.loadFromConfigFile(cfg, "KLD");
+    EXPECT_NEAR(p.KLD_binSize_PHI, defaultValue, 1e-12);
+    EXPECT_NEAR(p.KLD_binSize_XY, 0.3, 1e-12);
   }
 }

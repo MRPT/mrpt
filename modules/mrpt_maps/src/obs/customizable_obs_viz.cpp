@@ -573,9 +573,15 @@ void mrpt::obs::obs3Dscan_to_viz(
   pp.onlyPointsWithIntensityColor = p.onlyPointsWithColor;
 
   // Color from intensity image?
-  if (p.colorFromRGBimage && obs->hasRangeImage && obs->hasIntensityImage)
+  const bool colorFromImage = p.colorFromRGBimage && obs->hasRangeImage && obs->hasIntensityImage;
+  if (colorFromImage)
   {
+    using P = mrpt::maps::CPointsMap;
     auto pointMapGen = mrpt::maps::CGenericPointsMap::Create();
+    // unprojectInto() only fills in colors if the map has these fields:
+    pointMapGen->registerField_uint8(P::POINT_FIELD_COLOR_Ru8);
+    pointMapGen->registerField_uint8(P::POINT_FIELD_COLOR_Gu8);
+    pointMapGen->registerField_uint8(P::POINT_FIELD_COLOR_Bu8);
     obs->unprojectInto(*pointMapGen, pp);
     pointMap = pointMapGen;
   }
@@ -599,7 +605,11 @@ void mrpt::obs::obs3Dscan_to_viz(
   auto gl_pnts = mrpt::viz::CPointCloudColoured::Create();
   // Load points:
   gl_pnts->loadFromPointsMap(pointMap.get());
-  recolorize3Dpc(gl_pnts, pointMap.get(), p.coloring);
+  // Keep the colors taken from the intensity image, if any:
+  if (!colorFromImage)
+  {
+    recolorize3Dpc(gl_pnts, pointMap.get(), p.coloring);
+  }
 
   // No need to further transform 3D points
   gl_pnts->setPose(mrpt::poses::CPose3D());

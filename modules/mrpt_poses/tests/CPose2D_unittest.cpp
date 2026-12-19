@@ -302,3 +302,33 @@ TEST(CPose2D, BracketWriteInvalidatesTrigCache)
   EXPECT_NEAR(g.x(), 0.0, 1e-12);
   EXPECT_NEAR(g.y(), 1.0, 1e-12);
 }
+
+TEST(CPose2D, AsStringFromStringRoundTrip)
+{
+  const CPose2D p(1.5, -2.25, mrpt::DEG2RAD(-30.0));
+  const std::string s = p.asString();
+  EXPECT_EQ(s, "[1.500000 -2.250000 -30.000000]");
+
+  CPose2D q;
+  EXPECT_NO_THROW(q.fromString(s));
+  EXPECT_NEAR(q.x(), p.x(), 1e-9);
+  EXPECT_NEAR(q.y(), p.y(), 1e-9);
+  EXPECT_NEAR(q.phi(), p.phi(), 1e-9);
+
+  // Same format as the lightweight type:
+  EXPECT_EQ(s, p.asTPose().asString());
+}
+
+TEST(CPose2D, ConstructorFromTPose2DWrapsPhi)
+{
+  for (const double phi : {3 * M_PI / 2, -3 * M_PI / 2, 5 * M_PI, -0.5, 0.0})
+  {
+    const CPose2D a(TPose2D(1, 2, phi));
+    const CPose2D b(1, 2, phi);
+    EXPECT_DOUBLE_EQ(a.phi(), b.phi()) << "phi=" << phi;
+    EXPECT_GE(a.phi(), -M_PI);
+    EXPECT_LE(a.phi(), M_PI);
+    EXPECT_NEAR(a.phi_cos(), std::cos(phi), 1e-12);
+    EXPECT_NEAR(a.phi_sin(), std::sin(phi), 1e-12);
+  }
+}
