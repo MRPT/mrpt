@@ -488,14 +488,10 @@ COccupancyGridMap2D::saveAsBitmapTwoMapsWithCorrespondences(file, &m1, &m2, corr
 COccupancyGridMap2D::saveAsBitmapTwoMapsWithCorrespondences(file, m1, m2, corrs);
 ```
 
-**Ray-trace step size** moved from a global static to a per-instance option:
-
-```cpp
-// MRPT 2.x:
-COccupancyGridMap2D::RAYTRACE_STEP_SIZE_IN_CELL_UNITS = 0.5;
-// MRPT 3.0:
-grid.insertionOptions.raytraceStepSizeInCellUnits = 0.5;
-```
+**Ray-trace step size**: the global `COccupancyGridMap2D::RAYTRACE_STEP_SIZE_IN_CELL_UNITS`
+was removed. MRPT 3 sensor simulation visits exactly every cell a ray crosses, so no step size is
+needed; the per-instance `insertionOptions.raytraceStepSizeInCellUnits` still exists for
+compatibility, but it has no effect.
 
 **Critical points** — struct-of-arrays → array-of-structs (const accessor):
 
@@ -661,7 +657,7 @@ No direct replacement unless noted.
 |---|---|
 | `mrpt::vision` | Removed (a few classes moved to `mrpt::img`); CV features will move to a new `mola_vision` package |
 | `mrpt::math::CSparseMatrix` | Use Eigen sparse matrices |
-| `mrpt::maps::CColouredPointsMap` | Use `CSimplePointsMap` or `CPointsMapXYZI` |
+| `mrpt::maps::CColouredPointsMap` | Use `CGenericPointsMap` with the RGB fields registered: `color_rf`, `color_gf`, `color_bf` (`registerField_float()`), which `saveToPlyFile()` exports, or `color_r`, `color_g`, `color_b` (`registerField_uint8()`), which it does not. Inserting a `CObservation3DRangeScan` with `insertObservation()` fills only XYZ: to get colored points from it, use `obs.unprojectInto(map)`, which replaces the map contents: to accumulate several scans, unproject each one into a temporary map (with the robot pose in its projection parameters) and append it to the global map (see [RGB-D point clouds](tutorial-rgbd-point-clouds.html)). Use `CSimplePointsMap` if colors are not needed |
 | `CLandmarksMap::insertionOptions` / `likelihoodOptions` | Removed |
 | `global_settings::OCTREE_RENDER_MAX_DENSITY_POINTS_PER_SQPIXEL` | Octree rendering removed |
 | `global_settings::OCTREE_RENDER_MAX_POINTS_PER_NODE` | Octree rendering removed |

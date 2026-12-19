@@ -6,9 +6,21 @@
 
 Viewer of the logs recorded by MRPT reactive navigators
 (mrpt::nav::CAbstractPTGBasedReactive, `*.reactivenavlog` files): one
-mrpt::nav::CLogFileRecord per navigation step.
+mrpt::nav::CLogFileRecord per navigation step, with the obstacles, the
+TP-Space of each PTG, the scores of the candidate motions and the chosen
+command. Navigators write them to `./reactivenav.logs/` when logging is
+enabled (`enableLogFile(true)`, or "Record .navlog files" in
+[ReactiveNavigationDemo](page_app_ReactiveNavigationDemo.html)).
 
-    navlog-viewer [log_file.reactivenavlog] [--load plugin.so]
+# Usage
+
+    navlog-viewer [log_file.reactivenavlog] [-l plugin.so]
+
+| Option | Description |
+|---|---|
+| `log_file` | Log file to open (also with "File > Open log..."). |
+| `-l`, `--load LIB` | Load a plugin library first, e.g. with custom PTG classes. |
+| `-h`, `--help`, `--version` | Show help or version. |
 
 # User interface
 
@@ -45,3 +57,10 @@ current entry as a single-entry navlog, and a localization vs. odometry report.
 | Home / End | First / last entry |
 | Ctrl+O | Open a log |
 | F1 | About |
+
+# See also
+
+- [ReactiveNavigationDemo](page_app_ReactiveNavigationDemo.html),
+  [ReactiveNav3D-Demo](page_app_ReactiveNav3D-Demo.html)
+- [ptg-configurator](page_app_ptg-configurator.html)
+- mrpt::nav::CLogFileRecord

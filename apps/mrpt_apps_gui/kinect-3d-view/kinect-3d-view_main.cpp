@@ -273,7 +273,7 @@ void Test_Kinect()
         {
           // For alternative ways to generate the 3D point cloud,
           // read:
-          // https://www.mrpt.org/tutorials/programming/miscellaneous/generating_3d_point_clouds_from_rgb_d_observations/
+          // https://docs.mrpt.org/reference/latest/tutorial-rgbd-point-clouds.html
           win3D.get3DSceneAndLock();
           mrpt::obs::T3DPointsProjectionParams pp;
           pp.takeIntoAccountSensorPoseOnRobot = false;

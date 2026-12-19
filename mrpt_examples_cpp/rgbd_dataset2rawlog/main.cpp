@@ -24,7 +24,7 @@ Usage:
     rgbd_dataset2rawlog  [PATH_TO_RGBD_DATASET] [OUTPUT_NAME]
 
 Where expected input files are:
-  - PATH_TO_RGBD_DATASET/accelerometer.txt
+  - PATH_TO_RGBD_DATASET/accelerometer.txt (optional)
   - PATH_TO_RGBD_DATASET/depth.txt
   - PATH_TO_RGBD_DATASET/rgb.txt
   - PATH_TO_RGBD_DATASET/rgb/... (Images, 3x8u)
@@ -122,8 +122,8 @@ void rgbd2rawlog(const string& src_path, const string& out_name)
   std::cout << "Parsed: " << list_depth.size() << " / " << list_rgb.size() << " / "
             << list_acc.size() << " depth/rgb/acc entries.\n";
 
-  const bool only_ir = list_depth.size() > 10 && list_rgb.empty();
-  const bool only_rgb = list_depth.empty() && list_rgb.size() > 10;
+  const bool only_ir = !list_depth.empty() && list_rgb.empty();
+  const bool only_rgb = list_depth.empty() && !list_rgb.empty();
 
   // Create output directory for images ------------------------------
   const string out_img_dir = out_name + string("_Images");
@@ -141,6 +141,8 @@ void rgbd2rawlog(const string& src_path, const string& out_name)
   obs.sensorLabel = "KINECT";
   obs.range_is_depth = true;  // Kinect style: ranges are actually depth
   // values, not Euclidean distances.
+  // TUM depth images store depth in units of 1/5000 m:
+  obs.rangeUnits = 1.0f / 5000;
 
   // Range & RGB images are already registered and warped to remove
   // distortion:
@@ -219,7 +221,9 @@ void rgbd2rawlog(const string& src_path, const string& out_name)
         {
           const uint16_t* ptr = depth_img.ptrLine<uint16_t>(row);
           for (unsigned int col = 0; col < w; col++)
-            obs.rangeImage(row, col) = static_cast<uint16_t>((*ptr++) * (1.f / 5000));
+          {
+            obs.rangeImage(row, col) = *ptr++;
+          }
         }
 
         const string sDepthfile = mrpt::format("%.06f_depth.bin", avrg_time);
@@ -228,7 +232,11 @@ void rgbd2rawlog(const string& src_path, const string& out_name)
         // save:
         archiveFrom(f_out) << obs;
 
-        // Search for acc data:
+        // Search for acc data (optional):
+        if (list_acc.empty())
+        {
+          continue;
+        }
         map<double, vector<double>>::const_iterator it_list_acc = find_closest(list_acc, avrg_time);
         const double At_acc = std::abs(it_list_rgb->first - it_list_acc->first);
         if (At_acc < 1e-2)
@@ -271,7 +279,9 @@ void rgbd2rawlog(const string& src_path, const string& out_name)
       {
         const uint16_t* ptr = depth_img.ptrLine<uint16_t>(row);
         for (unsigned int col = 0; col < w; col++)
-          obs.rangeImage(row, col) = static_cast<uint16_t>((*ptr++) * (1.f / 5000));
+        {
+          obs.rangeImage(row, col) = *ptr++;
+        }
       }
 
       const string sDepthfile = mrpt::format("%.06f_depth.bin", avrg_time);

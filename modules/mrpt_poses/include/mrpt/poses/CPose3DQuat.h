@@ -28,7 +28,7 @@ namespace mrpt::poses
  *
  * For a complete description of Points/Poses, see mrpt::poses::CPoseOrPoint,
  * or refer to the 2D/3D Geometry tutorial:
- * https://www.mrpt.org/tutorials/programming/maths-and-geometry/2d_3d_geometry/
+ * https://docs.mrpt.org/reference/latest/tutorial-2d-3d-geometry.html
  *
  * To access the translation use x(), y() and z(). To access the rotation, use
  * CPose3DQuat::quat().

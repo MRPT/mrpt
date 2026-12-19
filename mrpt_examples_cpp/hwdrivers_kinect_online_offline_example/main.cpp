@@ -338,7 +338,7 @@ void Test_KinectOnlineOffline(bool is_online, const string& rawlog_file = string
       // There are several methods to do this.
       //  Switch the #if's to select among the options:
       // See also:
-      // https://www.mrpt.org/tutorials/programming/miscellaneous/generating_3d_point_clouds_from_rgb_d_observations/
+      // https://docs.mrpt.org/reference/latest/tutorial-rgbd-point-clouds.html
       // -------------------------------------------------------
       if (newObs->hasRangeImage)
       {

@@ -32,8 +32,24 @@ scanner:
     rawlog-grabber config_files/rawlog-grabber/hokuyo_UTM.ini
 
 The output is a file like `dataset_2026-01-31_10h20m30s.rawlog` in the current
-directory. Camera images, if any, are stored as external files in the
-directory `dataset_2026-01-31_10h20m30s_Images`.
+directory. Monocular and stereo images grabbed by
+mrpt::hwdrivers::CCameraSensor are stored as external files in the directory
+`dataset_2026-01-31_10h20m30s_Images`, while RGB-D observations
+(mrpt::obs::CObservation3DRangeScan, from drivers such as
+mrpt::hwdrivers::CKinect and mrpt::hwdrivers::COpenNI2Sensor, or from
+CCameraSensor with `grabber_type=kinect` or `openni2`) embed their images in
+the rawlog file; use
+`rawlog-edit --externalize` afterwards to move them out (see
+[Grabbing your own RGBD camera datasets](tutorial-grabbing-3dcamera-dataset.html)).
+`--externalize` leaves images that are already external untouched, without
+copying them into the new `<output>_Images` directory: for a recording that
+mixes both kinds, copy the files of the original `_Images` directory into the
+new one too, without overwriting the files that `--externalize` generated (if
+two files have the same name, one of them must be renamed and its reference in
+the rawlog updated). Stereo cameras grabbed with `grabber_type=image_dir`
+currently store observations whose right image is not saved, and
+`--externalize` stops on them: keep and use the original recording in that
+case.
 
 # Configuration file
 
@@ -66,6 +82,6 @@ sample files for most supported sensors.
 
 # See also
 
-- [RawLogViewer](app_RawLogViewer.html) and \ref app_rawlog-edit: inspect and
+- [RawLogViewer](app_RawLogViewer.html) and \ref app_rawlog-edit "rawlog-edit": inspect and
   edit the recorded datasets.
 - mrpt::apps::RawlogGrabberApp: this app as a C++ class.

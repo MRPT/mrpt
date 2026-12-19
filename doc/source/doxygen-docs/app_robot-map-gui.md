@@ -38,13 +38,17 @@ build and display the maps.
   **Show all observation** draws the keyframe poses on top of the map.
 - **Observations tree**: the keyframes and their observations. Selecting a
   keyframe or a range scan highlights it in the map view; selecting an image
-  shows it in the **Observations viewer** panel.
+  (or a stereo pair) shows it in the **Observations viewer** panel.
 - **Editing keyframes** (with **Show all observation** enabled): click on a
   keyframe pose in the map view to select it (Ctrl+click to add it to or remove it from
   the selection), drag to move the selected poses, press `Delete` to remove
   them, and change the orientation (yaw, pitch, roll) of a single selected
   pose in the **Pose direction** panel. The maps are rebuilt after each
-  change, and **Undo** / **Redo** revert or repeat changes.
+  change, and **Edit > Undo** / **Redo** (standard shortcuts, e.g. Ctrl+Z)
+  revert or repeat changes.
+
+The **Tools** menu shows or hides the panels; **Tools > Map configuration**
+opens the map configuration panel in a dialog.
 
 # Saving
 
@@ -55,7 +59,8 @@ build and display the maps.
 - **Save metric map representation**: save one of the metric maps in its
   default representation (e.g. image files for grid maps).
 - **Save metric map in binary format**: serialize one of the metric maps.
-- **Save points map as text**, **Save gridmap as PNG**.
+- **Save points map as text** (the first point map, one `x y z` line per
+  point), **Save gridmap as PNG** (the first occupancy grid).
 - **Recent files**.
 
 # See also

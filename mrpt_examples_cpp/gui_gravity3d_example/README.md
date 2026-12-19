@@ -1,6 +1,6 @@
-Animated 3D rendering of a simple gravitational simulation of many spheres.
-
-This example demonstrates 3D objects rendering with a super simple gravitational
-simulator:
+Animated 3D rendering (mrpt::gui::CDisplayWindow3D) of a simple gravitational
+simulation of 1500 spheres, which merge into larger ones when they collide.
 
 [Video](https://www.youtube.com/watch?v=jACGlPgWESw)
+
+<!-- mrpt-example: video=jACGlPgWESw -->

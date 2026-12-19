@@ -52,7 +52,9 @@ is implemented for the sensor observations in each map. It is usually not
 recommended: the "standard" proposal distribution is the motion model (the
 `actions <class_mrpt_obs_CActionCollection.html>`_), so most particles end up
 in areas incompatible with the observations and resampling happens very often.
-Only use it when the motion model is known to be very precise.
+Only use it when the motion model is known to be very precise, as in the
+range-only SLAM examples ``RO-SLAM_simulatedData_SOG.ini`` and
+``RO-SLAM_simulatedData_MC.ini`` (see :ref:`ro_slam_solutions`).
 
 2.2. ``pfAuxiliaryPFOptimal``: approximate optimal proposal, any metric map
 ------------------------------------------------------------------------------
@@ -97,8 +99,10 @@ are faster to update than grid maps. It requires
   ``gridmapping_RBPF_ICPbased_intel.ini``: point cloud mapping with a mid-sized
   loop closure.
 
-For range-only SLAM with beacon maps, ``pfOptimalProposal_mapSelection=2``
-selects the beacon map for the optimal proposal: see :ref:`ro_slam_solutions`.
+``pfOptimalProposal_mapSelection=2`` selects a beacon map instead, but that
+implementation is experimental and incomplete (for example, it does not update
+the particle weights). For range-only SLAM, use ``pfStandardProposal`` or
+``pfAuxiliaryPFOptimal`` instead: see :ref:`ro_slam_solutions`.
 
 3. References
 ==============

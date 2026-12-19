@@ -47,7 +47,7 @@ enum TConstructorFlags_Poses
  *    at compile time and optimized for every specific derived case.
  *
  *  For more information and examples, refer to the 2D/3D Geometry tutorial:
- *  https://www.mrpt.org/tutorials/programming/maths-and-geometry/2d_3d_geometry/
+ *  https://docs.mrpt.org/reference/latest/tutorial-2d-3d-geometry.html
  *
  *
  *  <center><h2>Introduction to 2D and 3D representation classes</h2></center>

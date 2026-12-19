@@ -146,7 +146,7 @@ double CBeaconMap::internal_computeObservationLikelihood(
       https://www.mrpt.org/paper-ro-slam-with-sog/
 
     - ICRA 2008, "A Pure Probabilistic Approach to Range-Only SLAM",
-      https://www.mrpt.org/tutorials/slam-algorithms/rangeonly_slam/
+      https://docs.mrpt.org/reference/latest/range_only_localization_mapping.html
    ===============================================================================================================
    */
 
@@ -357,7 +357,7 @@ bool CBeaconMap::internal_insertObservation(
          https://www.mrpt.org/paper-ro-slam-with-sog/
 
        - ICRA 2008, "A Pure Probabilistic Approach to Range-Only SLAM",
-         https://www.mrpt.org/tutorials/slam-algorithms/rangeonly_slam/
+         https://docs.mrpt.org/reference/latest/range_only_localization_mapping.html
       ===============================================================================================================
       */
 

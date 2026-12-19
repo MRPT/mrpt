@@ -1,6 +1,13 @@
-Solves a coin change problem (a minimal set of coins adding up to a given amount) with the generic A* search algorithm in mrpt::graphs::CAStarAlgorithm.
+Solves a coin change problem (the fewest coins of 2, 7, 8 and 19 units that add up to a given amount) with the generic A* search algorithm in mrpt::graphs::CAStarAlgorithm.
 
-Demo for the A* generic solver:
+Each partial solution is a number of coins of each value. The example derives
+from CAStarAlgorithm and implements its five virtual methods:
+isSolutionEnded(), isSolutionValid(), generateChildren() (add one more coin of
+each value), getCost() (the number of coins so far) and getHeuristic() (the
+remaining amount divided by 19, a lower bound of the coins still needed, so
+the solution found is optimal). The search time is limited to 15 seconds,
+after which the best solution found so far, if any, is reported as possibly
+not optimal.
 
 Example console output:
 

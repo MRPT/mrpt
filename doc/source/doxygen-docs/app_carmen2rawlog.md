@@ -51,6 +51,6 @@ the output of a SLAM method).
 
 # See also
 
-- \ref app_carmen2simplemap: converts CARMEN logs with corrected poses into
+- \ref app_carmen2simplemap "carmen2simplemap": converts CARMEN logs with corrected poses into
   simple maps.
 - \ref app_rawlog-edit, [RawLogViewer](app_RawLogViewer.html).

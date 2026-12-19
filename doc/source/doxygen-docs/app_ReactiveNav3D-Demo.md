@@ -2,17 +2,21 @@
 
 
 Simulator to test mrpt::nav::CReactiveNavigationSystem3D, the PTG-based
-reactive navigator for differential-driven robots whose shape is modeled in
-3D as a stack of prisms ("height levels"), each with its own 2D polygonal
-footprint. Obstacles are checked against each level separately. The
-simulated world has one occupancy grid map per height level (built into the
-app), sensed with simulated 2D laser scanners and depth cameras placed at
-different heights. An optional short-term memory grid keeps obstacles seen
-by the depth cameras once they leave their field of view.
+reactive navigator for robots whose shape is modeled in 3D as a stack of
+prisms ("height levels"), each with its own 2D polygonal footprint. Each obstacle
+point is only checked against the footprint of the level its height falls
+into (points above the robot are ignored). The simulated robot is
+differential-driven (mrpt::kinematics::CVehicleSimul_DiffDriven), and the world
+has one occupancy grid map per height level (built into the app), sensed with
+simulated 2D laser scanners and depth cameras placed at different heights. An
+optional short-term memory grid keeps obstacles seen by the depth cameras once
+they leave their field of view.
 
 # Usage
 
     ReactiveNav3D-Demo <config_file.ini>
+
+`-h`, `--help` shows the usage.
 
 # Example
 
@@ -23,8 +27,8 @@ while the first time (they are cached to files afterwards).
 
 # User interface
 
-A 3D window shows the maps (one per level), the robot shape, the sensed
-obstacles and the target. Keys:
+A 3D window (mrpt::gui::CDisplayWindow3D) shows the maps (one per level),
+the robot shape, the sensed obstacles and the target. Keys (case-insensitive):
 
 | Key | Action |
 |---|---|

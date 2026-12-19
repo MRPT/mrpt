@@ -3,6 +3,10 @@
 Using MRPT applications
 =========================
 
+Step-by-step guides for common tasks with the MRPT :ref:`applications <applications>`: simulating
+and grabbing datasets, experimenting with scan matching (ICP), and moving around the 3D views of all
+MRPT programs.
+
 .. toctree::
   :maxdepth: 2
 

@@ -14,10 +14,11 @@ Read also [how to import MRPT into your CMake scripts](mrpt_from_cmake.html).
 
 The main classes and concepts associated with this library:
 
- - \ref mrpt_math_vectors_matrices_grp: Vectors and matrices (compatible with
+ - \ref mrpt_math_vectors_matrices_grp "Vectors, matrices, linear Algebra": Vectors and matrices (compatible with
 the Eigen library).
- - \ref mrpt_math_lwgeom_grp: TPose2D, TPose3D, TPoint3D, TLine3D, geometry
-functions, etc. (See also: \ref mrpt_poses_grp)
+ - \ref geometry_grp "Lightweight SE(2)/SE(3) types, geometry functions.": TPose2D, TPose3D, TPoint3D, TLine3D, geometry
+functions, etc. (See also: \ref mrpt_poses_grp, and the
+[2D/3D geometry tutorial](tutorial-2d-3d-geometry.html))
 
 Other important elements:
  - \ref filtering_grp
@@ -32,13 +33,21 @@ Other important elements:
 
 ## Eigen integration (MRPT 3.x)
 
-MRPT uses Eigen 3 for all matrix/vector types. Key points for MRPT 3 users:
+MRPT uses Eigen 3 to implement its matrix and vector operations. Key points
+for MRPT 3 users (see \ref mrpt_math_vectors_matrices_grp for details):
 
-- `mrpt::math::CMatrixDynamic<T>` and `mrpt::math::CMatrixFixed<T,R,C>` wrap
-  Eigen matrices and are fully serializable via `mrpt::serialization::CArchive`.
-- Use `.asEigen()` on any MRPT matrix to get the underlying Eigen expression for
-  use with Eigen algorithms (decompositions, solvers, etc.).
-- `mrpt::math::CVectorDynamic<T>` is a column-vector equivalent.
+- `mrpt::math::CMatrixDynamic<T>` and `mrpt::math::CMatrixFixed<T,R,C>` are
+  thin containers, not Eigen classes, which keeps Eigen out of most MRPT
+  headers. Those with `float` or `double` elements can be serialized with
+  `mrpt::serialization::CArchive`: fixed-size ones directly
+  (`<mrpt/math/matrix_serialization.h>`), and dynamic ones through the
+  `CSerializable` wrappers mrpt::math::CMatrixD and mrpt::math::CMatrixF.
+- Use `.asEigen()` on any MRPT matrix to get an `Eigen::Map` view, for use with
+  Eigen algorithms (decompositions, solvers, etc.). This requires
+  `#include <Eigen/Dense>` and linking your target against `Eigen3::Eigen`,
+  since `mrpt::mrpt_math` does not export Eigen to its users.
+- `mrpt::math::CVectorDynamic<T>` and `mrpt::math::CVectorFixed<T,N>` are the
+  column-vector equivalents.
 - Sparse matrices: use `Eigen::SparseMatrix<double>` directly. MRPT only
   provides `mrpt::math::CSparseMatrixTemplate`, a simple map-based container
   with no linear algebra.
@@ -56,8 +65,9 @@ mrpt::math::KDTreeCapable is a CRTP adapter around
 - `kdTreeNClosestPoint2D()` / `kdTreeNClosestPoint3D()`: k-NN query.
 - `kdTreeRadiusSearch2D()` / `kdTreeRadiusSearch3D()`: radius search.
 
-Derived classes must implement `kdtree_get_point_count()` and
-`kdtree_get_pt(idx, dim)`. The KD-tree index is built lazily on first query
-and invalidated by calling `kdtree_mark_as_outdated()`.
+Derived classes must implement `kdtree_get_point_count()`,
+`kdtree_get_pt(idx, dim)` and `kdtree_get_bbox(bb)` (which may just return
+`false`). The KD-tree index is built lazily on first query and invalidated by
+calling `kdtree_mark_as_outdated()`.
 
 # Library contents

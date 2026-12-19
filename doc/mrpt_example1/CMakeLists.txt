@@ -1,24 +1,16 @@
-project(mrpt_example1)
-
+# Minimal example of a user program using MRPT. See README.md.
 cmake_minimum_required(VERSION 3.16)
+project(mrpt_example1 LANGUAGES CXX)
 
-# --------------------------------------------------------------------------
-#   The list of "libs" which can be included can be found in:
-#     https://docs.mrpt.org/reference/latest/modules.html
-#
-#   The dependencies of a library are automatically added, so you only
-#    need to specify the top-most libraries your code depend on.
-# --------------------------------------------------------------------------
-find_package(mrpt_slam REQUIRED)
-message(STATUS "mrpt_slam_VERSION: ${mrpt_slam_VERSION}")
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
-# Set optimized building:
-if(CMAKE_COMPILER_IS_GNUCXX AND NOT CMAKE_BUILD_TYPE MATCHES "Debug")
-	set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")
-endif()
+# Each MRPT library (module) is a CMake package. Find only those your code uses
+# directly: their dependencies come along. List of modules:
+#   https://docs.mrpt.org/reference/latest/modules.html
+find_package(mrpt_poses REQUIRED)
+find_package(mrpt_system REQUIRED)
+message(STATUS "mrpt_poses_VERSION: ${mrpt_poses_VERSION}")
 
-# Declare the target (an executable)
-add_executable(mrpt_example1
-	test.cpp
-	)
-target_link_libraries(mrpt_example1 mrpt::mrpt_slam)
+add_executable(mrpt_example1 test.cpp)
+target_link_libraries(mrpt_example1 mrpt::mrpt_poses mrpt::mrpt_system)
