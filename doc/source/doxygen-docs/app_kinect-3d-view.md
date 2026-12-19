@@ -16,9 +16,15 @@ reports an error when the program starts.
     kinect-3d-view
 
 There are no command-line options. If a file named `kinect_calib.cfg` exists in
-the current directory, the camera calibration and sensor parameters are loaded
-from its `[KINECT]` section (see mrpt::hwdrivers::CKinect); otherwise, default
-parameters are used.
+the current directory, parameters are loaded from it; otherwise, default values
+are used. The file has these sections (see mrpt::hwdrivers::CKinect):
+
+- `[KINECT]`: sensor parameters, such as `device_number`, `grab_image`,
+  `grab_depth` and the sensor pose (`pose_x`, ..., `pose_roll`).
+- `[KINECT_LEFT]`: calibration of the depth camera.
+- `[KINECT_RIGHT]`: calibration of the RGB camera.
+- `[KINECT_LEFT2RIGHT_POSE]`: pose of the RGB camera relative to the depth
+  camera, as `pose_quaternion = [x y z qr qx qy qz]`.
 
 # User interface
 

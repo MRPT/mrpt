@@ -83,32 +83,35 @@ observations and resampling happens often.
 2.2. Auxiliary Particle Filter, APF (``pfAuxiliaryPFStandard``)
 -----------------------------------------------------------------
 
-This method was introduced by Pitt and Shephard [1]_. Each step of the
-algorithm first draws the index :math:`k` of the particle to be propagated
-from :math:`t-1` into the new step :math:`t`. These indices are auxiliary
-variables, only used as an intermediary step, hence the name of the algorithm.
-They are drawn according to the likelihood of some reference point
-:math:`\mu^{(i)}_t` related to the transition model :math:`x_t|x_{t-1}` (for
-example, its mean, or a sample from it):
+This method was introduced by Pitt and Shephard [1]_. Let the posterior at
+the previous step be given by the particles :math:`x^{(k)}_{t-1}` with weights
+:math:`\omega^{(k)}_{t-1}`, for :math:`k=1,\dots,M`. Each step of the
+algorithm first draws, for each new particle :math:`i`, the index
+:math:`k^{(i)}` of the particle to be propagated from :math:`t-1` into the new
+step :math:`t`. These indices are auxiliary variables, only used as an
+intermediary step, hence the name of the algorithm. They are drawn according to
+the previous weights and the likelihood of some reference point
+:math:`\mu^{(k)}_t` predicted from :math:`x^{(k)}_{t-1}` with the transition
+model :math:`x_t|x_{t-1}` (for example, its mean, or a sample from it):
 
 .. math::
 
-   k^{(i)} \sim P(i=k|z_t) \propto \omega^{(i)}_t p( z_t | \mu^{(i)}_t )
+   P(k^{(i)}=k | z_t) \propto \omega^{(k)}_{t-1} \, p( z_t | \mu^{(k)}_t )
 
 This is repeated for :math:`i=1,2,\dots,M`, and these indices are then used to
 draw the conditional samples:
 
 .. math::
 
-   x_t^{(i)} \sim p( x_t | x^{k^{(i)}}_{t-1})
+   x_t^{(i)} \sim p( x_t | x^{(k^{(i)})}_{t-1})
 
 Finally, the weights are updated to account for the mismatch between the
 likelihood at the actual sample and at the predicted point
-:math:`\mu_t^{k^{(i)}}`:
+:math:`\mu_t^{(k^{(i)})}`:
 
 .. math::
 
-   \omega_t^{(i)} \propto \frac{p( z_t | x^{(i)}_t) } { p( z_t | \mu^{k^{(i)}}_t) }
+   \omega_t^{(i)} \propto \frac{p( z_t | x^{(i)}_t) } { p( z_t | \mu^{(k^{(i)})}_t) }
 
 2.3. Optimal proposal (``pfOptimalProposal``)
 ------------------------------------------------
@@ -214,16 +217,21 @@ log-likelihoods :math:`ll_i` as inputs, the problem becomes:
    = - \log \sum_i e^{l\omega_i} + \log \sum_i e^{l\omega_i+ll_i}
 
 However, the exponential of very large or very small numbers overflows or
-underflows. The solution is to shift all exponents, and to correct for the
-shift outside the sums:
+underflows. The solution is to shift the exponents of each sum by their own
+maximum, and to correct for the shifts outside the sums:
 
 .. math::
 
-   l\omega_{max} = \max_i l\omega_i, \quad ll_{max} = \max_i ll_i
+   l\omega_{max} = \max_i l\omega_i, \quad c = \max_i \left( l\omega_i + ll_i \right)
 
 .. math::
 
-   \log \bar{l} = - \log \sum_i e^{l\omega_i-l\omega_{max}} + \log \sum_i e^{l\omega_i+ll_i-ll_{max}-l\omega_{max}} + ll_{max}
+   \log \bar{l} = - \log \sum_i e^{l\omega_i-l\omega_{max}} + \log \sum_i e^{l\omega_i+ll_i-c} + c - l\omega_{max}
+
+Shifting the second sum by :math:`c`, rather than by
+:math:`l\omega_{max} + ll_{max}`, matters when the largest weights and the
+largest likelihoods belong to different samples: otherwise, all its terms could
+underflow to zero.
 
 This is implemented in ``mrpt::math::averageLogLikelihood()``, in ``<mrpt/math/data_utils.h>``
 (the version with two arguments).
