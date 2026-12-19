@@ -245,11 +245,21 @@ Things to check first:
   ``rawlog-edit`` as below, which writes Zstandard files).
 - **No truncated objects.** If a recording was interrupted, its last object may be incomplete, and
   reading stops there (so everything after it in the joined file would be lost). Rewriting the file
-  with ``rawlog-edit`` keeps all the complete objects and drops the truncated one:
+  with ``rawlog-edit`` keeps all the complete objects and drops the truncated one (in the
+  "actions-sensory frames" format, only complete action/sensory frame pairs are kept):
 
   .. code-block:: bash
 
      $ rawlog-edit --cut --from-index 0 -i part1.rawlog -o part1_fixed.rawlog
+
+- **External files.** Images and other data stored outside the rawlog are read from a single
+  directory next to the joined file (``all_Images``), not from the directory of each part. Either
+  copy the contents of all the ``<part>_Images`` directories into ``all_Images``, making sure that
+  no file names collide, or embed the external files into each part before joining:
+
+  .. code-block:: bash
+
+     $ rawlog-edit --de-externalize -i part1.rawlog -o part1_full.rawlog
 
 - **Order.** In the observations-only format, objects should be sorted by timestamp. Concatenating
   consecutive recordings in order keeps them sorted; otherwise, sort the result with

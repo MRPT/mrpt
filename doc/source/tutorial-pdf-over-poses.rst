@@ -64,12 +64,16 @@ and of their base classes above:
   ``getCovarianceAndMean()``.
 - ``drawSingleSample()`` and ``drawManySamples()``: random samples.
 - ``copyFrom()``: conversion between representations, for example, from a
-  Gaussian into a set of particles by drawing samples.
+  Gaussian into a set of particles by drawing samples. Each class supports
+  only some source representations, and throws an exception for the others
+  (e.g. ``CPointPDFParticles`` from ``CPointPDFSOG``).
 - ``changeCoordinatesReference(p)``: transforms the distribution from local
   coordinates (relative to the known pose :math:`\mathbf{p}`) into global
   ones, that is, :math:`\mathbf{p} \oplus \mathbf{x}`.
 - ``bayesianFusion()``: the fusion of two distributions (not available for
-  ``CPose3DQuatPDF``).
+  ``CPose3DQuatPDF``). Each class supports only some input representations,
+  and throws an exception for the others (e.g. ``CPose3DPDFGrid`` only fuses
+  another grid).
 - ``inverse()``: the distribution of the inverse pose (pose PDFs only).
 - ``saveToTextFile()``.
 

@@ -395,13 +395,14 @@ discarded.
    * - ``rangeCheckBetween``
      - ``true``
      - If both masks are given: ``true`` keeps points whose range is between
-       both limits; ``false`` keeps those outside.
+       both limits; ``false`` keeps those outside. A range equal to a limit
+       counts as within the limits, except in the SSE2 code (``USE_SSE2``).
    * - ``mark_invalid_ranges``
      - ``false``
      - If ``true``, the pixels that do not pass the filter are set to ``0``
        in the observation ``rangeImage``.
 
-For example, to keep only the points between two ranges:
+For example, to keep only the points between two ranges, both included:
 
 .. code-block:: cpp
 
@@ -424,7 +425,10 @@ For example, to keep only the points between two ranges:
      fp.rangeMask_min = &minMask;
      fp.rangeMask_max = &maxMask;
 
-     obs.unprojectInto(out, mrpt::obs::T3DPointsProjectionParams(), fp);
+     mrpt::obs::T3DPointsProjectionParams pp;
+     pp.USE_SSE2 = false;  // the SSE2 code excludes ranges equal to a limit
+
+     obs.unprojectInto(out, pp, fp);
    }
 
 5. Generating point clouds
@@ -441,6 +445,16 @@ After each call, ``points3D_idxs_x[i]`` and ``points3D_idxs_y[i]`` of the
 observation hold the column and row of the depth pixel of the ``i``-th output
 point (if ``MAKE_ORGANIZED`` is not set), which is handy to map points back to
 image pixels.
+
+.. note::
+
+   When the target is another container, ``points3D_x``, ``points3D_y`` and
+   ``points3D_z`` of the observation are resized to the number of pixels (or
+   blocks, with ``decimation``), while the index arrays above are resized to
+   the number of output points.
+   If the observation already holds a point cloud (``hasPoints3D``), this
+   leaves it inconsistent (e.g. serializing it fails): unproject a copy of the
+   observation instead.
 
 5.1. Into the observation itself
 ----------------------------------

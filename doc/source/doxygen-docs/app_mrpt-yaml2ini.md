@@ -48,5 +48,5 @@ mrpt::config::CConfigFileBase::setContentFromYAML().
 
 # See also
 
-- \ref app_mrpt-ini2yaml: the inverse conversion.
+- \ref app_mrpt-ini2yaml "mrpt-ini2yaml": the inverse conversion.
 - \ref config_file_format, mrpt::config::CConfigFileMemory.

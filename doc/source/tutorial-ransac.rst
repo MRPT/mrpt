@@ -87,10 +87,11 @@ and test functions.
 3.2. Detect several planes or lines
 --------------------------------------
 
-These functions in ``<mrpt/math/ransac_applications.h>`` detect as many planes
-(or lines) as there are in the data: RANSAC is run repeatedly, removing the
-inliers of each detected model, until no model with at least the given number
-of inliers is found:
+These functions in ``<mrpt/math/ransac_applications.h>`` look for several planes
+(or lines) in the data: RANSAC is run repeatedly, removing the inliers of each
+detected model, until a run finds no model with at least the given number of
+inliers. Since each run has a limited number of iterations, some models may be
+missed:
 
 - ``mrpt::math::ransac_detect_3D_planes()``: from three vectors with the
   :math:`x,y,z` coordinates of the points, or from a point map

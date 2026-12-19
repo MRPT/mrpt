@@ -101,9 +101,11 @@ Pattern for adding new SIMD kernels:
 - Add the function declaration to `CImage.SSEx.h`.
 - Call the SIMD function from the main `CImage.cpp` with a runtime fallback
   to scalar code.
-- The calling `CImage` methods (e.g. `scaleHalf()`, `grayscale()`) return
-  `bool` to tell whether the SIMD path was taken (used by
-  `CImagePyramid::buildPyramid()`).
+- The overloads of the calling `CImage` methods that take an output image
+  (e.g. `scaleHalf(out, interp)`, `grayscale(out)`) return `bool` to tell
+  whether a fast path was taken (used by `CImagePyramid::buildPyramid()`): a
+  SIMD kernel or, for `grayscale(out)`, a shallow copy of an image that is
+  already grayscale. The overloads that return a `CImage` do not report it.
 
 The bilinear remap in `remap_bilinear.h` (used by `CUndistortMap` and
 `CStereoRectifyMap`) is a candidate for future SSE2/AVX2 optimization.

@@ -36,11 +36,14 @@ uses them:
   - mrpt::maps::CHeightGridMap2D, mrpt::maps::CHeightGridMap2D_MRF
 - mrpt::obs::CObservation3DRangeScan
   - mrpt::maps::COccupancyGridMap3D
-  - mrpt::maps::CPointsMap (any derived map)
+  - mrpt::maps::CPointsMap (any derived map; the observation must contain its
+    3D points)
   - mrpt::maps::COctoMap (the observation must contain its 3D points)
   - mrpt::maps::CColouredOctoMap
-  - mrpt::maps::CVoxelMap, mrpt::maps::CVoxelMapRGB
-  - mrpt::maps::CHeightGridMap2D, mrpt::maps::CHeightGridMap2D_MRF
+  - mrpt::maps::CVoxelMap (the observation must contain its 3D points),
+    mrpt::maps::CVoxelMapRGB
+  - mrpt::maps::CHeightGridMap2D, mrpt::maps::CHeightGridMap2D_MRF (the
+    observation must contain its 3D points)
 - mrpt::obs::CObservationPointCloud
   - mrpt::maps::COccupancyGridMap3D
   - mrpt::maps::CPointsMap (any derived map)
@@ -74,6 +77,11 @@ The voxel and height maps accept any observation that
 mrpt::maps::CSimplePointsMap can convert into points, hence the long lists
 above.
 
+"The observation must contain its 3D points" means that these maps use the
+point cloud of a mrpt::obs::CObservation3DRangeScan (`hasPoints3D`), and do
+not unproject its depth image: call `obs.unprojectInto(obs)` first (see
+[RGB-D point clouds](tutorial-rgbd-point-clouds.html)).
+
 # Valid implementations of computeObservationLikelihood()
 
 Observations and the metric maps whose mrpt::maps::CMetricMap::computeObservationLikelihood()
@@ -87,9 +95,9 @@ than one is available.
   - mrpt::maps::CPointsMap (any derived map)
   - mrpt::maps::COctoMap, mrpt::maps::CColouredOctoMap
   - mrpt::maps::CVoxelMap, mrpt::maps::CVoxelMapRGB
-- mrpt::obs::CObservation3DRangeScan
-  - mrpt::maps::COctoMap, mrpt::maps::CColouredOctoMap (the observation must
-    contain its 3D points)
+- mrpt::obs::CObservation3DRangeScan (the observation must contain its 3D
+  points)
+  - mrpt::maps::COctoMap, mrpt::maps::CColouredOctoMap
   - mrpt::maps::CVoxelMap, mrpt::maps::CVoxelMapRGB
 - mrpt::obs::CObservationPointCloud
   - mrpt::maps::CPointsMap (any derived map)

@@ -20,12 +20,12 @@ Read also [how to import MRPT into your CMake scripts](mrpt_from_cmake.html).
 for planar mobile robots of arbitrary shape and kinematics. Its classes are
 grouped in:
 
-- \ref nav_reactive: the navigators, and the interface to the (real or
+- \ref nav_reactive "Reactive navigation classes": the navigators, and the interface to the (real or
   simulated) robot.
-- \ref nav_tpspace: Parameterized Trajectory Generators (PTGs), the families
+- \ref nav_tpspace "TP-Space and PTG classes": Parameterized Trajectory Generators (PTGs), the families
   of kinematically feasible paths used by the reactive navigators and planners.
-- \ref nav_holo: obstacle avoidance methods for holonomic (point) robots.
-- \ref nav_planners: path planners.
+- \ref nav_holo "Holonomic navigation methods": obstacle avoidance methods for holonomic (point) robots.
+- \ref nav_planners "Path planning": path planners.
 
 The theory and a guided tour of the planners are in the
 [motion planning tutorial](tutorial-motion-planning.html).

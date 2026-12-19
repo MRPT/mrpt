@@ -65,8 +65,8 @@ while (in.getline(line))
 
 ## Examples
 
-- \ref io_compress_example: gzip compression of files and memory blocks.
-- \ref io_pipes_example: sending serialized objects between threads through
+- \ref io_compress_example "io_compress_example": gzip compression of files and memory blocks.
+- \ref io_pipes_example "io_pipes_example": sending serialized objects between threads through
   an mrpt::io::CPipe.
 - Python: [mrpt_io_example.py](pymrpt_example_mrpt_io_example.html).
 

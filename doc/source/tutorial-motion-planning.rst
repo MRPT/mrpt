@@ -39,6 +39,10 @@ in two steps:
   returned as 2D points at least ``minStepInReturnedPath`` (default: 0.4 m)
   apart.
 
+The origin and target cells themselves are not checked for obstacles (if both
+are in the same cell, the target is returned right away), so make sure that
+they are free, or validate the returned path before executing it.
+
 It is fast, but it ignores the robot orientation and kinematics, so it only
 suits robots that are approximately circular and can turn in place. Its paths
 can also provide waypoints to a reactive navigator (section 3).
@@ -99,7 +103,8 @@ The obstacles are given as a point cloud. In each iteration, the planner:
   ``world_bbox_max`` or, with probability ``goalBias``, takes the goal pose;
 - for each PTG, finds the tree node closest to that pose, measuring distances
   along the PTG trajectories, and the trajectory from that node towards the
-  random pose, up to ``maxLength`` meters or the first obstacle; and
+  random pose, up to ``maxLength`` meters. If an obstacle lies before its end,
+  this candidate edge is discarded (it is not shortened); and
 - adds to the tree the lowest-cost of these candidate edges. A new node is
   rejected if an existing one is closer than ``minDistanceBetweenNewNodes``
   with a heading difference below ``minAngBetweenNewNodes``.
@@ -107,27 +112,39 @@ The obstacles are given as a point cloud. In each iteration, the planner:
 The search ends after ``maxComputationTime``, or once a node is within
 ``acceptedDistToTarget`` and ``acceptedAngToTarget`` of the goal and at least
 ``minComputationTime`` has elapsed. Calling ``solve()`` again with the same
-result object keeps refining the tree. The robot shape and the PTGs are read
+result object keeps refining the tree, as long as ``minComputationTime`` is
+positive: with its default (``0``), a call after a solution was found returns
+right away. The robot shape and the PTGs are read
 from the ``[PTG_CONFIG]`` section of an INI file, e.g.
 ``config_files/navigation-ptgs/ptrrt_config_example1.ini`` in the ``mrpt_data``
-package:
+package (``modules/mrpt_data`` in the MRPT sources; run this program from the
+root of the sources, or change the path):
 
 .. code-block:: cpp
 
     #include <mrpt/config/CConfigFile.h>
     #include <mrpt/core/bits_math.h>
     #include <mrpt/nav/planners/PlannerRRT_SE2_TPS.h>
+    #include <mrpt/system/filesystem.h>
 
     #include <iostream>
+    #include <string>
 
     int main()
     {
       using mrpt::nav::PlannerRRT_SE2_TPS;
 
+      // Robot shape and PTGs, from the [PTG_CONFIG] section of an INI file:
+      const std::string cfgFile =
+          "modules/mrpt_data/config_files/navigation-ptgs/ptrrt_config_example1.ini";
+      if (!mrpt::system::fileExists(cfgFile))
+      {
+        std::cerr << "Cannot find " << cfgFile << "\n";
+        return 1;
+      }
+
       PlannerRRT_SE2_TPS planner;
-      // Robot shape and PTGs, from the [PTG_CONFIG] section of an INI file, e.g.
-      // config_files/navigation-ptgs/ptrrt_config_example1.ini in mrpt_data:
-      planner.loadConfig(mrpt::config::CConfigFile("ptrrt_config_example1.ini"));
+      planner.loadConfig(mrpt::config::CConfigFile(cfgFile));
       planner.params.maxLength = 2.0;  // [m] of each tree edge
       planner.end_criteria.acceptedDistToTarget = 0.25;  // [m]
       planner.end_criteria.acceptedAngToTarget = mrpt::DEG2RAD(180.0);  // any heading

@@ -64,7 +64,7 @@ of relative (incremental) poses instead.
 
 ## Other utilities
 
-- \ref mrpt_poses_lie_grp: exponential and logarithm maps of SO(2), SO(3),
+- \ref mrpt_poses_lie_grp "Lie Algebra methods for SO(2),SO(3),SE(2),SE(3)": exponential and logarithm maps of SO(2), SO(3),
   SE(2) and SE(3), and their Jacobians (mrpt::poses::Lie).
 - mrpt::poses::SO_average and mrpt::poses::SE_average: averages of several
   orientations or poses.

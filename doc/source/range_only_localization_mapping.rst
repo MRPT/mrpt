@@ -59,9 +59,11 @@ from dense sensors:
   turns (see the figure in section 2.2). Likewise, if the robot moves on a plane
   and the beacons are estimated in 3D, the mirror image with respect to that
   plane is never disambiguated by the ranges alone.
-- **Unobservable heading.** Ranges measured by a single sensor at one position
-  do not depend on the robot heading. The heading only becomes observable as
-  the robot moves, through the motion model.
+- **Unobservable heading.** Ranges measured by a single sensor at the robot
+  origin (``sensorLocationOnRobot`` = 0) do not depend on the robot heading.
+  The heading only becomes observable as the robot moves, through the motion
+  model. With a sensor offset from the origin, ranges also depend on the
+  heading.
 
 2. Beacon maps: ``CBeaconMap``
 ================================

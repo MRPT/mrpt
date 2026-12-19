@@ -22,7 +22,8 @@ command line, by class name:
 - a graph optimizer (`-o`, default: `CLevMarqGSO`,
   mrpt::graphslam::optimizers::CLevMarqGSO).
 
-`CEmptyNRD`, `CEmptyERD` and `CEmptyGSO` disable a component, and
+`CEmptyNRD` and `CEmptyERD` disable a component (`CEmptyGSO` currently
+selects `CLevMarqGSO` instead, so it does not disable the optimizer), and
 `--list-node-regs`, `--list-edge-regs`, `--list-regs` and `--list-optimizers`
 list the available classes.
 

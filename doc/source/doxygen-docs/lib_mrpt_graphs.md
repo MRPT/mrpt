@@ -96,8 +96,10 @@ g2o, has one entry per line. `loadFromTextFile()` recognizes:
 - `EQUIV id1 id2` (both IDs are the same node) and `FIX id` (the root node).
 
 Unknown entries are skipped with a warning, and loading a 3D graph into a 2D
-class raises an exception. By default, `loadFromTextFile()` keeps only the
-first edge between each pair of nodes (its `collapse_dup_edges` argument).
+class raises an exception. By default (its `collapse_dup_edges` argument),
+`loadFromTextFile()` keeps only one edge between each pair of nodes `a < b`:
+the first `a -> b` edge in the file, or the first `b -> a` edge if there is no
+`a -> b` one. Pass `false` to keep all the edges.
 `saveToTextFile()` writes `VERTEX_SE2` and `EDGE_SE2` lines (2D) or `VERTEX3`
 and `EDGE3` lines (3D), plus `FIX` for the root. Edges without uncertainty are
 written with an identity information matrix.

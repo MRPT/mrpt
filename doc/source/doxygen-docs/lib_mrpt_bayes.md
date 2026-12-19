@@ -43,10 +43,10 @@ of the algorithms and resampling schemes.
 
 ## Examples
 
-- \ref bayes_tracking_example: EKF and particle filter tracking of a 2D
+- \ref bayes_tracking_example "bayes_tracking_example": EKF and particle filter tracking of a 2D
   target.
-- \ref bayes_resampling_example: comparison of the resampling algorithms.
-- \ref bayes_rejection_sampling_example: rejection sampling of a robot pose.
+- \ref bayes_resampling_example "bayes_resampling_example": comparison of the resampling algorithms.
+- \ref bayes_rejection_sampling_example "bayes_rejection_sampling_example": rejection sampling of a robot pose.
 - Python: [mrpt_bayes_example.py](pymrpt_example_mrpt_bayes_example.html).
 
 # Library contents

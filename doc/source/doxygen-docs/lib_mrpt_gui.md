@@ -47,8 +47,10 @@ Programs can also react to events with the observer pattern
 (mrpt::system::CObserver): these windows emit mrpt::gui::mrptEventWindowChar,
 mrpt::gui::mrptEventWindowResize, mrpt::gui::mrptEventMouseDown,
 mrpt::gui::mrptEventMouseMove and mrpt::gui::mrptEventWindowClosed, and 3D
-windows also mrpt::gui::mrptEvent3DWindowGrabImageFile. Observers are called
-from the GUI thread, so their code must be thread safe. See
+windows also mrpt::gui::mrptEvent3DWindowGrabImageFile. Observers receive
+these events from the GUI thread, so their code must be thread safe. The
+exception is mrpt::system::mrptEventOnDestroy, emitted on the thread that
+destroys the window object. See
 \ref gui_windows_events.
 
 **nanogui windows.** mrpt::gui::CDisplayWindowGUI is an OpenGL window with

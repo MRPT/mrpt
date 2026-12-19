@@ -14,9 +14,9 @@ Read also [how to import MRPT into your CMake scripts](mrpt_from_cmake.html).
 
 The main classes and concepts associated with this library:
 
- - \ref mrpt_math_vectors_matrices_grp: Vectors and matrices (compatible with
+ - \ref mrpt_math_vectors_matrices_grp "Vectors, matrices, linear Algebra": Vectors and matrices (compatible with
 the Eigen library).
- - \ref geometry_grp: TPose2D, TPose3D, TPoint3D, TLine3D, geometry
+ - \ref geometry_grp "Lightweight SE(2)/SE(3) types, geometry functions.": TPose2D, TPose3D, TPoint3D, TLine3D, geometry
 functions, etc. (See also: \ref mrpt_poses_grp, and the
 [2D/3D geometry tutorial](tutorial-2d-3d-geometry.html))
 
@@ -38,10 +38,10 @@ for MRPT 3 users (see \ref mrpt_math_vectors_matrices_grp for details):
 
 - `mrpt::math::CMatrixDynamic<T>` and `mrpt::math::CMatrixFixed<T,R,C>` are
   thin containers, not Eigen classes, which keeps Eigen out of most MRPT
-  headers. They can be serialized with `mrpt::serialization::CArchive`:
-  fixed-size ones directly (`<mrpt/math/matrix_serialization.h>`), and dynamic
-  ones through the `CSerializable` wrappers mrpt::math::CMatrixD and
-  mrpt::math::CMatrixF.
+  headers. Those with `float` or `double` elements can be serialized with
+  `mrpt::serialization::CArchive`: fixed-size ones directly
+  (`<mrpt/math/matrix_serialization.h>`), and dynamic ones through the
+  `CSerializable` wrappers mrpt::math::CMatrixD and mrpt::math::CMatrixF.
 - Use `.asEigen()` on any MRPT matrix to get an `Eigen::Map` view, for use with
   Eigen algorithms (decompositions, solvers, etc.). This requires
   `#include <Eigen/Dense>` and linking your target against `Eigen3::Eigen`,

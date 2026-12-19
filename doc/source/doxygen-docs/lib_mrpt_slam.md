@@ -64,9 +64,9 @@ See also: for graph-SLAM (pose-graph optimization), see \ref mrpt_graphslam_grp.
 
 ## Examples
 
-- \ref slam_icp_simple_example and \ref slam_icp3d_simple_example: ICP
+- \ref slam_icp_simple_example and \ref slam_icp3d_simple_example "slam_icp3d_simple_example": ICP
   alignment of 2D scans and 3D point clouds.
-- \ref slam_range_only_localization_rej_sampling_example: robot poses from
+- \ref slam_range_only_localization_rej_sampling_example "slam_range_only_localization_rej_sampling_example": robot poses from
   beacon ranges, by rejection sampling.
 - Python: [mrpt_slam_example.py](pymrpt_example_mrpt_slam_example.html),
   [global_localization.py](pymrpt_example_global_localization.html),

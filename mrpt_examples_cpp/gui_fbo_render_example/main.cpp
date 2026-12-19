@@ -105,7 +105,7 @@ void TestDisplay3D()
   scene.getViewport()->setViewportClipDistances(0.1f, clipMax);
 
   {
-    mrpt::viz::CCamera& camera = renderer.getCameraOverride();
+    mrpt::viz::CCamera camera;
 
 #if 0
 		mrpt::img::TCamera c1;
@@ -146,6 +146,9 @@ void TestDisplay3D()
     camera.setPose(camPose);
 
 #endif
+
+    // Render from this camera instead of the scene viewport camera:
+    renderer.setCamera(camera);
   }
 
   while (win.isOpen())

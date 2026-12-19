@@ -417,7 +417,9 @@ Each term of the sum is computed at the centers of the four cells around the
 point, and bilinearly interpolated, so the likelihood varies smoothly with
 the pose. The values at cell centers are also cached (if ``enableLikelihoodCache`` is true, the default), so evaluating many
 particles in the same map is fast. The cache uses 8 bytes per cell, and it is
-invalidated whenever the map changes. Other options:
+invalidated whenever the map changes, except through ``updateCell()`` and
+``updateCell_fast_*()``: disable the cache if the map is modified with them
+between evaluations. Other options:
 
 - ``LF_decimation``: use one out of every N scan points (default: 5; all
   points are used for scans with fewer than 10 points).

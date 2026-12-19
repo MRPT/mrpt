@@ -46,8 +46,11 @@ are explained in the [ICP tutorial](tutorial-icp-alignment.html).
   optional covariance of the estimate (to be multiplied by the variance of the
   point coordinates).
 - mrpt::tfest::se3_l2(): closed-form least-squares SE(3), with Horn's method
-  \cite horn1987closed. It also estimates a scale factor, unless its argument
-  `forceScaleToUnity` is true (a rigid transformation).
+  \cite horn1987closed. By default, it estimates a scaled transformation
+  \f$ \mathbf{g}_k \approx s \mathbf{R} \mathbf{l}_k + \mathbf{t} \f$, returning
+  \f$ s \f$ apart and a pose with \f$ \mathbf{R} \f$ and \f$ \mathbf{t} \f$,
+  which does not minimize the rigid cost above unless \f$ s = 1 \f$. Set its
+  argument `forceScaleToUnity` to true for a rigid alignment.
 - mrpt::tfest::se2_l2_robust(): RANSAC-based SE(2) estimation for sets with
   outliers, returning a sum of Gaussians with all the hypotheses
   \cite blanco2013robust (parameters in mrpt::tfest::TSE2RobustParams).

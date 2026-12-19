@@ -10,4 +10,4 @@ before and after the optimization, and shows the ground truth, initial and
 optimized graphs in a 3D window (mrpt::viz::graph_tools::graph_visualize()),
 and the evolution of the error in a plot window.
 
-See also: \ref mrpt_graphslam_grp
+See also: [mrpt_graphslam](https://docs.mrpt.org/reference/latest/group_mrpt_graphslam_grp.html)

@@ -10,8 +10,10 @@ Levenberg-Marquardt method of mrpt::graphslam::optimize_graph_spa_levmarq().
 
 \note These graph types have no edge uncertainty: the information matrices in
 the input file are ignored, so all the edges have the same weight, and the
-output file is written with identity information matrices. Also, only the
-first edge between each pair of nodes is kept when loading.
+output file is written with identity information matrices. Also, only one
+edge between each pair of nodes `a < b` is kept when loading: the first
+`a -> b` edge in the file, or the first `b -> a` edge if there is no `a -> b`
+one.
 
 # Usage
 

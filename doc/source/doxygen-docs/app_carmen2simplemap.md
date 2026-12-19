@@ -45,5 +45,5 @@ Lines that do not provide a robot pose are skipped.
 
 # See also
 
-- \ref app_carmen2rawlog: converts CARMEN logs into rawlog datasets.
-- \ref app_observations2map: builds metric maps from simple maps.
+- \ref app_carmen2rawlog "carmen2rawlog": converts CARMEN logs into rawlog datasets.
+- \ref app_observations2map "observations2map": builds metric maps from simple maps.

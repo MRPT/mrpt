@@ -52,6 +52,6 @@ do the whole conversion with mrpt::maps::COccupancyGridMap2D::loadFromBitmapFile
 
 - [Occupancy grid maps](tutorial-occupancy-grids.html): how grid maps work
   in MRPT, and how they are converted to and from images.
-- \ref app_ros-map-yaml2mrpt: imports ROS `map_server` maps (image plus YAML
+- \ref app_ros-map-yaml2mrpt "ros-map-yaml2mrpt": imports ROS `map_server` maps (image plus YAML
   metadata).
-- \ref app_simul-gridmap: simulates laser scans in a grid map.
+- \ref app_simul-gridmap "simul-gridmap": simulates laser scans in a grid map.

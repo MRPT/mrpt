@@ -1,5 +1,5 @@
 Path planning with the TP-Space RRT planner
-[PlannerRRT_SE2_TPS](class_mrpt_nav_PlannerRRT_SE2_TPS.html), for a robot with
+[PlannerRRT_SE2_TPS](https://docs.mrpt.org/reference/latest/class_mrpt_nav_PlannerRRT_SE2_TPS.html), for a robot with
 an arbitrary shape and kinematic constraints, among obstacle points.
 
 The obstacles are the points of a map of a building (a `.simplemap` from the
@@ -9,4 +9,4 @@ The obstacles are the points of a map of a building (a `.simplemap` from the
 best path found are shown in a 3D window; press a key to plan again from
 scratch.
 
-See also the [motion planning tutorial](tutorial-motion-planning.html).
+See also the [motion planning tutorial](https://docs.mrpt.org/reference/latest/tutorial-motion-planning.html).

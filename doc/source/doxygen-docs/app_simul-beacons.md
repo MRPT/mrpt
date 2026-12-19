@@ -75,6 +75,6 @@ The rawlog is in the "actions-sensory frames" format (see the
 
 # See also
 
-- \ref app_simul-landmarks: similar simulator, for range-bearing landmarks.
+- \ref app_simul-landmarks "simul-landmarks": similar simulator, for range-bearing landmarks.
 - \ref app_rbpf-slam, \ref app_ro-localization.
 - [Range-only localization and mapping](range_only_localization_mapping.html).

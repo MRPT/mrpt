@@ -85,6 +85,7 @@ listed in the ``UNIT_TEST_SOURCES`` of the module ``CMakeLists.txt`` (see
   }
 
 Tests that need data files (configuration files, small datasets) find the ``mrpt_data``
-module through the ``MRPT_DATA_DIR`` macro, which the build defines for every test executable.
-See existing tests for examples, such as
-`modules/mrpt_math/tests/geometry_unittest.cpp <https://github.com/MRPT/mrpt/blob/develop/modules/mrpt_math/tests/geometry_unittest.cpp>`_.
+module with ``mrpt::mrpt_data_dir()``, declared in ``<test_mrpt_common.h>``, which returns the path
+in the ``MRPT_DATA_DIR`` macro that the build defines for every test executable when it finds
+``mrpt_data``. See existing tests for examples, such as
+`modules/mrpt_maps/tests/COccupancyGridMap2D_serialization_unittest.cpp <https://github.com/MRPT/mrpt/blob/develop/modules/mrpt_maps/tests/COccupancyGridMap2D_serialization_unittest.cpp>`_.

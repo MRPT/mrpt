@@ -5,8 +5,9 @@ Environment variables that MRPT looks for
 ====================================================
 
 The following environment variables change some MRPT behaviors at run time, without rebuilding.
-For Boolean flags, ``true``, ``True``, ``TRUE`` or any nonzero number (e.g. ``1``) mean "true";
-anything else, "false". Variables marked with "(any value)" are enabled just by being defined.
+For Boolean flags, unless noted otherwise, ``true``, ``True``, ``TRUE`` or any nonzero number
+(e.g. ``1``) mean "true"; anything else, "false". Variables marked with "(any value)" are enabled
+just by being defined.
 
 .. contents:: :local:
 
@@ -31,6 +32,8 @@ Debugging and diagnostics
 
 - ``MRPT_EXPR_VERBOSE``: Set to ``1`` to print debug traces from
   `mrpt::expr::CRuntimeCompiledExpression::eval() <class_mrpt_expr_CRuntimeCompiledExpression.html>`_.
+  Any other value is a ``|``-separated list of substrings: only the expressions that contain one
+  of them are traced.
 
 - ``MRPT_YAML_PARSER_VERBOSE``: Set to ``1`` to print debug information while parsing YAML
   documents with `mrpt::containers::yaml <class_mrpt_containers_yaml.html>`_.
@@ -65,7 +68,8 @@ Sensors (mrpt::hwdrivers)
   Default: ``18`` (valid since January 2017).
 
 - ``MRPT_HWDRIVERS_VERBOSE``: Set to ``1`` to enable verbose output from the
-  ``mrpt::hwdrivers`` sensor classes and ``rawlog-grabber``. Default: ``0``.
+  ``mrpt::hwdrivers`` sensor classes and ``rawlog-grabber``. Default: ``0``. Only nonzero numbers
+  mean "true" (not ``true``).
 
 
 3D rendering (OpenGL)
@@ -126,7 +130,8 @@ GUI windows
 Unit tests
 ----------
 
-These only affect MRPT's own :ref:`unit tests <unit_testing>`:
+These only affect MRPT's own :ref:`unit tests <unit_testing>`. Both must be set to exactly ``1``
+(``true`` does not work):
 
 - ``MRPT_SKIP_GUI_TESTS``: Set to ``1`` to skip the tests that open windows (e.g. in remote
   sessions without a display).

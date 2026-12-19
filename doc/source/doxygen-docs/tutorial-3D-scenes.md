@@ -942,10 +942,14 @@ either (i) inserting/removing new primitives to the Scene object associated
 with the window, or (ii) modifying the pose, color, contents, etc. of any of
 the primitives previously inserted into such Scene object.
 
-The properties of each object are protected by its own mutex, so (ii) is safe
-from any thread. The structure of the scene graph (case (i)) must not change
-while it is being rendered, so the window provides a lock, held while
-rendering, which must be used as follows:
+The common properties of each object, set through the mrpt::viz::CVisualObject
+API (pose, color, name, visibility, etc.), are protected by its own mutex, so
+changing them is safe from any thread. Class-specific properties (e.g.
+mrpt::viz::CSphere::setRadius()) are not necessarily protected: unless their
+API states otherwise, change them while holding the window lock below. The
+structure of the scene graph (case (i)) must not change while it is being
+rendered, so the window provides a lock, held while rendering, which must be
+used as follows:
 
 ```cpp
 mrpt::gui::CDisplayWindow3D win("My window", 1024, 800);

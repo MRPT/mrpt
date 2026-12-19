@@ -59,7 +59,9 @@ the navigator, press **RUN**, then **Set target...** and click on the map.
   manual sequences (`[DIFF_CMDS]`, `[HOLO_CMDS]`).
   **Generate template config file...** replaces the navigator parameters with
   all the options and their default values, in sections without the `DIFF_` /
-  `HOLO_` prefix (add it before pressing **RUN**).
+  `HOLO_` prefix (add it before pressing **RUN**). The template has
+  `PTG_COUNT=0`, and neither PTG definitions nor robot shape: copy them
+  (`PTG_COUNT`, `PTG<n>_*`, `RobotModel_*`) from the original parameters.
 - **View** menu: show or hide the sensor range and the robot path, and clear
   the path.
 
