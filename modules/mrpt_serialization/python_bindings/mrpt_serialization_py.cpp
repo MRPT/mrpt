@@ -22,11 +22,10 @@ PYBIND11_MODULE(_bindings, m)
   py::register_exception<mrpt::serialization::CExceptionEOF>(m, "CExceptionEOF", PyExc_EOFError)
       .doc() = "End of stream reached while reading an object (an EOFError).";
 
-  // 1. CSerializable
-  // Note: py::base<mrpt::rtti::CObject>() tells pybind11 about the
-  // inheritance even if CObject is defined in a different module.
+  // 1. CSerializable (its base CObject is bound in mrpt.rtti)
   py::class_<
-      mrpt::serialization::CSerializable, std::shared_ptr<mrpt::serialization::CSerializable>>(
+      mrpt::serialization::CSerializable, mrpt::rtti::CObject,
+      std::shared_ptr<mrpt::serialization::CSerializable>>(
       m, "CSerializable",
       "The virtual base class which provides a unified interface for all persistent objects in "
       "MRPT.")

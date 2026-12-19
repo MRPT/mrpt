@@ -475,6 +475,10 @@ class CCompressedInputStream(CStream):
         """
         Method for getting the total number of compressed bytes in the file (the physical size of the file on disk).
         """
+    def getUncompressedPosition(self) -> int:
+        """
+        Returns the number of bytes read so far, after decompression.
+        """
     def is_open(self) -> bool:
         """
         Returns true if the file was opened without errors.

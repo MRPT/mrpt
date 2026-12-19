@@ -13,6 +13,7 @@
 */
 
 #include <mrpt/core/Clock.h>
+#include <mrpt/core/Clock_pybind11.h>
 #include <mrpt/img/CImage.h>
 #include <mrpt/img/TCamera.h>
 #include <mrpt/maps/CSimpleMap.h>
@@ -42,17 +43,18 @@
 #include <mrpt/poses/CPose3DPDFGaussian.h>
 #include <mrpt/serialization/CArchive.h>
 #include <mrpt/serialization/CSerializable.h>
-#include <pybind11/chrono.h>
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <limits>
 #include <optional>
 #include <sstream>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace py = pybind11;
@@ -68,6 +70,16 @@ using namespace pybind11::literals;
 
 namespace
 {
+/** Checks a measurement index of CObservationIMU. */
+mrpt::obs::TIMUDataIndex imuDataIndex(int idx)
+{
+  if (idx < 0 || idx >= static_cast<int>(mrpt::obs::COUNT_IMU_DATA_FIELDS))
+  {
+    throw py::index_error("Invalid IMU measurement index: " + std::to_string(idx));
+  }
+  return static_cast<mrpt::obs::TIMUDataIndex>(idx);
+}
+
 /** hasXXX(), getXXX() and setXXX() of CObservationGPS for one message type. */
 template <class MSG, class PYCLASS>
 void bindGnssMessageAccess(PYCLASS& cls, const std::string& name)
@@ -106,14 +118,18 @@ PYBIND11_MODULE(_bindings, m)
       std::shared_ptr<mrpt::obs::CObservation>>(
       m, "CObservation",
       "Base class of all sensor observations: a timestamp, a sensor label and data.")
-      .def_readwrite("timestamp", &mrpt::obs::CObservation::timestamp)
-      .def_readwrite("sensorLabel", &mrpt::obs::CObservation::sensorLabel)
-      .def(
-          "getSensorPose", [](const mrpt::obs::CObservation& o) { return o.getSensorPose(); },
-          "Returns the sensor pose (6D) relative to the robot")
-      .def(
-          "getTimeStamp", &mrpt::obs::CObservation::getTimeStamp,
-          "Returns the observation timestamp.")
+      .def_readwrite(
+          "timestamp", &mrpt::obs::CObservation::timestamp,
+          "Time of the observation, as a UTC datetime (None if invalid). It can be set from a "
+          "datetime or from seconds since the UNIX epoch.")
+      .def_readwrite(
+          "sensorLabel", &mrpt::obs::CObservation::sensorLabel,
+          "Name of the sensor that took the observation.")
+      .def_property(
+          "sensorPose", [](const mrpt::obs::CObservation& o) { return o.getSensorPose(); },
+          [](mrpt::obs::CObservation& o, const mrpt::poses::CPose3D& p) { o.setSensorPose(p); },
+          "Pose of the sensor on the robot, a CPose3D (identity for sensors without one). A "
+          "copy: assign a whole pose to change it.")
       .def(
           "load", [](const mrpt::obs::CObservation& o) { o.load(); },
           "Loads externally-stored data (e.g. images), if any")
@@ -147,9 +163,6 @@ PYBIND11_MODULE(_bindings, m)
       .def_readwrite(
           "maxRange", &mrpt::obs::CObservation2DRangeScan::maxRange,
           "Maximum sensor range in meters")
-      .def_readwrite(
-          "sensorPose", &mrpt::obs::CObservation2DRangeScan::sensorPose,
-          "Sensor 6D pose relative to robot base")
       .def(
           "resizeScan", &mrpt::obs::CObservation2DRangeScan::resizeScan,
           "Resizes all data vectors to allocate a given number of scan rays.")
@@ -315,10 +328,6 @@ PYBIND11_MODULE(_bindings, m)
   // -------------------------------------------------------------------------
   // CObservationIMU — inertial measurement unit data
   // -------------------------------------------------------------------------
-  // Registered before CObservationIMU, whose get()/set() take it:
-  py::enum_<mrpt::obs::TIMUDataIndex> imuDataIndex(
-      m, "TIMUDataIndex", "Index of each measurement in CObservationIMU");
-
   py::class_<
       mrpt::obs::CObservationIMU, mrpt::obs::CObservation,
       std::shared_ptr<mrpt::obs::CObservationIMU>>(
@@ -336,57 +345,76 @@ PYBIND11_MODULE(_bindings, m)
             for (size_t i = 0; i < n; i++) buf(i) = o.rawMeasurements[i];
             return arr;
           },
-          "Returns raw IMU measurements as 1D float64 numpy array")
+          "Returns all the measurements as a 1D float64 array, indexed by TIMUDataIndex (0 for "
+          "the ones not set, see has()).")
       .def(
           "get",
-          [](const mrpt::obs::CObservationIMU& o, mrpt::obs::TIMUDataIndex idx)
-          { return o.get(idx); },
-          py::arg("idx"), "Returns one measurement (it must have been set).")
+          [](const mrpt::obs::CObservationIMU& o, int idx) { return o.get(imuDataIndex(idx)); },
+          py::arg("idx"), "Returns one measurement (a TIMUDataIndex), which must have been set.")
       .def(
           "set",
-          [](mrpt::obs::CObservationIMU& o, mrpt::obs::TIMUDataIndex idx, double value)
-          { o.set(idx, value); },
-          py::arg("idx"), py::arg("value"), "Sets one measurement and marks it as valid.")
+          [](mrpt::obs::CObservationIMU& o, int idx, double value)
+          { o.set(imuDataIndex(idx), value); },
+          py::arg("idx"), py::arg("value"),
+          "Sets one measurement (a TIMUDataIndex) and marks it as valid.")
+      .def(
+          "has",
+          [](const mrpt::obs::CObservationIMU& o, int idx) { return o.has(imuDataIndex(idx)); },
+          py::arg("idx"), "Returns whether one measurement (a TIMUDataIndex) has been set.")
       .def(
           "__repr__", [](const mrpt::obs::CObservationIMU& o)
           { return "CObservationIMU(label='" + o.sensorLabel + "')"; });
 
-  // TIMUDataIndex enum
-  imuDataIndex.value("IMU_X_ACC", mrpt::obs::IMU_X_ACC)
-      .value("IMU_Y_ACC", mrpt::obs::IMU_Y_ACC)
-      .value("IMU_Z_ACC", mrpt::obs::IMU_Z_ACC)
-      .value("IMU_YAW_VEL", mrpt::obs::IMU_YAW_VEL)
-      .value("IMU_WZ", mrpt::obs::IMU_WZ)
-      .value("IMU_PITCH_VEL", mrpt::obs::IMU_PITCH_VEL)
-      .value("IMU_WY", mrpt::obs::IMU_WY)
-      .value("IMU_ROLL_VEL", mrpt::obs::IMU_ROLL_VEL)
-      .value("IMU_WX", mrpt::obs::IMU_WX)
-      .value("IMU_X_VEL", mrpt::obs::IMU_X_VEL)
-      .value("IMU_Y_VEL", mrpt::obs::IMU_Y_VEL)
-      .value("IMU_Z_VEL", mrpt::obs::IMU_Z_VEL)
-      .value("IMU_YAW", mrpt::obs::IMU_YAW)
-      .value("IMU_PITCH", mrpt::obs::IMU_PITCH)
-      .value("IMU_ROLL", mrpt::obs::IMU_ROLL)
-      .value("IMU_X", mrpt::obs::IMU_X)
-      .value("IMU_Y", mrpt::obs::IMU_Y)
-      .value("IMU_Z", mrpt::obs::IMU_Z)
-      .value("IMU_MAG_X", mrpt::obs::IMU_MAG_X)
-      .value("IMU_MAG_Y", mrpt::obs::IMU_MAG_Y)
-      .value("IMU_MAG_Z", mrpt::obs::IMU_MAG_Z)
-      .value("IMU_PRESSURE", mrpt::obs::IMU_PRESSURE)
-      .value("IMU_ALTITUDE", mrpt::obs::IMU_ALTITUDE)
-      .value("IMU_TEMPERATURE", mrpt::obs::IMU_TEMPERATURE)
-      .value("IMU_ORI_QUAT_X", mrpt::obs::IMU_ORI_QUAT_X)
-      .value("IMU_ORI_QUAT_Y", mrpt::obs::IMU_ORI_QUAT_Y)
-      .value("IMU_ORI_QUAT_Z", mrpt::obs::IMU_ORI_QUAT_Z)
-      .value("IMU_ORI_QUAT_W", mrpt::obs::IMU_ORI_QUAT_W)
-      .value("IMU_YAW_VEL_GLOBAL", mrpt::obs::IMU_YAW_VEL_GLOBAL)
-      .value("IMU_PITCH_VEL_GLOBAL", mrpt::obs::IMU_PITCH_VEL_GLOBAL)
-      .value("IMU_ROLL_VEL_GLOBAL", mrpt::obs::IMU_ROLL_VEL_GLOBAL)
-      .value("IMU_X_ACC_GLOBAL", mrpt::obs::IMU_X_ACC_GLOBAL)
-      .value("IMU_Y_ACC_GLOBAL", mrpt::obs::IMU_Y_ACC_GLOBAL)
-      .value("IMU_Z_ACC_GLOBAL", mrpt::obs::IMU_Z_ACC_GLOBAL)
-      .export_values();
+  // TIMUDataIndex: a Python IntEnum, so its values index NumPy arrays (also
+  // with lists of them, which a pybind11 enum does not allow).
+  {
+    py::list members;
+    for (const auto& [name, value] : std::initializer_list<std::pair<const char*, int>>{
+             {           "IMU_X_ACC",            mrpt::obs::IMU_X_ACC},
+             {           "IMU_Y_ACC",            mrpt::obs::IMU_Y_ACC},
+             {           "IMU_Z_ACC",            mrpt::obs::IMU_Z_ACC},
+             {         "IMU_YAW_VEL",          mrpt::obs::IMU_YAW_VEL},
+             {              "IMU_WZ",               mrpt::obs::IMU_WZ},
+             {       "IMU_PITCH_VEL",        mrpt::obs::IMU_PITCH_VEL},
+             {              "IMU_WY",               mrpt::obs::IMU_WY},
+             {        "IMU_ROLL_VEL",         mrpt::obs::IMU_ROLL_VEL},
+             {              "IMU_WX",               mrpt::obs::IMU_WX},
+             {           "IMU_X_VEL",            mrpt::obs::IMU_X_VEL},
+             {           "IMU_Y_VEL",            mrpt::obs::IMU_Y_VEL},
+             {           "IMU_Z_VEL",            mrpt::obs::IMU_Z_VEL},
+             {             "IMU_YAW",              mrpt::obs::IMU_YAW},
+             {           "IMU_PITCH",            mrpt::obs::IMU_PITCH},
+             {            "IMU_ROLL",             mrpt::obs::IMU_ROLL},
+             {               "IMU_X",                mrpt::obs::IMU_X},
+             {               "IMU_Y",                mrpt::obs::IMU_Y},
+             {               "IMU_Z",                mrpt::obs::IMU_Z},
+             {           "IMU_MAG_X",            mrpt::obs::IMU_MAG_X},
+             {           "IMU_MAG_Y",            mrpt::obs::IMU_MAG_Y},
+             {           "IMU_MAG_Z",            mrpt::obs::IMU_MAG_Z},
+             {        "IMU_PRESSURE",         mrpt::obs::IMU_PRESSURE},
+             {        "IMU_ALTITUDE",         mrpt::obs::IMU_ALTITUDE},
+             {     "IMU_TEMPERATURE",      mrpt::obs::IMU_TEMPERATURE},
+             {      "IMU_ORI_QUAT_X",       mrpt::obs::IMU_ORI_QUAT_X},
+             {      "IMU_ORI_QUAT_Y",       mrpt::obs::IMU_ORI_QUAT_Y},
+             {      "IMU_ORI_QUAT_Z",       mrpt::obs::IMU_ORI_QUAT_Z},
+             {      "IMU_ORI_QUAT_W",       mrpt::obs::IMU_ORI_QUAT_W},
+             {  "IMU_YAW_VEL_GLOBAL",   mrpt::obs::IMU_YAW_VEL_GLOBAL},
+             {"IMU_PITCH_VEL_GLOBAL", mrpt::obs::IMU_PITCH_VEL_GLOBAL},
+             { "IMU_ROLL_VEL_GLOBAL",  mrpt::obs::IMU_ROLL_VEL_GLOBAL},
+             {    "IMU_X_ACC_GLOBAL",     mrpt::obs::IMU_X_ACC_GLOBAL},
+             {    "IMU_Y_ACC_GLOBAL",     mrpt::obs::IMU_Y_ACC_GLOBAL},
+             {    "IMU_Z_ACC_GLOBAL",     mrpt::obs::IMU_Z_ACC_GLOBAL},
+    })
+    {
+      members.append(py::make_tuple(name, value));
+    }
+    py::object dataIndex = py::module_::import("enum").attr("IntEnum")(
+        "TIMUDataIndex", members, "module"_a = m.attr("__name__"));
+    dataIndex.attr("__doc__") =
+        "Index of each measurement in CObservationIMU, an IntEnum: it can index the arrays of "
+        "CObservationIMU.getRawMeasurementsAsNumpy() directly.";
+    m.attr("TIMUDataIndex") = dataIndex;
+  }
 
   // -------------------------------------------------------------------------
   // CObservationOdometry — raw odometry reading
@@ -426,7 +454,9 @@ PYBIND11_MODULE(_bindings, m)
   py::class_<
       mrpt::obs::CAction, mrpt::serialization::CSerializable, std::shared_ptr<mrpt::obs::CAction>>(
       m, "CAction", "Base class of robot actions (e.g. odometry increments), stored in rawlogs.")
-      .def_readwrite("timestamp", &mrpt::obs::CAction::timestamp)
+      .def_readwrite(
+          "timestamp", &mrpt::obs::CAction::timestamp,
+          "Time of the action, as a UTC datetime (None if invalid).")
       .def(
           "GetRuntimeClass", &mrpt::obs::CAction::GetRuntimeClass,
           py::return_value_policy::reference,
@@ -665,7 +695,6 @@ PYBIND11_MODULE(_bindings, m)
           "cameraParamsIntensity", &Obs3D::cameraParamsIntensity, "Intensity camera intrinsics")
       .def_readwrite("relativePoseIntensityWRTDepth", &Obs3D::relativePoseIntensityWRTDepth)
       .def_readwrite("maxRange", &Obs3D::maxRange)
-      .def_readwrite("sensorPose", &Obs3D::sensorPose)
       .def_readwrite("stdError", &Obs3D::stdError)
       .def("getScanSize", &Obs3D::getScanSize, "Number of 3D points (if hasPoints3D)")
       .def(
@@ -900,7 +929,6 @@ PYBIND11_MODULE(_bindings, m)
       "This class stores messages from GNSS or GNSS+IMU devices, from consumer-grade inexpensive "
       "GPS receivers to Novatel/Topcon/... advanced RTK solutions.");
   obsGPS.def(py::init<>(), "Default constructor.")
-      .def_readwrite("sensorPose", &ObsGPS::sensorPose)
       .def_readwrite("originalReceivedTimestamp", &ObsGPS::originalReceivedTimestamp)
       .def_readwrite("has_satellite_timestamp", &ObsGPS::has_satellite_timestamp)
       .def_readwrite(
@@ -992,7 +1020,6 @@ PYBIND11_MODULE(_bindings, m)
       .def(py::init<>(), "Constructor.")
       .def_readwrite("minRange", &Velo::minRange, "Minimum valid range (m).")
       .def_readwrite("maxRange", &Velo::maxRange, "Maximum valid range (m).")
-      .def_readwrite("sensorPose", &Velo::sensorPose, "Pose of the sensor on the robot.")
       .def_readwrite("calibration", &Velo::calibration, "Calibration used to decode the packets.")
       .def_readwrite("originalReceivedTimestamp", &Velo::originalReceivedTimestamp)
       .def_readwrite("has_satellite_timestamp", &Velo::has_satellite_timestamp)
@@ -1083,7 +1110,6 @@ PYBIND11_MODULE(_bindings, m)
       .def_readwrite("lidarModel", &RotScan::lidarModel, "LiDAR model name.")
       .def_readwrite("minRange", &RotScan::minRange, "Minimum valid range (m).")
       .def_readwrite("maxRange", &RotScan::maxRange, "Maximum valid range (m).")
-      .def_readwrite("sensorPose", &RotScan::sensorPose, "Pose of the sensor on the robot.")
       .def_readwrite("originalReceivedTimestamp", &RotScan::originalReceivedTimestamp)
       .def_readwrite("has_satellite_timestamp", &RotScan::has_satellite_timestamp)
       .def_property(
@@ -1214,8 +1240,7 @@ PYBIND11_MODULE(_bindings, m)
       "Base class of the definitions of one metric map (its type and parameters).")
       .def_static(
           "factory", &MapInit::factory, "mapClassName"_a,
-          "Creates the definition of a map by its class name, e.g. 'COccupancyGridMap2D'. "
-          "Requires importing mrpt.maps first, which registers the map types.")
+          "Creates the definition of a map by its class name, e.g. 'COccupancyGridMap2D'.")
       .def_readwrite("genericMapParams", &MapInit::genericMapParams)
       .def(
           "getMetricMapClassName",
@@ -1401,23 +1426,6 @@ PYBIND11_MODULE(_bindings, m)
       .def(
           "setCommentText", &Rawlog::setCommentText, "text"_a,
           "Changes the block of comment text for the rawlog.")
-      .def_static(
-          "ReadFromArchive",
-          [](mrpt::serialization::CArchive& in, size_t entry)
-          {
-            size_t retIndex = entry;
-            mrpt::obs::CActionCollection::Ptr action;
-            mrpt::obs::CSensoryFrame::Ptr sf;
-            mrpt::obs::CObservation::Ptr obs;
-            const bool ok =
-                Rawlog::getActionObservationPairOrObservation(in, action, sf, obs, retIndex);
-            return py::make_tuple(ok, retIndex, action, sf, obs);
-          },
-          "archive"_a, "entry"_a = 0,
-          "Reads the next entry from a rawlog stream (see mrpt.io.archiveFrom()). Returns "
-          "(readOk, nextEntryIndex, actions, sensoryFrame, observation): either "
-          "(actions, sensoryFrame) or observation are None, depending on the rawlog format. "
-          "readOk is False at the end of the stream.")
       .def_static(
           "detectImagesDirectory", &Rawlog::detectImagesDirectory, "rawlogFilename"_a,
           "Returns the directory of externally-stored images for a given rawlog file")

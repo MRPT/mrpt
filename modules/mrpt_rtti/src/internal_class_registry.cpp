@@ -19,6 +19,7 @@
 #include <cstdarg>
 #include <iostream>
 #include <map>
+#include <mutex>
 #include <shared_mutex>
 
 using namespace mrpt::rtti;
@@ -224,11 +225,70 @@ std::vector<const TRuntimeClassId*> mrpt::rtti::getAllRegisteredClassesChildrenO
   return res;
 }
 
+namespace
+{
+std::mutex& classNotFoundHandlerMutex()
+{
+  static std::mutex mtx;
+  return mtx;
+}
+
+mrpt::rtti::ClassNotFoundHandler& classNotFoundHandler()
+{
+  static mrpt::rtti::ClassNotFoundHandler handler;
+  return handler;
+}
+
+/** Sets a flag while in scope. */
+class ScopedFlag
+{
+ public:
+  explicit ScopedFlag(bool& flag) : m_flag(flag) { m_flag = true; }
+  ~ScopedFlag() { m_flag = false; }
+  ScopedFlag(const ScopedFlag&) = delete;
+  ScopedFlag& operator=(const ScopedFlag&) = delete;
+
+ private:
+  bool& m_flag;
+};
+}  // namespace
+
+void mrpt::rtti::setClassNotFoundHandler(ClassNotFoundHandler handler)
+{
+  std::lock_guard<std::mutex> lk(classNotFoundHandlerMutex());
+  classNotFoundHandler() = std::move(handler);
+}
+
 /*---------------------------------------------------------------
           findRegisteredClass
  ---------------------------------------------------------------*/
 const TRuntimeClassId* mrpt::rtti::findRegisteredClass(
     const std::string& className, const bool allow_ignore_namespace)
 {
-  return CClassRegistry::Instance().Get(className, allow_ignore_namespace);
+  auto& registry = CClassRegistry::Instance();
+  if (const auto* id = registry.Get(className, allow_ignore_namespace); id)
+  {
+    return id;
+  }
+
+  ClassNotFoundHandler handler;
+  {
+    std::lock_guard<std::mutex> lk(classNotFoundHandlerMutex());
+    handler = classNotFoundHandler();
+  }
+  // The handler may look up classes itself: never call it recursively.
+  thread_local bool inHandler = false;
+  if (!handler || inHandler)
+  {
+    return nullptr;
+  }
+  {
+    ScopedFlag flag(inHandler);
+    if (!handler(className))
+    {
+      return nullptr;
+    }
+  }
+  registerAllPendingClasses();
+  return registry.Get(className, allow_ignore_namespace);
 }

@@ -24,6 +24,7 @@ Example — simulate a diff-drive robot::
 
 import mrpt.math  # noqa: F401  (TTwist2D and other math types used in kinematics)
 import mrpt.serialization  # noqa: F401  (CSerializable, base of CVehicleVelCmd)
+import mrpt.viz  # noqa: F401  (its C++ library is loaded with this one)
 
 from mrpt.kinematics._bindings import (
     CVehicleSimul_DiffDriven,

@@ -412,5 +412,73 @@ rc = CSimplePointsMap().GetRuntimeClass()
 check("GetRuntimeClass base class", rc.derivedFrom("CPointsMap") and
       rc.getBaseClass().className == "mrpt::maps::CPointsMap")
 
+print("CObservationPointCloud in rawlogs")
+import subprocess
+import textwrap
+import mrpt.rtti
+import mrpt.serialization
+from mrpt.obs import CObservation, CRawlog
+pc_obs = CObservationPointCloud()
+pc_obs.sensorLabel = "lidar"
+pc_obs.timestamp = 1700000000.5
+pc_obs.sensorPose = CPose3D(0, 0, 0.75, 0, 0, 0)
+pc_obs.pointcloud = CGenericPointsMap.FromNumpyFields(fields_in)
+check("CObservationPointCloud.sensorPose", abs(pc_obs.sensorPose.z - 0.75) < 1e-12)
+check("isinstance() along the C++ class hierarchy",
+      isinstance(pc_obs, CObservation) and
+      isinstance(pc_obs, mrpt.serialization.CSerializable) and
+      isinstance(pc_obs, mrpt.rtti.CObject) and isinstance(cloud, CMetricMap))
+with tempfile.TemporaryDirectory() as tmp:
+    fname = os.path.join(tmp, "clouds.rawlog")
+    rl = CRawlog()
+    rl.insert(pc_obs)
+    rl.insert(pc_obs)
+    check("save point cloud rawlog", rl.saveToRawLogFile(fname))
+    entries = list(CRawlog.iterateFile(fname))
+    check("iterateFile point clouds", len(entries) == 2 and
+          all(isinstance(e, CObservationPointCloud) for e in entries))
+    fields_back = entries[0].pointcloud.getPointFieldsAsNumpy()
+    check("point fields read back", np.array_equal(fields_back["ring"], fields_in["ring"]) and
+          np.array_equal(fields_back["timestamp"], fields_in["timestamp"]))
+    check("timestamp and sensor pose read back",
+          entries[0].timestamp.timestamp() == 1700000000.5 and
+          abs(entries[0].sensorPose.z - 0.75) < 1e-12)
+
+    # In a new interpreter: classes of modules not imported are registered on demand.
+    def run_child(name, code):
+        r = subprocess.run([sys.executable, "-c", textwrap.dedent(code), fname],
+                           capture_output=True, text=True)
+        check(name, r.returncode == 0 and r.stdout.strip() == "OK", r.stdout + r.stderr)
+
+    run_child("read a point cloud importing only mrpt.io", """
+        import sys
+        from mrpt.io import CCompressedInputStream, archiveFrom
+        assert "mrpt.maps" not in sys.modules
+        obj = archiveFrom(CCompressedInputStream(sys.argv[1])).ReadObject()
+        assert type(obj).__name__ == "CObservationPointCloud", type(obj)
+        assert len(obj.pointcloud) == 6
+        print("OK")
+    """)
+    run_child("read a point cloud importing only mrpt.obs", """
+        import sys
+        from mrpt.obs import CRawlog
+        names = [type(o).__name__ for o in CRawlog.iterateFile(sys.argv[1])]
+        assert names == ["CObservationPointCloud"] * 2, names
+        print("OK")
+    """)
+    run_child("classFactory importing only mrpt.rtti", """
+        import mrpt.rtti
+        obj = mrpt.rtti.classFactory("mrpt::maps::CSimplePointsMap")
+        assert type(obj).__name__ == "CSimplePointsMap", type(obj)
+        assert mrpt.rtti.findRegisteredClass("mrpt::maps::NoSuchClass") is None
+        print("OK")
+    """)
+    run_child("map definitions importing only mrpt.obs", """
+        from mrpt.obs import TMetricMapInitializer
+        d = TMetricMapInitializer.factory("COccupancyGridMap2D")
+        assert d is not None and d.getMetricMapClassName() == "mrpt::maps::COccupancyGridMap2D"
+        print("OK")
+    """)
+
 print(f"\nResults: {PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

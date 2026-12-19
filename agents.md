@@ -167,6 +167,10 @@ mrpt_add_library(
   store a separate count field. Missing entries read as 0, `false` or `""`.
   Large per-element arrays in `mrpt_obs` use the base64 blobs of
   `src/schema_base64_array.h` (`{"dtype": "<f4", "base64": ...}`) instead.
+  `CArchive::read()` overrides must return 0 at the end of the data, not
+  throw: only that is a `CExceptionEOF` where an object starts. Exceptions of
+  the stream (e.g. `CCompressedInputStream` on truncated or corrupted data)
+  pass through.
   The header-only `zmq_serialization.h` is tested in `mrpt_poses`, only if
   libzmq (`libzmq3-dev`) is found.
 * **mrpt_img**: `CImage::at<T>()` is a raw `reinterpret_cast`; for 3-channel
@@ -387,6 +391,15 @@ mrpt_add_library(
     the `py::class_` object first, add `.def`s later), and import the
     modules of other types used in signatures in `__init__.py`; otherwise
     signatures and stubs show unnamed C++ types.
+  * `__init__.py` must also import the Python modules of every MRPT library
+    its C++ library links: objects of classes whose Python module is not
+    imported come back typed as their nearest bound base class. Classes of
+    libraries not loaded at all are registered on demand: `mrpt.rtti` sets a
+    `setClassNotFoundHandler()` that imports the missing modules.
+  * Timestamps: include `<mrpt/core/Clock_pybind11.h>` in every binding
+    source taking or returning `mrpt::Clock::time_point` (UTC `datetime`,
+    `None` if invalid; UNIX seconds accepted as input). With only
+    `pybind11/chrono.h` they become `timedelta`s since 1601.
   * NumPy: Eigen types convert automatically (zero-copy via
     `Eigen::Map<const RowMajorMatrix>`); `CImage` exposes a
     `py::array_t<uint8_t>` with the Python object as buffer base.

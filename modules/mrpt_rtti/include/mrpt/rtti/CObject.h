@@ -17,7 +17,9 @@
 #include <mrpt/core/safe_pointers.h>
 #include <mrpt/typemeta/static_string.h>  // literal()
 
+#include <functional>
 #include <memory>
+#include <string>
 #include <vector>
 
 namespace mrpt
@@ -84,13 +86,35 @@ std::vector<const TRuntimeClassId*> getAllRegisteredClassesChildrenOf(
  * allows reading from older datasets transparently. It could be set to false if
  * it is ensured that only mrpt2 datasets will be read.
  *
+ * If the class is not found and a handler was set with
+ * setClassNotFoundHandler(), it is called and, if it returns true, the class
+ * is looked up again.
+ *
  * \param[in] className The name of the class to look up
  * \param[i] allow_ignore_namespace See discussion above
  *
- * \sa registerClass, getAllRegisteredClasses
+ * \sa registerClass, getAllRegisteredClasses, setClassNotFoundHandler
  */
 [[nodiscard]] const TRuntimeClassId* findRegisteredClass(
     const std::string& className, bool allow_ignore_namespace = true);
+
+/** A function that tries to make a class available (e.g. by loading the
+ * library that defines it), given its name. It returns true if it may have
+ * registered new classes. \sa setClassNotFoundHandler */
+using ClassNotFoundHandler = std::function<bool(const std::string& className)>;
+
+/** Sets the function findRegisteredClass() calls for a class name not in the
+ * registry, so classes can be registered on demand (an empty function, the
+ * default, disables it). The handler is not called again while it runs.
+ *
+ * The Python bindings use it to import the MRPT Python modules not imported
+ * yet, so that reading a file does not depend on which modules the user
+ * imported.
+ *
+ * \note [New in MRPT 3.9.0]
+ * \sa findRegisteredClass, classFactory
+ */
+void setClassNotFoundHandler(ClassNotFoundHandler handler);
 
 template <typename T>
 struct CLASS_ID_impl

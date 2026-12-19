@@ -3,6 +3,7 @@ mrpt.obs — Python bindings for MRPT sensor observations and actions.
 """
 from __future__ import annotations
 import mrpt as mrpt
+from mrpt.maps._bindings import CObservationPointCloud as CObservationPointCloud
 from mrpt.obs._bindings import CAction as CAction
 from mrpt.obs._bindings import CActionCollection as CActionCollection
 from mrpt.obs._bindings import CActionRobotMovement2D as CActionRobotMovement2D
@@ -31,4 +32,4 @@ from mrpt.obs._bindings import VelodyneCalibration as VelodyneCalibration
 from mrpt.obs._bindings import VelodyneGeneratePointCloudParameters as VelodyneGeneratePointCloudParameters
 from mrpt.obs._bindings import gnss as gnss
 from . import _bindings
-__all__: list = ['CObservation', 'CObservation2DRangeScan', 'CObservation3DRangeScan', 'T3DPointsProjectionParams', 'CObservationGPS', 'GnssFixType', 'gnss', 'CObservationImage', 'CObservationStereoImages', 'CObservationVelodyneScan', 'CObservationRotatingScan', 'VelodyneCalibration', 'VelodyneGeneratePointCloudParameters', 'CObservationIMU', 'TIMUDataIndex', 'CObservationOdometry', 'CObservationRobotPose', 'CAction', 'CActionRobotMovement2D', 'CActionRobotMovement3D', 'CActionCollection', 'CSensoryFrame', 'CRawlog', 'CSimpleMap', 'TMapGenericParams', 'TMetricMapInitializer', 'TSetOfMetricMapInitializers']
+__all__: list = ['CObservation', 'CObservation2DRangeScan', 'CObservation3DRangeScan', 'T3DPointsProjectionParams', 'CObservationGPS', 'GnssFixType', 'gnss', 'CObservationImage', 'CObservationStereoImages', 'CObservationVelodyneScan', 'CObservationRotatingScan', 'VelodyneCalibration', 'VelodyneGeneratePointCloudParameters', 'CObservationIMU', 'TIMUDataIndex', 'CObservationOdometry', 'CObservationRobotPose', 'CAction', 'CActionRobotMovement2D', 'CActionRobotMovement3D', 'CActionCollection', 'CSensoryFrame', 'CRawlog', 'CSimpleMap', 'TMapGenericParams', 'TMetricMapInitializer', 'TSetOfMetricMapInitializers', 'CObservationPointCloud']

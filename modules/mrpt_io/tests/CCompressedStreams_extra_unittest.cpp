@@ -19,6 +19,8 @@
 #include <mrpt/system/filesystem.h>
 
 #include <cstdint>
+#include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -45,6 +47,14 @@ void writeRaw(const std::string& fname, const std::string& bytes)
 {
   CFileOutputStream f(fname);
   f.Write(bytes.data(), bytes.size());
+}
+
+void readAll(CCompressedInputStream& in)
+{
+  std::vector<uint8_t> chunk(4096);
+  while (in.Read(chunk.data(), chunk.size()) != 0)
+  {
+  }
 }
 }  // namespace
 
@@ -200,6 +210,71 @@ TEST(CCompressedStreams, AppendMode)
   EXPECT_TRUE(std::equal(b.begin(), b.end(), back.begin() + 1000));
   in.close();
   mrpt::system::deleteFile(fname);
+}
+
+TEST(CCompressedStreams, ZstdReadsSpanSeveralFrames)
+{
+  // Appending to a zstd file adds a new frame:
+  const std::string fname = tempName("_append_frames.zst");
+  const std::vector<uint8_t> a = payload(1000);
+  const std::vector<uint8_t> b = payload(500);
+  for (const auto mode : {OpenMode::TRUNCATE, OpenMode::APPEND})
+  {
+    CCompressedOutputStream out(fname, mode, CompressionOptions(CompressionType::Zstd));
+    const auto& data = mode == OpenMode::TRUNCATE ? a : b;
+    ASSERT_EQ(out.Write(data.data(), data.size()), data.size());
+  }
+  CCompressedInputStream in(fname);
+  std::vector<uint8_t> back(1500);
+  EXPECT_EQ(in.Read(back.data(), back.size()), back.size());
+  EXPECT_TRUE(std::equal(a.begin(), a.end(), back.begin()));
+  EXPECT_TRUE(std::equal(b.begin(), b.end(), back.begin() + 1000));
+  EXPECT_EQ(in.Read(back.data(), back.size()), 0U);
+  in.close();
+  mrpt::system::deleteFile(fname);
+}
+
+TEST(CCompressedStreams, TruncatedOrCorruptedDataIsNotEndOfFile)
+{
+  const auto data = payload(100000);
+  for (const auto type : {CompressionType::Gzip, CompressionType::Zstd})
+  {
+    const std::string fname = tempName("_bad_" + std::to_string(static_cast<int>(type)));
+    {
+      CCompressedOutputStream out(fname, OpenMode::TRUNCATE, CompressionOptions(type));
+      ASSERT_EQ(out.Write(data.data(), data.size()), data.size());
+    }
+    std::string bytes;
+    {
+      std::ifstream f(fname, std::ios::binary);
+      bytes.assign(std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>());
+    }
+    ASSERT_GT(bytes.size(), 20U);
+
+    std::vector<std::string> badFiles = {
+        bytes.substr(0, bytes.size() / 2),  // truncated
+        bytes.substr(0, bytes.size() - 1),  // truncated, just at the end
+        bytes.substr(0, 10),                // only (part of) the header
+    };
+    std::string corrupted = bytes;
+    if (type == CompressionType::Gzip)
+    {
+      corrupted[corrupted.size() / 2] ^= 0x55;  // detected by the CRC at the latest
+    }
+    else
+    {
+      corrupted[4] |= 0x08;  // a reserved bit of the zstd frame header
+    }
+    badFiles.push_back(corrupted);
+
+    for (size_t i = 0; i < badFiles.size(); i++)
+    {
+      writeRaw(fname, badFiles[i]);
+      CCompressedInputStream in(fname);
+      EXPECT_ANY_THROW(readAll(in)) << "type " << static_cast<int>(type) << ", case " << i;
+    }
+    mrpt::system::deleteFile(fname);
+  }
 }
 
 TEST(CCompressedStreams, ShortReadAtEndOfFileReturnsRemainingBytes)

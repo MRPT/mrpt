@@ -1,6 +1,7 @@
 import mrpt.math   # noqa: F401  (TPoint2D, TPose2D, TTwist2D)
 import mrpt.poses  # noqa: F401  (CPose2D)
 import mrpt.kinematics  # noqa: F401  (CVehicleVelCmd)
+import mrpt.maps  # noqa: F401  (its C++ library is loaded with this one)
 
 from . import _bindings as _b
 

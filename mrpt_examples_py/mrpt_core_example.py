@@ -28,11 +28,13 @@ from mrpt.core import (
 
 # ── Clock ─────────────────────────────────────────────────────────────────────
 print("── Clock ───────────────────────────────────")
-now_sec = Clock.nowDouble()
+# Timestamps are timezone-aware (UTC) datetime objects:
+now = Clock.now()
+print(f"Current time: {now.isoformat()} = {now.timestamp():.3f} s (UNIX time)")
 tp = Clock.fromDouble(123.456)
-print(f"Current time: {now_sec:.3f} s")
-print(f"Clock.fromDouble(123.456) → toDouble: {Clock.toDouble(tp):.3f}")
+print(f"Clock.fromDouble(123.456) = {tp!r} → toDouble: {Clock.toDouble(tp):.3f}")
 assert abs(Clock.toDouble(tp) - 123.456) < 1e-9
+assert tp.timestamp() == Clock.toDouble(tp)
 print("  Clock round-trip ✓")
 
 # ── WorkerThreadsPool ─────────────────────────────────────────────────────────

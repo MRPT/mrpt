@@ -100,7 +100,8 @@ with tempfile.TemporaryDirectory() as tmpdir:
     print(f"\nRawlog saved and loaded back: {loaded}")
     for i, entry in enumerate(loaded):
         print(f"  [{i}] {type(entry).__name__}")
-    # Large rawlogs are better processed as a stream, see
-    # CRawlog.ReadFromArchive() in global_localization.py
+    # Large rawlogs are better read as a stream, one entry at a time:
+    for entry in CRawlog.iterateFile(fname):
+        print(f"  streamed: {type(entry).__name__}")
 
 print(f"CSimpleMap: {simplemap}, first keyframe pose: {simplemap[0].pose.getMean()}")
