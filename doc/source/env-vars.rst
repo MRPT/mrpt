@@ -52,7 +52,8 @@ Point clouds and images
   set the initial values of ``mrpt::maps::CPointsMap::serializationOptions()``.
 
 - ``MRPT_POINTS_CLOUDINI_MIN_POINTS``: Point clouds with fewer points than this are stored
-  uncompressed. ``0`` compresses all of them. Default: ``250000``.
+  uncompressed. ``0`` compresses all of them, as long as compression is enabled
+  (``MRPT_POINTS_CLOUDINI``) and MRPT was built with Cloudini. Default: ``250000``.
 
 - ``MRPT_POINTS_CLOUDINI_XYZ_RESOLUTION``: Quantization step, in meters, of the compressed x, y,
   z coordinates (the maximum error is half of it). Default: ``0.0001``.

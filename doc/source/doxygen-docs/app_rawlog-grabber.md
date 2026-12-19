@@ -46,7 +46,10 @@ copying them into the new `<output>_Images` directory: for a recording that
 mixes both kinds, copy the files of the original `_Images` directory into the
 new one too, without overwriting the files that `--externalize` generated (if
 two files have the same name, one of them must be renamed and its reference in
-the rawlog updated).
+the rawlog updated). Stereo cameras grabbed with `grabber_type=image_dir`
+currently store observations whose right image is not saved, and
+`--externalize` stops on them: keep and use the original recording in that
+case.
 
 # Configuration file
 

@@ -75,9 +75,11 @@ and of their base classes above:
   ``CPose3DQuatPDF``). Some classes restrict their inputs and throw an
   exception otherwise. For example, in ``CPose3DPDFGrid`` the second input
   must be a grid with the same bounds and resolutions as the destination grid
-  (cells are multiplied by index), while the first one can be any pose PDF,
-  which is first sampled into the destination grid (samples outside its
-  bounds are discarded, so size the grid to cover that PDF).
+  (cells are multiplied by index). The first input can be any pose PDF: a grid
+  is copied (replacing the destination bounds and resolutions, which the
+  second grid must then match), while other PDFs are sampled into the
+  destination grid (samples outside its bounds are discarded, so size the grid
+  to cover that PDF).
 - ``inverse()``: the distribution of the inverse pose (pose PDFs only).
 - ``saveToTextFile()``.
 

@@ -414,6 +414,7 @@ For example, to keep only the points between two ranges, both included:
        mrpt::obs::CObservation3DRangeScan& obs, float minRange, float maxRange,
        mrpt::maps::CSimplePointsMap& out)
    {
+     obs.load();  // in case the range image is stored externally
      const auto H = obs.rangeImage.rows();
      const auto W = obs.rangeImage.cols();
      mrpt::math::CMatrixF minMask(H, W);
@@ -561,6 +562,10 @@ colored points:
      CGenericPointsMap xyzrgb = makeColoredPointsMap();
      obs.unprojectInto(xyzrgb, pp);
 
+     if (xyzrgb.empty())
+     {
+       return;  // e.g. the observation had no range image
+     }
      const auto i = xyzrgb.size() / 2;
      std::cout << "XYZ: " << xyz.size() << " points. XYZRGB: " << xyzrgb.size()
                << " points, the middle one has color_r="
