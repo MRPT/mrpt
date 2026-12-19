@@ -2,7 +2,9 @@
 Python bindings for mrpt::obs — sensor observations and actions
 """
 from __future__ import annotations
+import builtins
 import datetime
+import enum
 import mrpt.config
 import mrpt.img
 import mrpt.math
@@ -12,13 +14,11 @@ import mrpt.serialization
 import numpy
 import typing
 from . import gnss
-__all__: list[str] = ['CAction', 'CActionCollection', 'CActionRobotMovement2D', 'CActionRobotMovement3D', 'CObservation', 'CObservation2DRangeScan', 'CObservation3DRangeScan', 'CObservationGPS', 'CObservationIMU', 'CObservationImage', 'CObservationOdometry', 'CObservationRobotPose', 'CObservationRotatingScan', 'CObservationStereoImages', 'CObservationVelodyneScan', 'CRawlog', 'CSensoryFrame', 'CSimpleMap', 'GnssFixType', 'IMU_ALTITUDE', 'IMU_MAG_X', 'IMU_MAG_Y', 'IMU_MAG_Z', 'IMU_ORI_QUAT_W', 'IMU_ORI_QUAT_X', 'IMU_ORI_QUAT_Y', 'IMU_ORI_QUAT_Z', 'IMU_PITCH', 'IMU_PITCH_VEL', 'IMU_PITCH_VEL_GLOBAL', 'IMU_PRESSURE', 'IMU_ROLL', 'IMU_ROLL_VEL', 'IMU_ROLL_VEL_GLOBAL', 'IMU_TEMPERATURE', 'IMU_WX', 'IMU_WY', 'IMU_WZ', 'IMU_X', 'IMU_X_ACC', 'IMU_X_ACC_GLOBAL', 'IMU_X_VEL', 'IMU_Y', 'IMU_YAW', 'IMU_YAW_VEL', 'IMU_YAW_VEL_GLOBAL', 'IMU_Y_ACC', 'IMU_Y_ACC_GLOBAL', 'IMU_Y_VEL', 'IMU_Z', 'IMU_Z_ACC', 'IMU_Z_ACC_GLOBAL', 'IMU_Z_VEL', 'T3DPointsProjectionParams', 'TIMUDataIndex', 'TMapGenericParams', 'TMetricMapInitializer', 'TSetOfMetricMapInitializers', 'VelodyneCalibration', 'VelodyneGeneratePointCloudParameters', 'gnss']
+__all__: list[str] = ['CAction', 'CActionCollection', 'CActionRobotMovement2D', 'CActionRobotMovement3D', 'CObservation', 'CObservation2DRangeScan', 'CObservation3DRangeScan', 'CObservationGPS', 'CObservationIMU', 'CObservationImage', 'CObservationOdometry', 'CObservationRobotPose', 'CObservationRotatingScan', 'CObservationStereoImages', 'CObservationVelodyneScan', 'CRawlog', 'CSensoryFrame', 'CSimpleMap', 'GnssFixType', 'T3DPointsProjectionParams', 'TIMUDataIndex', 'TMapGenericParams', 'TMetricMapInitializer', 'TSetOfMetricMapInitializers', 'VelodyneCalibration', 'VelodyneGeneratePointCloudParameters', 'gnss']
 class CObservation(mrpt.serialization.CSerializable):
     """
     Base class of all sensor observations: a timestamp, a sensor label and data.
     """
-    sensorLabel: str
-    timestamp: datetime.timedelta
     def GetRuntimeClass(self) -> mrpt.rtti.TRuntimeClassId:
         """
         Returns information about the class of an object in runtime.
@@ -27,14 +27,6 @@ class CObservation(mrpt.serialization.CSerializable):
         ...
     def __str__(self) -> str:
         ...
-    def getSensorPose(self) -> mrpt.poses.CPose3D:
-        """
-        Returns the sensor pose (6D) relative to the robot
-        """
-    def getTimeStamp(self) -> datetime.timedelta:
-        """
-        Returns the observation timestamp.
-        """
     def load(self) -> None:
         """
         Loads externally-stored data (e.g. images), if any
@@ -43,6 +35,30 @@ class CObservation(mrpt.serialization.CSerializable):
         """
         Frees externally-stored data from memory, if any
         """
+    @property
+    def sensorLabel(self) -> str:
+        """
+        Name of the sensor that took the observation.
+        """
+    @sensorLabel.setter
+    def sensorLabel(self, arg0: str) -> None:
+        ...
+    @property
+    def sensorPose(self) -> mrpt.poses.CPose3D:
+        """
+        Pose of the sensor on the robot, a CPose3D (identity for sensors without one). A copy: assign a whole pose to change it.
+        """
+    @sensorPose.setter
+    def sensorPose(self, arg1: mrpt.poses.CPose3D) -> None:
+        ...
+    @property
+    def timestamp(self) -> datetime.datetime | None:
+        """
+        Time of the observation, as a UTC datetime (None if invalid). It can be set from a datetime or from seconds since the UNIX epoch.
+        """
+    @timestamp.setter
+    def timestamp(self, arg0: datetime.datetime | None) -> None:
+        ...
 class CObservation2DRangeScan(CObservation):
     """
     A "CObservation"-derived class that represents a 2D range scan measurement (typically from a laser scanner).
@@ -112,14 +128,6 @@ class CObservation2DRangeScan(CObservation):
         """
     @rightToLeft.setter
     def rightToLeft(self, arg0: bool) -> None:
-        ...
-    @property
-    def sensorPose(self) -> mrpt.poses.CPose3D:
-        """
-        Sensor 6D pose relative to robot base
-        """
-    @sensorPose.setter
-    def sensorPose(self, arg0: mrpt.poses.CPose3D) -> None:
         ...
 class CObservationImage(CObservation):
     """
@@ -230,79 +238,35 @@ class CObservationStereoImages(CObservation):
     @rightCameraPose.setter
     def rightCameraPose(self, arg0: mrpt.poses.CPose3DQuat) -> None:
         ...
-class TIMUDataIndex:
+class CObservationIMU(CObservation):
     """
-    Index of each measurement in CObservationIMU
-    
-    Members:
-    
-      IMU_X_ACC
-    
-      IMU_Y_ACC
-    
-      IMU_Z_ACC
-    
-      IMU_YAW_VEL
-    
-      IMU_WZ
-    
-      IMU_PITCH_VEL
-    
-      IMU_WY
-    
-      IMU_ROLL_VEL
-    
-      IMU_WX
-    
-      IMU_X_VEL
-    
-      IMU_Y_VEL
-    
-      IMU_Z_VEL
-    
-      IMU_YAW
-    
-      IMU_PITCH
-    
-      IMU_ROLL
-    
-      IMU_X
-    
-      IMU_Y
-    
-      IMU_Z
-    
-      IMU_MAG_X
-    
-      IMU_MAG_Y
-    
-      IMU_MAG_Z
-    
-      IMU_PRESSURE
-    
-      IMU_ALTITUDE
-    
-      IMU_TEMPERATURE
-    
-      IMU_ORI_QUAT_X
-    
-      IMU_ORI_QUAT_Y
-    
-      IMU_ORI_QUAT_Z
-    
-      IMU_ORI_QUAT_W
-    
-      IMU_YAW_VEL_GLOBAL
-    
-      IMU_PITCH_VEL_GLOBAL
-    
-      IMU_ROLL_VEL_GLOBAL
-    
-      IMU_X_ACC_GLOBAL
-    
-      IMU_Y_ACC_GLOBAL
-    
-      IMU_Z_ACC_GLOBAL
+    Measurements of an inertial measurement unit (IMU): orientation, angular velocity, accelerations, etc.
+    """
+    def __init__(self) -> None:
+        """
+        Default constructor.
+        """
+    def __repr__(self) -> str:
+        ...
+    def get(self, idx: int) -> float:
+        """
+        Returns one measurement (a TIMUDataIndex), which must have been set.
+        """
+    def getRawMeasurementsAsNumpy(self) -> numpy.ndarray:
+        """
+        Returns all the measurements as a 1D float64 array, indexed by TIMUDataIndex (0 for the ones not set, see has()).
+        """
+    def has(self, idx: int) -> bool:
+        """
+        Returns whether one measurement (a TIMUDataIndex) has been set.
+        """
+    def set(self, idx: int, value: float) -> None:
+        """
+        Sets one measurement (a TIMUDataIndex) and marks it as valid.
+        """
+class TIMUDataIndex(enum.IntEnum):
+    """
+    Index of each measurement in CObservationIMU, an IntEnum: it can index the arrays of CObservationIMU.getRawMeasurementsAsNumpy() directly.
     """
     IMU_ALTITUDE: typing.ClassVar[TIMUDataIndex]
     IMU_MAG_X: typing.ClassVar[TIMUDataIndex]
@@ -338,54 +302,38 @@ class TIMUDataIndex:
     IMU_Z_ACC: typing.ClassVar[TIMUDataIndex]
     IMU_Z_ACC_GLOBAL: typing.ClassVar[TIMUDataIndex]
     IMU_Z_VEL: typing.ClassVar[TIMUDataIndex]
-    __members__: typing.ClassVar[dict[str, TIMUDataIndex]]
-    def __eq__(self, other: typing.Any) -> bool:
-        ...
-    def __getstate__(self) -> int:
-        ...
-    def __hash__(self) -> int:
-        ...
-    def __index__(self) -> int:
-        ...
-    def __init__(self, value: int) -> None:
-        ...
-    def __int__(self) -> int:
-        ...
-    def __ne__(self, other: typing.Any) -> bool:
-        ...
-    def __repr__(self) -> str:
-        ...
-    def __setstate__(self, state: int) -> None:
-        ...
-    def __str__(self) -> str:
-        ...
-    @property
-    def name(self) -> str:
-        ...
-    @property
-    def value(self) -> int:
-        ...
-class CObservationIMU(CObservation):
-    """
-    Measurements of an inertial measurement unit (IMU): orientation, angular velocity, accelerations, etc.
-    """
-    def __init__(self) -> None:
+    _member_map_: typing.ClassVar[dict]
+    _member_names_: typing.ClassVar[list] = ['IMU_X_ACC', 'IMU_Y_ACC', 'IMU_Z_ACC', 'IMU_YAW_VEL', 'IMU_PITCH_VEL', 'IMU_ROLL_VEL', 'IMU_X_VEL', 'IMU_Y_VEL', 'IMU_Z_VEL', 'IMU_YAW', 'IMU_PITCH', 'IMU_ROLL', 'IMU_X', 'IMU_Y', 'IMU_Z', 'IMU_MAG_X', 'IMU_MAG_Y', 'IMU_MAG_Z', 'IMU_PRESSURE', 'IMU_ALTITUDE', 'IMU_TEMPERATURE', 'IMU_ORI_QUAT_X', 'IMU_ORI_QUAT_Y', 'IMU_ORI_QUAT_Z', 'IMU_ORI_QUAT_W', 'IMU_YAW_VEL_GLOBAL', 'IMU_PITCH_VEL_GLOBAL', 'IMU_ROLL_VEL_GLOBAL', 'IMU_X_ACC_GLOBAL', 'IMU_Y_ACC_GLOBAL', 'IMU_Z_ACC_GLOBAL']
+    _unhashable_values_: typing.ClassVar[list] = list()
+    _use_args_: typing.ClassVar[bool] = True
+    _value2member_map_: typing.ClassVar[dict]
+    _member_type_ = builtins.int
+    @staticmethod
+    def _generate_next_value_(name, start, count, last_values):
         """
-        Default constructor.
+                Generate the next value when not given.
+        
+                name: the name of the member
+                start: the initial start value or None
+                count: the number of existing members
+                last_values: the list of values assigned
+                
         """
-    def __repr__(self) -> str:
+    @staticmethod
+    def _new_member_(type, *args, **kwargs):
+        """
+        Create and return a new object.  See help(type) for accurate signature.
+        """
+    @classmethod
+    def __new__(cls, value):
         ...
-    def get(self, idx: TIMUDataIndex) -> float:
+    def __format__(self, format_spec):
         """
-        Returns one measurement (it must have been set).
+        Convert to a string according to format_spec.
         """
-    def getRawMeasurementsAsNumpy(self) -> numpy.ndarray:
+    def _value_repr_(self):
         """
-        Returns raw IMU measurements as 1D float64 numpy array
-        """
-    def set(self, idx: TIMUDataIndex, value: float) -> None:
-        """
-        Sets one measurement and marks it as valid.
+        Return repr(self).
         """
 class CObservationOdometry(CObservation):
     """
@@ -413,11 +361,18 @@ class CAction(mrpt.serialization.CSerializable):
     """
     Base class of robot actions (e.g. odometry increments), stored in rawlogs.
     """
-    timestamp: datetime.timedelta
     def GetRuntimeClass(self) -> mrpt.rtti.TRuntimeClassId:
         """
         Returns information about the class of an object in runtime.
         """
+    @property
+    def timestamp(self) -> datetime.datetime | None:
+        """
+        Time of the action, as a UTC datetime (None if invalid).
+        """
+    @timestamp.setter
+    def timestamp(self, arg0: datetime.datetime | None) -> None:
+        ...
 class CActionRobotMovement2D(CAction):
     """
     Represents a probabilistic 2D movement of the robot mobile base.
@@ -722,7 +677,6 @@ class CObservation3DRangeScan(CObservation):
     intensityImage: mrpt.img.CImage
     maxRange: float
     relativePoseIntensityWRTDepth: mrpt.poses.CPose3D
-    sensorPose: mrpt.poses.CPose3D
     stdError: float
     def __init__(self) -> None:
         """
@@ -856,8 +810,7 @@ class CObservationGPS(CObservation):
     """
     fix_type: GnssFixType
     has_satellite_timestamp: bool
-    originalReceivedTimestamp: datetime.timedelta
-    sensorPose: mrpt.poses.CPose3D
+    originalReceivedTimestamp: datetime.datetime | None
     def __init__(self) -> None:
         """
         Default constructor.
@@ -1002,7 +955,7 @@ class CObservationVelodyneScan(CObservation):
     Raw packets of one Velodyne scan. generatePointCloud() decodes them into point_cloud, read with the pointCloud*() methods.
     """
     has_satellite_timestamp: bool
-    originalReceivedTimestamp: datetime.timedelta
+    originalReceivedTimestamp: datetime.datetime | None
     def __init__(self) -> None:
         """
         Constructor.
@@ -1065,20 +1018,12 @@ class CObservationVelodyneScan(CObservation):
     @minRange.setter
     def minRange(self, arg0: float) -> None:
         ...
-    @property
-    def sensorPose(self) -> mrpt.poses.CPose3D:
-        """
-        Pose of the sensor on the robot.
-        """
-    @sensorPose.setter
-    def sensorPose(self, arg0: mrpt.poses.CPose3D) -> None:
-        ...
 class CObservationRotatingScan(CObservation):
     """
     A scan of a rotating LiDAR (Velodyne, Ouster, ...) as organized range and intensity images: one row per laser, one column per firing.
     """
     has_satellite_timestamp: bool
-    originalReceivedTimestamp: datetime.timedelta
+    originalReceivedTimestamp: datetime.datetime | None
     def __init__(self) -> None:
         """
         Constructor.
@@ -1174,14 +1119,6 @@ class CObservationRotatingScan(CObservation):
     def rowCount(self, arg0: int) -> None:
         ...
     @property
-    def sensorPose(self) -> mrpt.poses.CPose3D:
-        """
-        Pose of the sensor on the robot.
-        """
-    @sensorPose.setter
-    def sensorPose(self, arg0: mrpt.poses.CPose3D) -> None:
-        ...
-    @property
     def startAzimuth(self) -> float:
         """
         Azimuth of the first column (rad).
@@ -1216,7 +1153,7 @@ class TMetricMapInitializer(mrpt.config.CLoadableOptions):
     @staticmethod
     def factory(mapClassName: str) -> TMetricMapInitializer:
         """
-        Creates the definition of a map by its class name, e.g. 'COccupancyGridMap2D'. Requires importing mrpt.maps first, which registers the map types.
+        Creates the definition of a map by its class name, e.g. 'COccupancyGridMap2D'.
         """
     def getMetricMapClassName(self) -> str:
         """
@@ -1377,14 +1314,25 @@ class CRawlog(mrpt.serialization.CSerializable):
     etOther: typing.ClassVar[CRawlog.TEntryType]
     etSensoryFrame: typing.ClassVar[CRawlog.TEntryType]
     @staticmethod
-    def ReadFromArchive(archive: mrpt.serialization.CArchive, entry: int = 0) -> tuple:
-        """
-        Reads the next entry from a rawlog stream (see mrpt.io.archiveFrom()). Returns (readOk, nextEntryIndex, actions, sensoryFrame, observation): either (actions, sensoryFrame) or observation are None, depending on the rawlog format. readOk is False at the end of the stream.
-        """
-    @staticmethod
     def detectImagesDirectory(rawlogFilename: str) -> str:
         """
         Returns the directory of externally-stored images for a given rawlog file
+        """
+    @staticmethod
+    def iterateFile(fileName):
+        """
+        Reads a rawlog file one entry at a time, without loading it all in memory.
+        
+            Yields the objects stored in the file, in order: observations (classes
+            derived from CObservation) in rawlogs of observations, or CActionCollection
+            and CSensoryFrame objects in rawlogs of (actions, sensory frame) pairs.
+            The file may be compressed (gzip or zstd). Raises an exception on any error
+            other than reaching the end of the file. Example::
+        
+                for obj in CRawlog.iterateFile("dataset.rawlog"):
+                    if isinstance(obj, CObservationIMU):
+                        print(obj.timestamp, obj.get(TIMUDataIndex.IMU_WZ))
+            
         """
     def __getitem__(self, arg0: int) -> mrpt.serialization.CSerializable:
         ...
@@ -1456,37 +1404,3 @@ class CRawlog(mrpt.serialization.CSerializable):
         """
         Returns the number of actions / observations object in the sequence.
         """
-IMU_ALTITUDE: TIMUDataIndex
-IMU_MAG_X: TIMUDataIndex
-IMU_MAG_Y: TIMUDataIndex
-IMU_MAG_Z: TIMUDataIndex
-IMU_ORI_QUAT_W: TIMUDataIndex
-IMU_ORI_QUAT_X: TIMUDataIndex
-IMU_ORI_QUAT_Y: TIMUDataIndex
-IMU_ORI_QUAT_Z: TIMUDataIndex
-IMU_PITCH: TIMUDataIndex
-IMU_PITCH_VEL: TIMUDataIndex
-IMU_PITCH_VEL_GLOBAL: TIMUDataIndex
-IMU_PRESSURE: TIMUDataIndex
-IMU_ROLL: TIMUDataIndex
-IMU_ROLL_VEL: TIMUDataIndex
-IMU_ROLL_VEL_GLOBAL: TIMUDataIndex
-IMU_TEMPERATURE: TIMUDataIndex
-IMU_WX: TIMUDataIndex
-IMU_WY: TIMUDataIndex
-IMU_WZ: TIMUDataIndex
-IMU_X: TIMUDataIndex
-IMU_X_ACC: TIMUDataIndex
-IMU_X_ACC_GLOBAL: TIMUDataIndex
-IMU_X_VEL: TIMUDataIndex
-IMU_Y: TIMUDataIndex
-IMU_YAW: TIMUDataIndex
-IMU_YAW_VEL: TIMUDataIndex
-IMU_YAW_VEL_GLOBAL: TIMUDataIndex
-IMU_Y_ACC: TIMUDataIndex
-IMU_Y_ACC_GLOBAL: TIMUDataIndex
-IMU_Y_VEL: TIMUDataIndex
-IMU_Z: TIMUDataIndex
-IMU_Z_ACC: TIMUDataIndex
-IMU_Z_ACC_GLOBAL: TIMUDataIndex
-IMU_Z_VEL: TIMUDataIndex

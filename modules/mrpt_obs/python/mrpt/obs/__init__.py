@@ -8,6 +8,8 @@ import mrpt.config         # noqa: F401 (CLoadableOptions, base of the map defin
 import mrpt.math           # noqa: F401 (TTwist3D, CMatrixDouble33, ...)
 import mrpt.img            # noqa: F401 (CImage, TCamera in camera observations)
 import mrpt.poses          # noqa: F401 (CPose3D used in sensor poses)
+import mrpt.viz            # noqa: F401 (its C++ library is loaded with this one)
+import mrpt.io             # noqa: F401 (CRawlog.iterateFile)
 
 from . import _bindings as _b
 
@@ -50,6 +52,47 @@ CActionCollection = _b.CActionCollection
 CSensoryFrame = _b.CSensoryFrame
 CRawlog = _b.CRawlog
 
+
+def _iterateFile(fileName):
+    """Reads a rawlog file one entry at a time, without loading it all in memory.
+
+    Yields the objects stored in the file, in order: observations (classes
+    derived from CObservation) in rawlogs of observations, or CActionCollection
+    and CSensoryFrame objects in rawlogs of (actions, sensory frame) pairs.
+    The file may be compressed (gzip or zstd). Raises an exception on any error
+    other than reaching the end of the file. Example::
+
+        for obj in CRawlog.iterateFile("dataset.rawlog"):
+            if isinstance(obj, CObservationIMU):
+                print(obj.timestamp, obj.get(TIMUDataIndex.IMU_WZ))
+    """
+    import os
+
+    fileName = os.fspath(fileName)
+    if not os.path.isfile(fileName):
+        raise FileNotFoundError(f"Rawlog file not found: {fileName}")
+    stream = mrpt.io.CCompressedInputStream(fileName)
+    try:
+        archive = mrpt.io.archiveFrom(stream)
+        while True:
+            try:
+                obj = archive.ReadObject()
+            except EOFError:
+                return
+            if isinstance(obj, CRawlog):
+                # An old format: the whole dataset as a single CRawlog object
+                yield from obj
+            else:
+                yield obj
+    finally:
+        stream.close()
+
+
+_iterateFile.__name__ = "iterateFile"
+_iterateFile.__qualname__ = "CRawlog.iterateFile"
+CRawlog.iterateFile = staticmethod(_iterateFile)
+del _iterateFile
+
 # Metric map definitions and view-based maps (namespace mrpt::maps in C++, but
 # part of the mrpt_obs library). Also re-exported by mrpt.maps.
 CSimpleMap = _b.CSimpleMap
@@ -86,3 +129,13 @@ __all__ = [
     "TMetricMapInitializer",
     "TSetOfMetricMapInitializers",
 ]
+
+# CObservationPointCloud and the map types TSetOfMetricMapInitializers uses
+# are in mrpt.maps, which imports this module: import them last.
+try:
+    from mrpt.maps._bindings import CObservationPointCloud  # noqa: E402
+    import mrpt.maps  # noqa: F401, E402
+except ImportError:  # mrpt.maps not installed
+    pass
+else:
+    __all__.append("CObservationPointCloud")

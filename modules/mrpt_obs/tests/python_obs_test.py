@@ -176,24 +176,59 @@ with tempfile.TemporaryDirectory() as tmpdir:
           isinstance(loaded[1], CSensoryFrame) and isinstance(loaded[0], CActionCollection))
 
     # Streamed reading, as used to process large datasets:
-    from mrpt.io import CCompressedInputStream
+    import pathlib
+    entries = list(CRawlog.iterateFile(pathlib.Path(fname)))
+    check("iterateFile entries", len(entries) == 6, f"got {len(entries)}")
+    check("iterateFile types",
+          all(isinstance(e, CActionCollection) for e in entries[0::2]) and
+          all(isinstance(e, CSensoryFrame) for e in entries[1::2]))
+    check("iterateFile observations", isinstance(entries[1][0], CObservation2DRangeScan))
+    try:
+        next(CRawlog.iterateFile(os.path.join(tmpdir, "missing.rawlog")))
+        check("iterateFile missing file", False, "no exception")
+    except FileNotFoundError:
+        check("iterateFile missing file", True)
+    # Rawlogs of observations, and the whole-CRawlog-object format:
+    from mrpt.io import CFileOutputStream
     from mrpt.serialization import archiveFrom
-    f = CCompressedInputStream(fname)
-    arch = archiveFrom(f)
-    entry = 0
-    n_pairs = 0
-    check_ok = False
-    while True:
-        ok, entry, ac_read, sf_read, obs_read = CRawlog.ReadFromArchive(arch, entry)
-        if not ok:
-            break
-        n_pairs += 1
-        check_ok = ac_read is not None and sf_read is not None and obs_read is None
-    # Open files cannot be deleted on Windows: close before the tmpdir cleanup.
-    f.close()
-    check("ReadFromArchive pairs", n_pairs == 3, f"got {n_pairs}")
-    check("ReadFromArchive types", check_ok)
+    odo_rawlog = CRawlog()
+    for i in range(3):
+        o = CObservationOdometry()
+        o.odometry = CPose2D(float(i), 0.0, 0.0)
+        odo_rawlog.insert(o)
+    obs_fname = os.path.join(tmpdir, "obs.rawlog")
+    check("save observations rawlog", odo_rawlog.saveToRawLogFile(obs_fname))
+    odos = list(CRawlog.iterateFile(obs_fname))
+    check("iterateFile rawlog of observations",
+          [round(o.odometry.x) for o in odos] == [0, 1, 2] and
+          all(isinstance(o, CObservationOdometry) for o in odos))
+    whole_fname = os.path.join(tmpdir, "whole.rawlog")
+    fout = CFileOutputStream(whole_fname)
+    archiveFrom(fout).WriteObject(odo_rawlog)
+    fout.close()
+    check("iterateFile whole CRawlog object",
+          [round(o.odometry.x) for o in CRawlog.iterateFile(whole_fname)] == [0, 1, 2])
+    # A truncated (uncompressed) file is an error, not the end of the dataset:
+    plain_fname = os.path.join(tmpdir, "plain.rawlog")
+    fout = CFileOutputStream(plain_fname)
+    for o in odo_rawlog:
+        archiveFrom(fout).WriteObject(o)
+    fout.close()
+    with open(plain_fname, "rb") as fin:
+        data = fin.read()
+    with open(plain_fname, "wb") as fout:
+        fout.write(data[: len(data) - 10])
+    n_read = 0
+    try:
+        for _ in CRawlog.iterateFile(plain_fname):
+            n_read += 1
+        check("iterateFile truncated file", False, "no exception")
+    except EOFError:
+        check("iterateFile truncated file", False, "EOFError")
+    except RuntimeError:
+        check("iterateFile truncated file", n_read == 2, f"{n_read} read")
 
+    from mrpt.io import CCompressedInputStream
     # EOF on generic object reading maps to EOFError:
     f2 = CCompressedInputStream(fname)
     arch2 = archiveFrom(f2)
@@ -206,6 +241,87 @@ with tempfile.TemporaryDirectory() as tmpdir:
         pass
     f2.close()
     check("ReadObject until EOFError", n_objs == 6, f"got {n_objs}")
+
+print("Timestamps of observations and actions")
+import datetime
+UTC = datetime.timezone.utc
+o = CObservationOdometry()
+check("default timestamp is a UTC datetime",
+      isinstance(o.timestamp, datetime.datetime) and o.timestamp.tzinfo is not None)
+check("default timestamp is now",
+      abs((datetime.datetime.now(UTC) - o.timestamp).total_seconds()) < 60.0)
+o.timestamp = 100.25
+check("timestamp from UNIX seconds",
+      o.timestamp == datetime.datetime(1970, 1, 1, 0, 1, 40, 250000, tzinfo=UTC))
+check("timestamp().timestamp()", o.timestamp.timestamp() == 100.25)
+t0 = datetime.datetime(2026, 5, 4, 3, 2, 1, 123456, tzinfo=UTC)
+o.timestamp = t0
+check("timestamp from datetime", o.timestamp == t0)
+o.timestamp = None
+check("invalid timestamp is None", o.timestamp is None)
+o.timestamp = t0
+act_ts = CActionRobotMovement2D()
+act_ts.timestamp = t0 + datetime.timedelta(seconds=1)
+check("action timestamp", act_ts.timestamp - o.timestamp == datetime.timedelta(seconds=1))
+with tempfile.TemporaryDirectory() as tmpdir:
+    fname = os.path.join(tmpdir, "ts.rawlog")
+    rl = CRawlog()
+    rl.insert(o)
+    rl.saveToRawLogFile(fname)
+    check("timestamp saved and loaded", next(CRawlog.iterateFile(fname)).timestamp == t0)
+try:
+    o.timestamp = "2026-05-04"
+    check("timestamp rejects strings", False, "no exception")
+except TypeError:
+    check("timestamp rejects strings", True)
+
+print("sensorPose of all observations")
+from mrpt.obs import (CObservationImage, CObservationRobotPose, CObservationStereoImages,
+                      CObservationRotatingScan, CObservationVelodyneScan)
+p = CPose3D(0.1, 0.2, 0.3, 0.4, 0.5, 0.6)
+for cls in [CObservation2DRangeScan, CObservation3DRangeScan, CObservationIMU, CObservationGPS,
+            CObservationImage, CObservationStereoImages, CObservationRobotPose,
+            CObservationRotatingScan, CObservationVelodyneScan]:
+    obs = cls()
+    obs.sensorPose = p
+    back = obs.sensorPose
+    check(f"{cls.__name__}.sensorPose",
+          isinstance(back, CPose3D) and np.allclose(np.asarray(back), np.asarray(p)), f"got {back}")
+cam = CObservationImage()
+cam.sensorPose = p
+check("cameraPose is the sensorPose of cameras", cam.cameraPose.z == p.z)
+check("odometry has an identity sensorPose", CObservationOdometry().sensorPose.x == 0.0)
+imu_copy = CObservationIMU()
+imu_copy.sensorPose.x = 9.0
+check("sensorPose is a copy", imu_copy.sensorPose.x == 0.0)
+
+print("CObservationIMU and TIMUDataIndex")
+import enum
+from mrpt.obs import TIMUDataIndex
+imu = CObservationIMU()
+check("TIMUDataIndex is an IntEnum", issubclass(TIMUDataIndex, enum.IntEnum))
+check("IMU_WZ alias", TIMUDataIndex.IMU_WZ == TIMUDataIndex.IMU_YAW_VEL)
+check("nothing set", not imu.has(TIMUDataIndex.IMU_WX))
+gyro = [TIMUDataIndex.IMU_WX, TIMUDataIndex.IMU_WY, TIMUDataIndex.IMU_WZ]
+for k, v in zip(gyro, [0.1, 0.2, 0.3]):
+    imu.set(k, v)
+check("has()", imu.has(TIMUDataIndex.IMU_WY) and not imu.has(TIMUDataIndex.IMU_X_ACC))
+check("get()", imu.get(TIMUDataIndex.IMU_WZ) == 0.3)
+raw = imu.getRawMeasurementsAsNumpy()
+check("index with an enum", raw[TIMUDataIndex.IMU_WY] == 0.2)
+check("index with a list of enums", np.allclose(raw[gyro], [0.1, 0.2, 0.3]))
+check("get() by int", imu.get(int(TIMUDataIndex.IMU_WX)) == 0.1)
+try:
+    imu.get(TIMUDataIndex.IMU_X_ACC)
+    check("get() of a value not set", False, "no exception")
+except RuntimeError:
+    check("get() of a value not set", True)
+for bad in [-1, len(TIMUDataIndex.__members__)]:
+    try:
+        imu.set(bad, 1.0)
+        check(f"invalid index {bad}", False, "no exception")
+    except IndexError:
+        check(f"invalid index {bad}", True)
 
 print("CObservationStereoImages")
 from mrpt.obs import CObservationStereoImages

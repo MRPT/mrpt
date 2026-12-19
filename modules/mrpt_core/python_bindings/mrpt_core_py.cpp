@@ -13,13 +13,13 @@
 */
 
 // pybind11
-#include <pybind11/chrono.h>
 #include <pybind11/functional.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
 // MRPT headers
 #include <mrpt/core/Clock.h>
+#include <mrpt/core/Clock_pybind11.h>
 #include <mrpt/core/Stringifyable.h>
 #include <mrpt/core/WorkerThreadsPool.h>
 #include <mrpt/core/abs_diff.h>
@@ -88,19 +88,26 @@ PYBIND11_MODULE(_bindings, m)
           "Returns a human-friendly textual description of the object.");
 
   // ------------------ Clock ------------------
+  // Time points are timezone-aware (UTC) datetime.datetime objects, see Clock_pybind11.h
   py::class_<mrpt::Clock>(
-      m, "Clock", "C++11-clock that is compatible with MRPT TTimeStamp representation.")
+      m, "Clock",
+      "MRPT clock. Its time points (timestamps) are timezone-aware (UTC) datetime.datetime "
+      "objects in Python, with microsecond resolution, or None for an invalid timestamp. "
+      "Functions taking a timestamp also accept a number of seconds since the UNIX epoch.")
+      .def_static(
+          "now", []() { return mrpt::Clock::now(); },
+          "Current time, from the active clock source, as a UTC datetime.")
       .def_static(
           "nowDouble", []() { return mrpt::Clock::nowDouble(); },
-          "Current time in seconds (double)")
+          "Current time, as seconds since the UNIX epoch.")
       .def_static(
-          "now", []() { return mrpt::Clock::now(); }, "Current time as mrpt::Clock::time_point")
+          "toDouble", [](const mrpt::Clock::time_point& t) { return mrpt::Clock::toDouble(t); },
+          py::arg("t"),
+          "Converts a timestamp to seconds since the UNIX epoch (0.0 for None). The same as "
+          "t.timestamp() for a datetime.")
       .def_static(
-          "toDouble", [](const mrpt::Clock::time_point& tp) { return mrpt::Clock::toDouble(tp); },
-          py::arg("time_point"), "Convert mrpt::Clock::time_point to double seconds")
-      .def_static(
-          "fromDouble", [](double t) { return mrpt::Clock::fromDouble(t); }, py::arg("seconds"),
-          "Convert double seconds to mrpt::Clock::time_point");
+          "fromDouble", [](double t) { return mrpt::Clock::fromDouble(t); }, py::arg("t"),
+          "Converts seconds since the UNIX epoch to a timestamp (a UTC datetime).");
 
   // ------------------ format ------------------
   m.def(

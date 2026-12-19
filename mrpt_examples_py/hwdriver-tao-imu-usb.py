@@ -16,7 +16,6 @@ file section instead of with setters:
 import sys
 import time
 
-from mrpt.core import Clock
 from mrpt.hwdrivers import CGenericSensor, CTaoboticsIMU
 from mrpt.obs import CObservationIMU, TIMUDataIndex
 
@@ -33,7 +32,7 @@ while True:
     for timestamp, obs in imu.getObservations():
         if not isinstance(obs, CObservationIMU):
             continue
-        print(f"t={Clock.toDouble(timestamp):.3f} "
+        print(f"t={timestamp.timestamp():.3f} "
               f"wz={obs.get(TIMUDataIndex.IMU_WZ):+.4f} rad/s "
               f"acc_z={obs.get(TIMUDataIndex.IMU_Z_ACC):+.3f} m/s2")
     time.sleep(0.005)  # poll often: data is buffered by the driver between calls

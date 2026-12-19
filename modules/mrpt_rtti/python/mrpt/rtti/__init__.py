@@ -35,6 +35,31 @@ def _check_numpy_compatibility():
 
 _check_numpy_compatibility()
 
+
+def _import_all_modules():
+    """Imports every installed mrpt.* Python module not imported yet.
+
+    Called from C++ when a class name is not in the registry (e.g. while
+    reading a file): importing a module loads its C++ library, which registers
+    its classes. Returns True if any module was imported.
+    """
+    import importlib
+    import pkgutil
+    import sys
+
+    import mrpt
+
+    imported = False
+    for info in pkgutil.iter_modules(mrpt.__path__, "mrpt."):
+        if info.name in sys.modules:
+            continue
+        try:
+            importlib.import_module(info.name)
+        except Exception:  # e.g. missing optional dependencies: skip it
+            continue
+        imported = True
+    return imported
+
 # ----- Classes -----
 CObject = _b.CObject
 TRuntimeClassId = _b.TRuntimeClassId

@@ -18,6 +18,7 @@
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 namespace RegNS
 {
@@ -51,6 +52,12 @@ class NonCopyable : public mrpt::rtti::CObject
   DEFINE_MRPT_OBJECT(NonCopyable, RegNS)
 };
 
+/** Only registered by the class-not-found handler of its test. */
+class OnDemand : public mrpt::rtti::CObject
+{
+  DEFINE_MRPT_OBJECT(OnDemand, RegNS)
+};
+
 /** A bare CObject descendant, i.e. without the DEFINE_MRPT_OBJECT machinery. */
 class PlainObject : public mrpt::rtti::CObject
 {
@@ -63,6 +70,7 @@ class PlainObject : public mrpt::rtti::CObject
 IMPLEMENTS_VIRTUAL_MRPT_OBJECT(VirtBase, mrpt::rtti::CObject, RegNS)
 IMPLEMENTS_MRPT_OBJECT(Leaf, RegNS::VirtBase, RegNS)
 IMPLEMENTS_MRPT_OBJECT(NonCopyable, mrpt::rtti::CObject, RegNS)
+IMPLEMENTS_MRPT_OBJECT(OnDemand, mrpt::rtti::CObject, RegNS)
 
 namespace
 {
@@ -344,4 +352,49 @@ TEST(rtti_registry, plainCObjectDescendantRuntimeClass)
   auto p = o.duplicateGetSmartPtr();
   ASSERT_TRUE(p);
   EXPECT_EQ(p->GetRuntimeClass(), CLASS_ID(mrpt::rtti::CObject));
+}
+
+TEST(rtti_registry, classNotFoundHandler)
+{
+  registerTestClasses();
+
+  std::vector<std::string> requested;
+  mrpt::rtti::setClassNotFoundHandler(
+      [&requested](const std::string& className)
+      {
+        requested.push_back(className);
+        if (className != "RegNS::OnDemand")
+        {
+          return false;
+        }
+        mrpt::rtti::registerClass(CLASS_ID(RegNS::OnDemand));
+        // Lookups from within the handler must not call it again:
+        EXPECT_EQ(mrpt::rtti::findRegisteredClass("RegNS::StillUnknown"), nullptr);
+        return true;
+      });
+
+  // Registered classes are found without calling the handler:
+  EXPECT_EQ(mrpt::rtti::findRegisteredClass("RegNS::Leaf"), CLASS_ID(RegNS::Leaf));
+  EXPECT_TRUE(requested.empty());
+
+  // An unknown class is requested to the handler, then looked up again:
+  auto o = mrpt::rtti::classFactory("RegNS::OnDemand");
+  ASSERT_TRUE(o);
+  EXPECT_TRUE(IS_CLASS(*o, RegNS::OnDemand));
+  ASSERT_EQ(requested.size(), 1U);
+  EXPECT_EQ(requested.at(0), "RegNS::OnDemand");
+
+  // Now it is registered:
+  EXPECT_EQ(mrpt::rtti::findRegisteredClass("RegNS::OnDemand"), CLASS_ID(RegNS::OnDemand));
+  EXPECT_EQ(requested.size(), 1U);
+
+  // A handler returning false leaves the class unknown:
+  EXPECT_EQ(mrpt::rtti::findRegisteredClass("RegNS::NeverRegistered"), nullptr);
+  ASSERT_EQ(requested.size(), 2U);
+  EXPECT_EQ(requested.at(1), "RegNS::NeverRegistered");
+
+  // Without a handler, unknown classes are just not found:
+  mrpt::rtti::setClassNotFoundHandler({});
+  EXPECT_EQ(mrpt::rtti::findRegisteredClass("RegNS::NeverRegistered"), nullptr);
+  EXPECT_EQ(requested.size(), 2U);
 }

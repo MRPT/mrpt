@@ -440,26 +440,70 @@ except IndexError:
 # Interpolation methods
 # ---------------------------------------------------------------------------
 print("Interpolation methods")
+UTC = datetime.timezone.utc
+t_base = datetime.datetime(2026, 1, 1, tzinfo=UTC)
 interp = CPose3DInterpolator()
 check("default method", interp.getInterpolationMethod() == imLinearSlerp)
 for i in range(4):
-    interp.insert(datetime.timedelta(seconds=100 + i), TPose3D(i * i, 0, 0, 0, 0, 0))
-t_query = datetime.timedelta(seconds=101.5)
-pq, valid = interp.interpolate(t_query)
-check("linear interpolation", valid and close(pq.x, 2.5), f"got {pq}")
+    interp.insert(t_base + datetime.timedelta(seconds=i), TPose3D(i * i, 0, 0, 0, 0, 0))
+t_query = t_base + datetime.timedelta(seconds=1.5)
+pq = interp.interpolate(t_query)
+check("linear interpolation", pq is not None and close(pq.x, 2.5), f"got {pq}")
+check("interpolate() at UNIX seconds", close(interp.interpolate(t_query.timestamp()).x, 2.5))
+check("interpolate() out of the trajectory is None",
+      interp.interpolate(t_base - datetime.timedelta(seconds=10)) is None)
 interp.setInterpolationMethod(TInterpolatorMethod.imSpline)
 check("setInterpolationMethod", interp.getInterpolationMethod() == imSpline)
-pq, valid = interp.interpolate(t_query)
+pq = interp.interpolate(t_query)
 # Natural cubic spline through (0,0), (1,1), (2,4), (3,9), evaluated at 1.5:
-check("spline interpolation", valid and close(pq.x, 2.2), f"got {pq}")
+check("spline interpolation", pq is not None and close(pq.x, 2.2), f"got {pq}")
+interp.setInterpolationMethod(imLinearSlerp)
+
+pairs = list(interp)
+check("iterate (timestamp, pose) pairs",
+      [t for t, _ in pairs] == [t_base + datetime.timedelta(seconds=i) for i in range(4)] and
+      [round(p.x) for _, p in pairs] == [0, 1, 4, 9], f"got {pairs}")
+interp.insert(t_base + datetime.timedelta(seconds=10), CPose3D(20, 0, 0, 0, 0, 0))
+check("insert a CPose3D", len(interp) == 5)
+check("no max interpolation time by default",
+      interp.getMaxTimeInterpolation() <= datetime.timedelta(0) and
+      interp.interpolate(t_base + datetime.timedelta(seconds=6)) is not None)
+interp.setMaxTimeInterpolation(datetime.timedelta(seconds=2))
+check("getMaxTimeInterpolation", interp.getMaxTimeInterpolation() == datetime.timedelta(seconds=2))
+check("no interpolation across long gaps",
+      interp.interpolate(t_base + datetime.timedelta(seconds=6)) is None and
+      interp.interpolate(t_query) is not None)
+
+import os, tempfile
+with tempfile.TemporaryDirectory() as tmpdir:
+    fname = os.path.join(tmpdir, "traj.tum")
+    check("saveToTextFile_TUM", interp.saveToTextFile_TUM(fname))
+    loaded = CPose3DInterpolator()
+    check("loadFromTextFile_TUM", loaded.loadFromTextFile_TUM(fname) and len(loaded) == 5)
+    check("TUM roundtrip", [t for t, _ in loaded] == [t for t, _ in interp] and
+          close(loaded.interpolate(t_query).x, 2.5))
+    check("loadFromTextFile_TUM of a missing file",
+          not loaded.loadFromTextFile_TUM(os.path.join(tmpdir, "missing.tum")))
 
 interp2 = CPose2DInterpolator()
 for i in range(4):
-    interp2.insert(datetime.timedelta(seconds=100 + i), TPose2D(i * i, 0, 0))
+    interp2.insert(100.0 + i, TPose2D(i * i, 0, 0))
 interp2.setInterpolationMethod(imSpline)
-pq2, valid = interp2.interpolate(t_query)
-check("CPose2DInterpolator spline", interp2.getInterpolationMethod() == imSpline and valid and
-      close(pq2.x, 2.2), f"got {pq2}")
+pq2 = interp2.interpolate(101.5)
+check("CPose2DInterpolator spline", interp2.getInterpolationMethod() == imSpline and
+      pq2 is not None and close(pq2.x, 2.2), f"got {pq2}")
+check("CPose2DInterpolator timestamps",
+      next(iter(interp2))[0] == datetime.datetime(1970, 1, 1, 0, 1, 40, tzinfo=UTC))
+
+print("NumPy conversion of poses and points")
+import numpy as np
+check("CPose3D as array", np.allclose(np.asarray(CPose3D(1, 2, 3, 0.1, 0.2, 0.3)),
+                                      [1, 2, 3, 0.1, 0.2, 0.3]))
+check("CPose2D as array", np.allclose(np.asarray(CPose2D(1, 2, 0.5)), [1, 2, 0.5]))
+check("CPose3DQuat as array", np.asarray(CPose3DQuat(CPose3D(1, 2, 3, 0, 0, 0))).shape == (7,))
+check("CPoint3D as array", np.allclose(np.asarray(CPoint3D(1, 2, 3)), [1, 2, 3]))
+check("CPoint2D as array", np.allclose(np.asarray(CPoint2D(1, 2)), [1, 2]))
+check("array dtype", np.asarray(CPose3D(1, 2, 3, 0, 0, 0), dtype=np.float32).dtype == np.float32)
 
 # ---------------------------------------------------------------------------
 # Summary

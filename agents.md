@@ -378,6 +378,15 @@ mrpt_add_library(
     the `py::class_` object first, add `.def`s later), and import the
     modules of other types used in signatures in `__init__.py`; otherwise
     signatures and stubs show unnamed C++ types.
+  * `__init__.py` must also import the Python modules of every MRPT library
+    its C++ library links: objects of classes whose Python module is not
+    imported come back typed as their nearest bound base class. Classes of
+    libraries not loaded at all are registered on demand: `mrpt.rtti` sets a
+    `setClassNotFoundHandler()` that imports the missing modules.
+  * Timestamps: include `<mrpt/core/Clock_pybind11.h>` in every binding
+    source taking or returning `mrpt::Clock::time_point` (UTC `datetime`,
+    `None` if invalid; UNIX seconds accepted as input). With only
+    `pybind11/chrono.h` they become `timedelta`s since 1601.
   * NumPy: Eigen types convert automatically (zero-copy via
     `Eigen::Map<const RowMajorMatrix>`); `CImage` exposes a
     `py::array_t<uint8_t>` with the Python object as buffer base.

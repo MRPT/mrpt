@@ -18,8 +18,7 @@ import os
 import sys
 
 from mrpt.config import CConfigFile
-from mrpt.io import CCompressedInputStream, archiveFrom
-from mrpt.obs import CRawlog
+from mrpt.obs import CActionCollection, CRawlog, CSensoryFrame
 from mrpt.slam import CMetricMapBuilderRBPF
 
 DEFAULT_CONFIG = os.path.join(
@@ -56,17 +55,16 @@ map_builder = CMetricMapBuilderRBPF(options)
 map_builder.initialize()
 
 # Process the rawlog as a stream of (action, sensory frame) pairs:
-rawlog_arch = archiveFrom(CCompressedInputStream(rawlog_filename))
-entry = 0
+actions = None
 steps = 0
-while True:
-    read_ok, entry, actions, sf, obs = CRawlog.ReadFromArchive(rawlog_arch, entry)
-    if not read_ok:
-        break
-    if actions is None or sf is None:
+for entry, obj in enumerate(CRawlog.iterateFile(rawlog_filename)):
+    if isinstance(obj, CActionCollection):
+        actions = obj
+        continue
+    if not isinstance(obj, CSensoryFrame) or actions is None:
         continue  # RBPF-SLAM needs rawlogs in the (action, sensory frame) format
 
-    map_builder.processActionObservation(actions, sf)
+    map_builder.processActionObservation(actions, obj)
     print(f"Entry {entry}: pose={map_builder.getCurrentPoseEstimation().getMean()}, "
           f"keyframes={map_builder.getCurrentlyBuiltMapSize()}")
 

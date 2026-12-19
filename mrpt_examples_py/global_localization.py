@@ -29,7 +29,7 @@ from mrpt.maps import (
     VisualizationParameters,
     obs_to_viz,
 )
-from mrpt.obs import CRawlog
+from mrpt.obs import CActionCollection, CRawlog, CSensoryFrame
 from mrpt.poses import CPose3D
 from mrpt.slam import CMonteCarloLocalization2D, TMonteCarloLocalizationParams
 
@@ -132,16 +132,16 @@ viz_options = VisualizationParameters()
 viz_options.pointSize = 3
 viz_options.showAxis = False
 
-# Read the rawlog as a stream, one (action, sensory frame) pair at a time:
-rawlog_arch = archiveFrom(CCompressedInputStream(rawlog_filename))
-entry = 0
+# Read the rawlog as a stream of (action, sensory frame) pairs:
+actions = None
 steps = 0
-while True:
-    read_ok, entry, actions, sf, obs = CRawlog.ReadFromArchive(rawlog_arch, entry)
-    if not read_ok:
-        break
-    if actions is None or sf is None:
+for entry, obj in enumerate(CRawlog.iterateFile(rawlog_filename)):
+    if isinstance(obj, CActionCollection):
+        actions = obj
+        continue
+    if not isinstance(obj, CSensoryFrame) or actions is None:
         continue  # this example needs rawlogs in the (action, sensory frame) format
+    sf = obj
 
     stats = pf.executeOn(pdf, actions, sf)
     cov, mean = pdf.getCovarianceAndMean()

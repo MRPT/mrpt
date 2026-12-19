@@ -21,6 +21,7 @@
 
 // MRPT headers
 #include <mrpt/bayes/CParticleFilterCapable.h>
+#include <mrpt/core/Clock_pybind11.h>  // timestamps as datetime
 #include <mrpt/math/CMatrixFixed.h>
 #include <mrpt/math/TPose2D.h>
 #include <mrpt/math/TPose3D.h>
@@ -43,6 +44,8 @@
 #include <mrpt/poses/CPoseRandomSampler.h>
 #include <mrpt/poses/SO_SE_average.h>
 #include <mrpt/serialization/CSerializable.h>
+
+#include <optional>
 
 namespace py = pybind11;
 using namespace pybind11::literals;
@@ -67,6 +70,72 @@ void addCopyMethods()
       .def(
           "__deepcopy__", [](const T &self, const py::dict & /*memo*/) { return T(self); },
           "memo"_a, "Returns a copy of this object.");
+}
+
+// The methods of CPose2DInterpolator and CPose3DInterpolator.
+template <class Interpolator, class PyClass>
+void bindPoseInterpolator(PyClass &cls)
+{
+  using pose_t = typename Interpolator::pose_t;
+  using cpose_t = typename Interpolator::cpose_t;
+  using mrpt::Clock;
+  cls.def(py::init<>(), "Default constructor.")
+      .def(
+          "insert",
+          py::overload_cast<const Clock::time_point &, const pose_t &>(&Interpolator::insert),
+          "t"_a, "pose"_a,
+          "Inserts a pose at time t (a datetime, or seconds since the UNIX epoch), replacing "
+          "the one at exactly the same time, if any.")
+      .def(
+          "insert",
+          py::overload_cast<const Clock::time_point &, const cpose_t &>(&Interpolator::insert),
+          "t"_a, "pose"_a,
+          "Inserts a pose at time t (a datetime, or seconds since the UNIX epoch), replacing "
+          "the one at exactly the same time, if any.")
+      .def(
+          "interpolate",
+          [](const Interpolator &self, const Clock::time_point &t) -> std::optional<pose_t>
+          {
+            pose_t out;
+            bool valid = false;
+            self.interpolate(t, out, valid);
+            if (!valid)
+            {
+              return std::nullopt;
+            }
+            return out;
+          },
+          "t"_a,
+          "Returns the pose at time t (a datetime, or seconds since the UNIX epoch), or None if "
+          "t is out of the trajectory or farther than getMaxTimeInterpolation() from its poses.")
+      .def(
+          "__iter__",
+          [](const Interpolator &self) { return py::make_iterator(self.begin(), self.end()); },
+          py::keep_alive<0, 1>(), "Iterates over the (timestamp, pose) pairs, sorted by time.")
+      .def("size", &Interpolator::size, "Returns the number of poses in the trajectory.")
+      .def("__len__", &Interpolator::size)
+      .def("empty", &Interpolator::empty, "Returns true if the trajectory has no poses.")
+      .def("clear", &Interpolator::clear, "Clears the current sequence of poses.")
+      .def(
+          "setInterpolationMethod", &Interpolator::setInterpolationMethod, "method"_a,
+          "Sets the interpolation method (default: imLinearSlerp).")
+      .def(
+          "getInterpolationMethod", &Interpolator::getInterpolationMethod,
+          "Returns the current interpolation method.")
+      .def(
+          "setMaxTimeInterpolation", &Interpolator::setMaxTimeInterpolation, "time"_a,
+          "Sets the longest gap between poses (a timedelta, or seconds) interpolate() bridges. "
+          "Zero or negative (the default): no limit.")
+      .def(
+          "getMaxTimeInterpolation", &Interpolator::getMaxTimeInterpolation,
+          "Returns the longest gap between poses interpolate() bridges, as a timedelta.")
+      .def(
+          "loadFromTextFile_TUM", &Interpolator::loadFromTextFile_TUM, "fileName"_a,
+          "Loads a trajectory from a file in the TUM format: one 't x y z qx qy qz qw' row per "
+          "pose, with t in seconds since the UNIX epoch. Returns False on error.")
+      .def(
+          "saveToTextFile_TUM", &Interpolator::saveToTextFile_TUM, "fileName"_a,
+          "Saves the trajectory to a file in the TUM format. Returns False on error.");
 }
 }  // namespace
 
@@ -1023,84 +1092,24 @@ PYBIND11_MODULE(_bindings, m)
   // -------------------------------------------------------------------------
   py::class_<
       mrpt::poses::CPose2DInterpolator, mrpt::serialization::CSerializable,
-      std::shared_ptr<mrpt::poses::CPose2DInterpolator>>(
-      m, "CPose2DInterpolator",
-      "A time-stamped trajectory in SE(2), with interpolation between poses.")
-      .def(py::init<>(), "Default constructor.")
-      .def(
-          "insert",
-          py::overload_cast<const mrpt::Clock::time_point &, const mrpt::math::TPose2D &>(
-              &mrpt::poses::CPose2DInterpolator::insert),
-          "Inserts a new pose in the sequence. It overwrites any previously existing pose at "
-          "exactly the same time.")
-      .def(
-          "interpolate",
-          [](const mrpt::poses::CPose2DInterpolator &self, const mrpt::Clock::time_point &t)
-          {
-            mrpt::math::TPose2D out;
-            bool valid = false;
-            self.interpolate(t, out, valid);
-            return py::make_tuple(out, valid);
-          },
-          "Returns (TPose2D, valid): interpolated pose at given time")
-      .def(
-          "size", &mrpt::poses::CPose2DInterpolator::size,
-          "Returns the number of poses in the trajectory.")
-      .def(
-          "empty", &mrpt::poses::CPose2DInterpolator::empty,
-          "Returns true if the trajectory has no poses.")
-      .def(
-          "clear", &mrpt::poses::CPose2DInterpolator::clear,
-          "Clears the current sequence of poses.")
-      .def(
-          "setInterpolationMethod", &mrpt::poses::CPose2DInterpolator::setInterpolationMethod,
-          "method"_a, "Sets the interpolation method (default: imLinearSlerp).")
-      .def(
-          "getInterpolationMethod", &mrpt::poses::CPose2DInterpolator::getInterpolationMethod,
-          "Returns the current interpolation method.")
-      .def("__len__", [](const mrpt::poses::CPose2DInterpolator &self) { return self.size(); });
+      std::shared_ptr<mrpt::poses::CPose2DInterpolator>>
+      pose2DInterpolator(
+          m, "CPose2DInterpolator",
+          "A time-stamped trajectory in SE(2), with interpolation between poses. Timestamps are "
+          "UTC datetimes (or seconds since the UNIX epoch, as input).");
+  bindPoseInterpolator<mrpt::poses::CPose2DInterpolator>(pose2DInterpolator);
 
   // -------------------------------------------------------------------------
   // CPose3DInterpolator
   // -------------------------------------------------------------------------
   py::class_<
       mrpt::poses::CPose3DInterpolator, mrpt::serialization::CSerializable,
-      std::shared_ptr<mrpt::poses::CPose3DInterpolator>>(
-      m, "CPose3DInterpolator",
-      "A time-stamped trajectory in SE(3), with interpolation between poses.")
-      .def(py::init<>(), "Default constructor.")
-      .def(
-          "insert",
-          py::overload_cast<const mrpt::Clock::time_point &, const mrpt::math::TPose3D &>(
-              &mrpt::poses::CPose3DInterpolator::insert),
-          "Inserts a new pose in the sequence. It overwrites any previously existing pose at "
-          "exactly the same time.")
-      .def(
-          "interpolate",
-          [](const mrpt::poses::CPose3DInterpolator &self, const mrpt::Clock::time_point &t)
-          {
-            mrpt::math::TPose3D out;
-            bool valid = false;
-            self.interpolate(t, out, valid);
-            return py::make_tuple(out, valid);
-          },
-          "Returns (TPose3D, valid): interpolated pose at given time")
-      .def(
-          "size", &mrpt::poses::CPose3DInterpolator::size,
-          "Returns the number of poses in the trajectory.")
-      .def(
-          "empty", &mrpt::poses::CPose3DInterpolator::empty,
-          "Returns true if the trajectory has no poses.")
-      .def(
-          "clear", &mrpt::poses::CPose3DInterpolator::clear,
-          "Clears the current sequence of poses.")
-      .def(
-          "setInterpolationMethod", &mrpt::poses::CPose3DInterpolator::setInterpolationMethod,
-          "method"_a, "Sets the interpolation method (default: imLinearSlerp).")
-      .def(
-          "getInterpolationMethod", &mrpt::poses::CPose3DInterpolator::getInterpolationMethod,
-          "Returns the current interpolation method.")
-      .def("__len__", [](const mrpt::poses::CPose3DInterpolator &self) { return self.size(); });
+      std::shared_ptr<mrpt::poses::CPose3DInterpolator>>
+      pose3DInterpolator(
+          m, "CPose3DInterpolator",
+          "A time-stamped trajectory in SE(3), with interpolation between poses. Timestamps are "
+          "UTC datetimes (or seconds since the UNIX epoch, as input).");
+  bindPoseInterpolator<mrpt::poses::CPose3DInterpolator>(pose3DInterpolator);
 
   // -------------------------------------------------------------------------
   // CPoseRandomSampler

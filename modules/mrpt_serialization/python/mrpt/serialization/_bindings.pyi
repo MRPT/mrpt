@@ -9,7 +9,7 @@ class CExceptionEOF(EOFError):
     """
     End of stream reached while reading an object (an EOFError).
     """
-class CSerializable:
+class CSerializable(mrpt.rtti.CObject):
     """
     The virtual base class which provides a unified interface for all persistent objects in MRPT.
     """

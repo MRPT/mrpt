@@ -13,13 +13,13 @@
 */
 
 // pybind11
-#include <pybind11/chrono.h>
 #include <pybind11/functional.h>
 #include <pybind11/numpy.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
 // MRPT headers
+#include <mrpt/core/Clock_pybind11.h>  // timestamps as datetime
 #include <mrpt/system/COutputLogger.h>
 #include <mrpt/system/CTicTac.h>
 #include <mrpt/system/CTimeLogger.h>
@@ -311,10 +311,10 @@ PYBIND11_MODULE(_bindings, m)
 
   m.def(
       "buildTimestampFromParts", &mrpt::system::buildTimestampFromParts, py::arg("parts"),
-      "Build a TTimeStamp (UTC) from a TTimeParts struct");
+      "Builds a timestamp (a UTC datetime) from its UTC date and time parts");
   m.def(
       "buildTimestampFromPartsLocalTime", &mrpt::system::buildTimestampFromPartsLocalTime,
-      py::arg("parts"), "Build a TTimeStamp (local time) from a TTimeParts struct");
+      py::arg("parts"), "Builds a timestamp (a UTC datetime) from its local date and time parts");
 
   m.def(
       "timestampToParts",
@@ -325,7 +325,7 @@ PYBIND11_MODULE(_bindings, m)
         return p;
       },
       py::arg("t"), py::arg("localTime") = false,
-      "Decomposes a TTimeStamp into a TTimeParts struct (UTC by default)");
+      "Decomposes a timestamp into its date and time parts (UTC by default)");
 
   m.def(
       "timeDifference",

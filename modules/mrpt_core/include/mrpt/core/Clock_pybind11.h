@@ -1,0 +1,153 @@
+/*                    _
+                     | |    Mobile Robot Programming Toolkit (MRPT)
+ _ __ ___  _ __ _ __ | |_
+| '_ ` _ \| '__| '_ \| __|          https://www.mrpt.org/
+| | | | | | |  | |_) | |_
+|_| |_| |_|_|  | .__/ \__|     https://github.com/MRPT/mrpt/
+               | |
+               |_|
+
+ Copyright (c) 2005-2026, Individual contributors, see AUTHORS file
+ See: https://www.mrpt.org/Authors - All rights reserved.
+ SPDX-License-Identifier: BSD-3-Clause
+*/
+#pragma once
+
+/** \file Clock_pybind11.h
+ * pybind11 type caster for mrpt::Clock::time_point (mrpt::system::TTimeStamp),
+ * used by the MRPT Python bindings. Include it in every binding source that
+ * takes or returns time points, so they all convert the same way:
+ *
+ *  - To Python: a timezone-aware (UTC) `datetime.datetime`, with microsecond
+ *    resolution. The invalid time point (INVALID_TIMESTAMP) becomes `None`.
+ *  - From Python: a `datetime.datetime` (a naive one is local time, as in
+ *    `datetime.timestamp()`), a number of seconds since the UNIX epoch (as
+ *    mrpt::Clock::fromDouble()), or `None` for INVALID_TIMESTAMP.
+ *
+ * \ingroup mrpt_core_grp
+ */
+
+#include <mrpt/core/Clock.h>
+#include <pybind11/pybind11.h>
+// Python's datetime C API (after pybind11, which includes Python.h):
+#include <datetime.h>
+
+#include <cstdint>
+
+namespace pybind11::detail
+{
+template <>
+class type_caster<mrpt::Clock::time_point>
+{
+ public:
+  PYBIND11_TYPE_CASTER(mrpt::Clock::time_point, const_name("datetime.datetime | None"));
+
+  bool load(handle src, bool convert)
+  {
+    if (src.is_none())
+    {
+      value = mrpt::Clock::time_point();
+      return true;
+    }
+    importDateTimeApi();
+    if (PyDateTime_Check(src.ptr()))
+    {
+      const object utc = src.attr("astimezone")(utcTimeZone());
+      const object delta =
+          reinterpret_steal<object>(PyNumber_Subtract(utc.ptr(), clockEpoch().ptr()));
+      if (!delta)
+      {
+        throw error_already_set();
+      }
+      const int64_t days = PyDateTime_DELTA_GET_DAYS(delta.ptr());
+      const int64_t seconds = PyDateTime_DELTA_GET_SECONDS(delta.ptr());
+      const int64_t microseconds = PyDateTime_DELTA_GET_MICROSECONDS(delta.ptr());
+      value = mrpt::Clock::time_point(mrpt::Clock::duration(
+          ((days * 86400 + seconds) * 1000000 + microseconds) * TICKS_PER_MICROSECOND));
+      return true;
+    }
+    // Any real number, including NumPy scalars, but not bool:
+    const bool isNumber =
+        PyNumber_Check(src.ptr()) && !PyBool_Check(src.ptr()) && !PyComplex_Check(src.ptr());
+    if (convert && isNumber)
+    {
+      const double t = PyFloat_AsDouble(src.ptr());
+      if (t == -1.0 && PyErr_Occurred())
+      {
+        PyErr_Clear();
+        return false;
+      }
+      value = mrpt::Clock::fromDouble(t);
+      return true;
+    }
+    return false;
+  }
+
+  static handle cast(
+      const mrpt::Clock::time_point& t, return_value_policy /*policy*/, handle /*parent*/)
+  {
+    if (t == mrpt::Clock::time_point())
+    {
+      return none().release();
+    }
+    importDateTimeApi();
+    // Floor division: the datetime is never later than the time point.
+    const int64_t ticks = t.time_since_epoch().count();
+    int64_t microseconds = ticks / TICKS_PER_MICROSECOND;
+    if (ticks % TICKS_PER_MICROSECOND < 0)
+    {
+      microseconds--;
+    }
+    constexpr int64_t MICROSECONDS_PER_DAY = INT64_C(86400000000);
+    int64_t days = microseconds / MICROSECONDS_PER_DAY;
+    int64_t dayMicroseconds = microseconds % MICROSECONDS_PER_DAY;
+    if (dayMicroseconds < 0)
+    {
+      dayMicroseconds += MICROSECONDS_PER_DAY;
+      days--;
+    }
+    const object delta = reinterpret_steal<object>(PyDelta_FromDSU(
+        static_cast<int>(days), static_cast<int>(dayMicroseconds / 1000000),
+        static_cast<int>(dayMicroseconds % 1000000)));
+    if (!delta)
+    {
+      throw error_already_set();
+    }
+    PyObject* result = PyNumber_Add(clockEpoch().ptr(), delta.ptr());
+    if (!result)
+    {
+      throw error_already_set();
+    }
+    return result;
+  }
+
+ private:
+  static constexpr int64_t TICKS_PER_MICROSECOND = 10;
+
+  static void importDateTimeApi()
+  {
+    if (!PyDateTimeAPI)
+    {
+      PyDateTime_IMPORT;
+    }
+    if (!PyDateTimeAPI)
+    {
+      throw error_already_set();
+    }
+  }
+
+  static object utcTimeZone() { return reinterpret_borrow<object>(PyDateTime_TimeZone_UTC); }
+
+  /** 1601-01-01 00:00 UTC, the epoch of mrpt::Clock. */
+  static object clockEpoch()
+  {
+    auto epoch = reinterpret_steal<object>(PyDateTimeAPI->DateTime_FromDateAndTime(
+        1601, 1, 1, 0, 0, 0, 0, PyDateTime_TimeZone_UTC, PyDateTimeAPI->DateTimeType));
+    if (!epoch)
+    {
+      throw error_already_set();
+    }
+    return epoch;
+  }
+};
+}  // namespace pybind11::detail

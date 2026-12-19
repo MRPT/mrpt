@@ -13,6 +13,7 @@
 */
 
 #include <mrpt/config/CConfigFileBase.h>
+#include <mrpt/core/Clock_pybind11.h>
 #include <mrpt/hwdrivers/CGPSInterface.h>
 #include <mrpt/hwdrivers/CGenericSensor.h>
 #include <mrpt/hwdrivers/CHokuyoURG.h>
@@ -22,7 +23,6 @@
 #include <mrpt/hwdrivers/CVelodyneScanner.h>
 #include <mrpt/hwdrivers/registerAllClasses.h>
 #include <mrpt/serialization/CSerializable.h>
-#include <pybind11/chrono.h>
 #include <pybind11/pybind11.h>
 #include <pybind11/stl.h>
 
@@ -85,7 +85,7 @@ PYBIND11_MODULE(_bindings, m)
             return out;
           },
           "Returns (and removes) the observations gathered so far, as a list of "
-          "(timestamp, observation) tuples")
+          "(timestamp, observation) tuples, with timestamps as UTC datetimes")
       .def("getState", &CGenericSensor::getState, "The current state of the sensor.")
       .def("getProcessRate", &CGenericSensor::getProcessRate, "Suggested doProcess() rate (Hz)")
       .def(

@@ -1151,7 +1151,6 @@ PYBIND11_MODULE(_bindings, m)
           py::init<const mrpt::obs::CObservation3DRangeScan&>(), "scan"_a,
           "Builds a point cloud observation from the 3D points of a depth scan")
       .def_readwrite("pointcloud", &ObsPC::pointcloud, "The point cloud (a CPointsMap)")
-      .def_readwrite("sensorPose", &ObsPC::sensorPose)
       .def(
           "isExternallyStored", &ObsPC::isExternallyStored,
           "Returns true if the point cloud is stored in an external file.")

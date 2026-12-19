@@ -23,6 +23,7 @@ import mrpt.rtti           # noqa: F401
 import mrpt.serialization  # noqa: F401
 import mrpt.poses          # noqa: F401  (node and edge types)
 import mrpt.graphs         # noqa: F401  (the pose graphs)
+import mrpt.slam           # noqa: F401  (its C++ library is loaded with this one)
 
 from mrpt.graphslam._bindings import (
     TResultInfoSpaLevMarq,

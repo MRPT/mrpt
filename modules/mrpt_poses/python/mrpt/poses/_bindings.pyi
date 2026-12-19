@@ -38,6 +38,8 @@ class CPose3D(mrpt.serialization.CSerializable):
         """
     def __add__(self, arg0: CPose3D) -> CPose3D:
         ...
+    def __array__(self, dtype = None, **kw):
+        ...
     def __copy__(self) -> CPose3D:
         """
         Returns a copy of this object.
@@ -181,6 +183,8 @@ class CPose2D(mrpt.serialization.CSerializable):
         Construct CPose2D from a lightweight mrpt.math.TPose2D
         """
     def __add__(self, arg0: CPose2D) -> CPose2D:
+        ...
+    def __array__(self, dtype = None, **kw):
         ...
     def __copy__(self) -> CPose2D:
         """
@@ -649,6 +653,8 @@ class CPoint2D(mrpt.serialization.CSerializable):
         """
         Construct CPoint2D from a lightweight mrpt.math.TPoint2D
         """
+    def __array__(self, dtype = None, **kw):
+        ...
     def __copy__(self) -> CPoint2D:
         """
         Returns a copy of this object.
@@ -696,6 +702,8 @@ class CPoint3D(mrpt.serialization.CSerializable):
         """
         Construct CPoint3D from a lightweight mrpt.math.TPoint3D
         """
+    def __array__(self, dtype = None, **kw):
+        ...
     def __copy__(self) -> CPoint3D:
         """
         Returns a copy of this object.
@@ -744,6 +752,8 @@ class CPose3DQuat(mrpt.serialization.CSerializable):
         """
         Construct CPose3DQuat from a lightweight mrpt.math.TPose3DQuat
         """
+    def __array__(self, dtype = None, **kw):
+        ...
     def __copy__(self) -> CPose3DQuat:
         """
         Returns a copy of this object.
@@ -1098,7 +1108,7 @@ class TInterpolatorMethod:
         ...
 class CPose2DInterpolator(mrpt.serialization.CSerializable):
     """
-    A time-stamped trajectory in SE(2), with interpolation between poses.
+    A time-stamped trajectory in SE(2), with interpolation between poses. Timestamps are UTC datetimes (or seconds since the UNIX epoch, as input).
     """
     def __copy__(self) -> CPose2DInterpolator:
         """
@@ -1118,6 +1128,10 @@ class CPose2DInterpolator(mrpt.serialization.CSerializable):
         """
         Copy constructor.
         """
+    def __iter__(self) -> typing.Iterator:
+        """
+        Iterates over the (timestamp, pose) pairs, sorted by time.
+        """
     def __len__(self) -> int:
         ...
     def clear(self) -> None:
@@ -1132,17 +1146,39 @@ class CPose2DInterpolator(mrpt.serialization.CSerializable):
         """
         Returns the current interpolation method.
         """
-    def insert(self, arg0: datetime.timedelta, arg1: mrpt.math.TPose2D) -> None:
+    def getMaxTimeInterpolation(self) -> datetime.timedelta:
         """
-        Inserts a new pose in the sequence. It overwrites any previously existing pose at exactly the same time.
+        Returns the longest gap between poses interpolate() bridges, as a timedelta.
         """
-    def interpolate(self, arg0: datetime.timedelta) -> tuple:
+    @typing.overload
+    def insert(self, t: datetime.datetime | None, pose: mrpt.math.TPose2D) -> None:
         """
-        Returns (TPose2D, valid): interpolated pose at given time
+        Inserts a pose at time t (a datetime, or seconds since the UNIX epoch), replacing the one at exactly the same time, if any.
+        """
+    @typing.overload
+    def insert(self, t: datetime.datetime | None, pose: CPose2D) -> None:
+        """
+        Inserts a pose at time t (a datetime, or seconds since the UNIX epoch), replacing the one at exactly the same time, if any.
+        """
+    def interpolate(self, t: datetime.datetime | None) -> mrpt.math.TPose2D | None:
+        """
+        Returns the pose at time t (a datetime, or seconds since the UNIX epoch), or None if t is out of the trajectory or farther than getMaxTimeInterpolation() from its poses.
+        """
+    def loadFromTextFile_TUM(self, fileName: str) -> bool:
+        """
+        Loads a trajectory from a file in the TUM format: one 't x y z qx qy qz qw' row per pose, with t in seconds since the UNIX epoch. Returns False on error.
+        """
+    def saveToTextFile_TUM(self, fileName: str) -> bool:
+        """
+        Saves the trajectory to a file in the TUM format. Returns False on error.
         """
     def setInterpolationMethod(self, method: TInterpolatorMethod) -> None:
         """
         Sets the interpolation method (default: imLinearSlerp).
+        """
+    def setMaxTimeInterpolation(self, time: datetime.timedelta) -> None:
+        """
+        Sets the longest gap between poses (a timedelta, or seconds) interpolate() bridges. Zero or negative (the default): no limit.
         """
     def size(self) -> int:
         """
@@ -1150,7 +1186,7 @@ class CPose2DInterpolator(mrpt.serialization.CSerializable):
         """
 class CPose3DInterpolator(mrpt.serialization.CSerializable):
     """
-    A time-stamped trajectory in SE(3), with interpolation between poses.
+    A time-stamped trajectory in SE(3), with interpolation between poses. Timestamps are UTC datetimes (or seconds since the UNIX epoch, as input).
     """
     def __copy__(self) -> CPose3DInterpolator:
         """
@@ -1170,6 +1206,10 @@ class CPose3DInterpolator(mrpt.serialization.CSerializable):
         """
         Copy constructor.
         """
+    def __iter__(self) -> typing.Iterator:
+        """
+        Iterates over the (timestamp, pose) pairs, sorted by time.
+        """
     def __len__(self) -> int:
         ...
     def clear(self) -> None:
@@ -1184,17 +1224,39 @@ class CPose3DInterpolator(mrpt.serialization.CSerializable):
         """
         Returns the current interpolation method.
         """
-    def insert(self, arg0: datetime.timedelta, arg1: mrpt.math.TPose3D) -> None:
+    def getMaxTimeInterpolation(self) -> datetime.timedelta:
         """
-        Inserts a new pose in the sequence. It overwrites any previously existing pose at exactly the same time.
+        Returns the longest gap between poses interpolate() bridges, as a timedelta.
         """
-    def interpolate(self, arg0: datetime.timedelta) -> tuple:
+    @typing.overload
+    def insert(self, t: datetime.datetime | None, pose: mrpt.math.TPose3D) -> None:
         """
-        Returns (TPose3D, valid): interpolated pose at given time
+        Inserts a pose at time t (a datetime, or seconds since the UNIX epoch), replacing the one at exactly the same time, if any.
+        """
+    @typing.overload
+    def insert(self, t: datetime.datetime | None, pose: CPose3D) -> None:
+        """
+        Inserts a pose at time t (a datetime, or seconds since the UNIX epoch), replacing the one at exactly the same time, if any.
+        """
+    def interpolate(self, t: datetime.datetime | None) -> mrpt.math.TPose3D | None:
+        """
+        Returns the pose at time t (a datetime, or seconds since the UNIX epoch), or None if t is out of the trajectory or farther than getMaxTimeInterpolation() from its poses.
+        """
+    def loadFromTextFile_TUM(self, fileName: str) -> bool:
+        """
+        Loads a trajectory from a file in the TUM format: one 't x y z qx qy qz qw' row per pose, with t in seconds since the UNIX epoch. Returns False on error.
+        """
+    def saveToTextFile_TUM(self, fileName: str) -> bool:
+        """
+        Saves the trajectory to a file in the TUM format. Returns False on error.
         """
     def setInterpolationMethod(self, method: TInterpolatorMethod) -> None:
         """
         Sets the interpolation method (default: imLinearSlerp).
+        """
+    def setMaxTimeInterpolation(self, time: datetime.timedelta) -> None:
+        """
+        Sets the longest gap between poses (a timedelta, or seconds) interpolate() bridges. Zero or negative (the default): no limit.
         """
     def size(self) -> int:
         """

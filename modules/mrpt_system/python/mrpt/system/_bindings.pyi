@@ -173,13 +173,13 @@ class TTimeParts:
         """
         Default constructor.
         """
-def buildTimestampFromParts(parts: TTimeParts) -> datetime.timedelta:
+def buildTimestampFromParts(parts: TTimeParts) -> datetime.datetime | None:
     """
-    Build a TTimeStamp (UTC) from a TTimeParts struct
+    Builds a timestamp (a UTC datetime) from its UTC date and time parts
     """
-def buildTimestampFromPartsLocalTime(parts: TTimeParts) -> datetime.timedelta:
+def buildTimestampFromPartsLocalTime(parts: TTimeParts) -> datetime.datetime | None:
     """
-    Build a TTimeStamp (local time) from a TTimeParts struct
+    Builds a timestamp (a UTC datetime) from its local date and time parts
     """
 @typing.overload
 def compute_CRC16(data: list[int], gen_pol: int = 32773) -> int:
@@ -205,15 +205,15 @@ def createDirectory(dirName: str) -> bool:
     """
     Creates a directory. Returns true on success
     """
-def dateTimeLocalToString(t: datetime.timedelta) -> str:
+def dateTimeLocalToString(t: datetime.datetime | None) -> str:
     """
     Converts a timestamp to a human-readable local date-time string
     """
-def dateTimeToString(t: datetime.timedelta) -> str:
+def dateTimeToString(t: datetime.datetime | None) -> str:
     """
     Converts a timestamp to a human-readable UTC date-time string
     """
-def dateToString(t: datetime.timedelta) -> str:
+def dateToString(t: datetime.datetime | None) -> str:
     """
     Converts a timestamp to a date-only string (UTC)
     """
@@ -309,25 +309,25 @@ def renameFile(oldFileName: str, newFileName: str) -> bool:
     """
     Renames a file. Returns true on success
     """
-def timeDifference(t_first: datetime.timedelta, t_later: datetime.timedelta) -> float:
+def timeDifference(t_first: datetime.datetime | None, t_later: datetime.datetime | None) -> float:
     """
     Returns the difference in seconds (t_later - t_first)
     """
-def timeLocalToString(t: datetime.timedelta, secondFractionDigits: int = 6) -> str:
+def timeLocalToString(t: datetime.datetime | None, secondFractionDigits: int = 6) -> str:
     """
     Converts a timestamp to a local time-only string
     """
-def timeToString(t: datetime.timedelta) -> str:
+def timeToString(t: datetime.datetime | None) -> str:
     """
     Converts a timestamp to a time-only string (UTC)
     """
-def timestampAdd(t: datetime.timedelta, num_seconds: float) -> datetime.timedelta:
+def timestampAdd(t: datetime.datetime | None, num_seconds: float) -> datetime.datetime | None:
     """
     Adds a number of seconds to a timestamp
     """
-def timestampToParts(t: datetime.timedelta, localTime: bool = False) -> TTimeParts:
+def timestampToParts(t: datetime.datetime | None, localTime: bool = False) -> TTimeParts:
     """
-    Decomposes a TTimeStamp into a TTimeParts struct (UTC by default)
+    Decomposes a timestamp into its date and time parts (UTC by default)
     """
 def toAbsolutePath(path: str, resolveToCanonical: bool = False) -> str:
     """

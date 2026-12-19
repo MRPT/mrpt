@@ -200,5 +200,25 @@ easiest way for small and mid-sized datasets:
    }
    std::cout << dataset.size() << " entries loaded.\n";
 
-From Python, ``CRawlog`` and the observation classes are available in the
-``mrpt.obs`` module of the `Python bindings <python_api.html>`_.
+From Python
+-----------
+
+``CRawlog`` and the observation classes are available in the ``mrpt.obs`` module of the
+`Python bindings <python_api.html>`_. ``CRawlog.iterateFile()`` streams a file, yielding its objects
+one by one (observations, or ``CActionCollection`` and ``CSensoryFrame`` objects, depending on the
+format), and ``CRawlog.loadFromRawLogFile()`` loads it whole. Timestamps are timezone-aware (UTC)
+``datetime`` objects:
+
+.. code-block:: python
+
+   from mrpt.obs import CObservationIMU, CObservationPointCloud, CRawlog, TIMUDataIndex
+
+   for obs in CRawlog.iterateFile("dataset.rawlog"):
+       t = obs.timestamp.timestamp()  # UNIX time, in seconds
+       if isinstance(obs, CObservationPointCloud):
+           fields = obs.pointcloud.getPointFieldsAsNumpy()  # dict: "x", "y", "z", ...
+           print(t, obs.sensorLabel, len(fields["x"]), obs.sensorPose)
+       elif isinstance(obs, CObservationIMU):
+           w = obs.getRawMeasurementsAsNumpy()[
+               [TIMUDataIndex.IMU_WX, TIMUDataIndex.IMU_WY, TIMUDataIndex.IMU_WZ]]
+           print(t, obs.sensorLabel, w)

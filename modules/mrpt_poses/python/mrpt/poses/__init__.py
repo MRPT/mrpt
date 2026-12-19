@@ -7,6 +7,8 @@ mrpt-poses Python API.
 # CSerializable (mrpt.serialization) which itself relies on CObject
 # (mrpt.rtti).  Import those modules first so their types are known
 # to pybind11 before _bindings registers the poses hierarchy.
+import numpy as np
+
 import mrpt.rtti          # noqa: F401  (CObject)
 import mrpt.serialization  # noqa: F401  (CSerializable)
 import mrpt.math           # noqa: F401  (CMatrixFixed used by getRotationMatrix, etc.)
@@ -58,6 +60,20 @@ CPoseRandomSampler = _b.CPoseRandomSampler
 # Averaging
 SE_average2 = _b.SE_average2
 SE_average3 = _b.SE_average3
+
+
+# NumPy conversion, with the values of the equivalent mrpt.math types: [x, y,
+# phi], [x, y, z, yaw, pitch, roll], [x, y, z, qr, qx, qy, qz], [x, y], [x, y, z]
+def _pose_array(self, dtype=None, **kw):
+    return np.asarray(self.asTPose(), dtype=dtype)
+
+
+for _cls in (CPose2D, CPose3D, CPose3DQuat):
+    _cls.__array__ = _pose_array
+CPoint2D.__array__ = lambda self, dtype=None, **kw: np.array([self.x, self.y], dtype=dtype)
+CPoint3D.__array__ = lambda self, dtype=None, **kw: np.array(
+    [self.x, self.y, self.z], dtype=dtype)
+del _cls, _pose_array
 
 # ----- Optional __all__ -----
 __all__ = [

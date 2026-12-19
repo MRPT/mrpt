@@ -77,9 +77,9 @@ class CGenericSensor:
         """
         Returns the name of the driver class.
         """
-    def getObservations(self) -> list[tuple[datetime.timedelta, mrpt.serialization.CSerializable]]:
+    def getObservations(self) -> list[tuple[datetime.datetime | None, mrpt.serialization.CSerializable]]:
         """
-        Returns (and removes) the observations gathered so far, as a list of (timestamp, observation) tuples
+        Returns (and removes) the observations gathered so far, as a list of (timestamp, observation) tuples, with timestamps as UTC datetimes
         """
     def getProcessRate(self) -> float:
         """

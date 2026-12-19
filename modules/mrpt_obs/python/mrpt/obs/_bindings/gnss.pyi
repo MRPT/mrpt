@@ -3,6 +3,7 @@ GNSS message types stored in CObservationGPS
 """
 from __future__ import annotations
 import datetime
+import typing
 __all__: list[str] = ['Message_NMEA_GGA', 'Message_NMEA_GLL', 'Message_NMEA_GSA', 'Message_NMEA_RMC', 'Message_NMEA_VTG', 'Message_NMEA_ZDA', 'UTC_time']
 class UTC_time:
     """
@@ -161,7 +162,7 @@ class Message_NMEA_ZDA:
         """
         Default constructor.
         """
-    def getDateTimeAsTimestamp(self) -> datetime.timedelta:
+    def getDateTimeAsTimestamp(self) -> datetime.datetime | None:
         """
         The UTC date and time as a timestamp
         """

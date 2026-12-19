@@ -15,27 +15,27 @@ class Stringifyable:
         """
 class Clock:
     """
-    C++11-clock that is compatible with MRPT TTimeStamp representation.
+    MRPT clock. Its time points (timestamps) are timezone-aware (UTC) datetime.datetime objects in Python, with microsecond resolution, or None for an invalid timestamp. Functions taking a timestamp also accept a number of seconds since the UNIX epoch.
     """
     @staticmethod
-    def fromDouble(seconds: float) -> datetime.timedelta:
+    def fromDouble(t: float) -> datetime.datetime | None:
         """
-        Convert double seconds to mrpt::Clock::time_point
+        Converts seconds since the UNIX epoch to a timestamp (a UTC datetime).
         """
     @staticmethod
-    def now() -> datetime.timedelta:
+    def now() -> datetime.datetime | None:
         """
-        Current time as mrpt::Clock::time_point
+        Current time, from the active clock source, as a UTC datetime.
         """
     @staticmethod
     def nowDouble() -> float:
         """
-        Current time in seconds (double)
+        Current time, as seconds since the UNIX epoch.
         """
     @staticmethod
-    def toDouble(time_point: datetime.timedelta) -> float:
+    def toDouble(t: datetime.datetime | None) -> float:
         """
-        Convert mrpt::Clock::time_point to double seconds
+        Converts a timestamp to seconds since the UNIX epoch (0.0 for None). The same as t.timestamp() for a datetime.
         """
 class WorkerThreadsPool:
     """
