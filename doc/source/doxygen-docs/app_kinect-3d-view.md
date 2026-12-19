@@ -26,6 +26,12 @@ are used. The file has these sections (see mrpt::hwdrivers::CKinect):
 - `[KINECT_LEFT2RIGHT_POSE]`: pose of the RGB camera relative to the depth
   camera, as `pose_quaternion = [x y z qr qx qy qz]`.
 
+If the file exists, `[KINECT_LEFT]` and `[KINECT_RIGHT]` are required, each with
+at least `resolution`, `fx`, `fy`, `cx` and `cy`: a missing or incomplete section
+leaves that camera with invalid (zero) intrinsics. `[KINECT_LEFT2RIGHT_POSE]` is
+optional: without it, the default relative pose is kept and a warning is
+printed.
+
 # User interface
 
 Mouse: orbit, pan and zoom as in any MRPT 3D window. Keys:
