@@ -72,8 +72,8 @@ and of their base classes above:
   ones, that is, :math:`\mathbf{p} \oplus \mathbf{x}`.
 - ``bayesianFusion()``: the fusion of two distributions (not available for
   ``CPose3DQuatPDF``). Each class supports only some input representations,
-  and throws an exception for the others (e.g. ``CPose3DPDFGrid`` only fuses
-  another grid).
+  and throws an exception for the others (e.g. in ``CPose3DPDFGrid``, the
+  second input must be a grid, while the first one can be any pose PDF).
 - ``inverse()``: the distribution of the inverse pose (pose PDFs only).
 - ``saveToTextFile()``.
 

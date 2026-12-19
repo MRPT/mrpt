@@ -946,7 +946,10 @@ The common properties of each object, set through the mrpt::viz::CVisualObject
 API (pose, color, name, visibility, etc.), are protected by its own mutex, so
 changing them is safe from any thread. Class-specific properties (e.g.
 mrpt::viz::CSphere::setRadius()) are not necessarily protected: unless their
-API states otherwise, change them while holding the window lock below. The
+API states otherwise, change them while holding the window lock below. If
+several windows share a scene or objects, their locks are different: all the
+code that uses those objects must coordinate (for example, by acquiring the
+locks of all the windows involved, always in the same order). The
 structure of the scene graph (case (i)) must not change while it is being
 rendered, so the window provides a lock, held while rendering, which must be
 used as follows:

@@ -41,7 +41,9 @@ uses them:
   - mrpt::maps::COctoMap (the observation must contain its 3D points)
   - mrpt::maps::CColouredOctoMap
   - mrpt::maps::CVoxelMap (the observation must contain its 3D points),
-    mrpt::maps::CVoxelMapRGB
+    mrpt::maps::CVoxelMapRGB (the observation must have a depth image, which is
+    unprojected; the voxel colors are currently not filled from the intensity
+    image)
   - mrpt::maps::CHeightGridMap2D, mrpt::maps::CHeightGridMap2D_MRF (the
     observation must contain its 3D points)
 - mrpt::obs::CObservationPointCloud
@@ -79,8 +81,9 @@ above.
 
 "The observation must contain its 3D points" means that these maps use the
 point cloud of a mrpt::obs::CObservation3DRangeScan (`hasPoints3D`), and do
-not unproject its depth image: call `obs.unprojectInto(obs)` first (see
-[RGB-D point clouds](tutorial-rgbd-point-clouds.html)).
+not unproject its depth image: if `hasPoints3D` is false and the observation
+has a depth image, call `obs.unprojectInto(obs)` first (it replaces any
+existing points; see [RGB-D point clouds](tutorial-rgbd-point-clouds.html)).
 
 # Valid implementations of computeObservationLikelihood()
 

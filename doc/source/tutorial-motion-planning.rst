@@ -39,9 +39,11 @@ in two steps:
   returned as 2D points at least ``minStepInReturnedPath`` (default: 0.4 m)
   apart.
 
-The origin and target cells themselves are not checked for obstacles (if both
-are in the same cell, the target is returned right away), so make sure that
-they are free, or validate the returned path before executing it.
+The origin and target cells themselves are not checked for obstacles, not even
+after obstacles are enlarged by the robot radius (if both are in the same cell,
+the target is returned right away). Make sure that the robot fits at both
+ends, with its whole footprint clear of obstacles, and validate the returned
+path before executing it.
 
 It is fast, but it ignores the robot orientation and kinematics, so it only
 suits robots that are approximately circular and can turn in place. Its paths

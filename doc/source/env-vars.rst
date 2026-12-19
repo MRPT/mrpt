@@ -5,9 +5,9 @@ Environment variables that MRPT looks for
 ====================================================
 
 The following environment variables change some MRPT behaviors at run time, without rebuilding.
-For Boolean flags, unless noted otherwise, ``true``, ``True``, ``TRUE`` or any nonzero number
-(e.g. ``1``) mean "true"; anything else, "false". Variables marked with "(any value)" are enabled
-just by being defined.
+For Boolean flags, unless noted otherwise, ``true``, ``True``, ``TRUE`` or any nonzero integer
+(e.g. ``1``) mean "true", an empty value selects the default, and anything else means "false".
+Variables marked with "(any value)" are enabled just by being defined.
 
 .. contents:: :local:
 
@@ -68,7 +68,7 @@ Sensors (mrpt::hwdrivers)
   Default: ``18`` (valid since January 2017).
 
 - ``MRPT_HWDRIVERS_VERBOSE``: Set to ``1`` to enable verbose output from the
-  ``mrpt::hwdrivers`` sensor classes and ``rawlog-grabber``. Default: ``0``. Only nonzero numbers
+  ``mrpt::hwdrivers`` sensor classes and ``rawlog-grabber``. Default: ``0``. Only nonzero integers
   mean "true" (not ``true``).
 
 
@@ -130,11 +130,12 @@ GUI windows
 Unit tests
 ----------
 
-These only affect MRPT's own :ref:`unit tests <unit_testing>`. Both must be set to exactly ``1``
+These only affect MRPT's own :ref:`unit tests <unit_testing>`. Set them to exactly ``1``
 (``true`` does not work):
 
 - ``MRPT_SKIP_GUI_TESTS``: Set to ``1`` to skip the tests that open windows (e.g. in remote
-  sessions without a display).
+  sessions without a display). The ``mrpt_gui`` tests only check that the value starts with
+  ``1``, while the ``mrpt_imgui`` ones need exactly ``1``.
 
 - ``MRPT_UPDATE_RENDER_REFERENCES``: Set to ``1`` so that the rendering tests of
   ``mrpt_opengl`` overwrite their reference images with the new results, instead of comparing

@@ -99,7 +99,9 @@ Unknown entries are skipped with a warning, and loading a 3D graph into a 2D
 class raises an exception. By default (its `collapse_dup_edges` argument),
 `loadFromTextFile()` keeps only one edge between each pair of nodes `a < b`:
 the first `a -> b` edge in the file, or the first `b -> a` edge if there is no
-`a -> b` one. Pass `false` to keep all the edges.
+`a -> b` one, where `a` and `b` are the node IDs after applying the `EQUIV`
+entries. Pass `false` to keep duplicate edges. Edges whose two ends become the
+same node after `EQUIV` are always skipped.
 `saveToTextFile()` writes `VERTEX_SE2` and `EDGE_SE2` lines (2D) or `VERTEX3`
 and `EDGE3` lines (3D), plus `FIX` for the root. Edges without uncertainty are
 written with an identity information matrix.
