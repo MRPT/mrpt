@@ -71,7 +71,7 @@ class type_caster<mrpt::Clock::time_point>
         // Times within a day of the range of datetime may not fit in UTC:
         if (e.matches(PyExc_OverflowError))
         {
-          throw value_error("Timestamp out of range: " + str(src).cast<std::string>());
+          throw value_error("Timestamp out of range: " + pybind11::str(src).cast<std::string>());
         }
         throw;
       }
@@ -123,7 +123,8 @@ class type_caster<mrpt::Clock::time_point>
         return tp;
       }
     }
-    throw value_error("Timestamp out of range: " + str(float_(t)).cast<std::string>() + " s");
+    throw value_error(
+        "Timestamp out of range: " + pybind11::str(pybind11::float_(t)).cast<std::string>() + " s");
   }
 
   static handle cast(
