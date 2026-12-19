@@ -106,8 +106,12 @@ PYBIND11_MODULE(_bindings, m)
           "Converts a timestamp to seconds since the UNIX epoch (0.0 for None). The same as "
           "t.timestamp() for a datetime.")
       .def_static(
-          "fromDouble", [](double t) { return mrpt::Clock::fromDouble(t); }, py::arg("t"),
-          "Converts seconds since the UNIX epoch to a timestamp (a UTC datetime).");
+          "fromDouble",
+          [](double t)
+          { return py::detail::type_caster<mrpt::Clock::time_point>::fromUnixSeconds(t); },
+          py::arg("t"),
+          "Converts seconds since the UNIX epoch to a timestamp (a UTC datetime). Raises "
+          "ValueError if out of the range of datetime.");
 
   // ------------------ format ------------------
   m.def(

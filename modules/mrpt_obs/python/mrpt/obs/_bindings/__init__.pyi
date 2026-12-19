@@ -57,7 +57,7 @@ class CObservation(mrpt.serialization.CSerializable):
         Time of the observation, as a UTC datetime (None if invalid). It can be set from a datetime or from seconds since the UNIX epoch.
         """
     @timestamp.setter
-    def timestamp(self, arg0: datetime.datetime | None) -> None:
+    def timestamp(self, arg0: datetime.datetime | float | None) -> None:
         ...
 class CObservation2DRangeScan(CObservation):
     """
@@ -371,7 +371,7 @@ class CAction(mrpt.serialization.CSerializable):
         Time of the action, as a UTC datetime (None if invalid).
         """
     @timestamp.setter
-    def timestamp(self, arg0: datetime.datetime | None) -> None:
+    def timestamp(self, arg0: datetime.datetime | float | None) -> None:
         ...
 class CActionRobotMovement2D(CAction):
     """

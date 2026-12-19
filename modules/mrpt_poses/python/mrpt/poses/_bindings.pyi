@@ -1151,16 +1151,16 @@ class CPose2DInterpolator(mrpt.serialization.CSerializable):
         Returns the longest gap between poses interpolate() bridges, as a timedelta.
         """
     @typing.overload
-    def insert(self, t: datetime.datetime | None, pose: mrpt.math.TPose2D) -> None:
+    def insert(self, t: datetime.datetime | float | None, pose: mrpt.math.TPose2D) -> None:
         """
         Inserts a pose at time t (a datetime, or seconds since the UNIX epoch), replacing the one at exactly the same time, if any.
         """
     @typing.overload
-    def insert(self, t: datetime.datetime | None, pose: CPose2D) -> None:
+    def insert(self, t: datetime.datetime | float | None, pose: CPose2D) -> None:
         """
         Inserts a pose at time t (a datetime, or seconds since the UNIX epoch), replacing the one at exactly the same time, if any.
         """
-    def interpolate(self, t: datetime.datetime | None) -> mrpt.math.TPose2D | None:
+    def interpolate(self, t: datetime.datetime | float | None) -> mrpt.math.TPose2D | None:
         """
         Returns the pose at time t (a datetime, or seconds since the UNIX epoch), or None if t is out of the trajectory or farther than getMaxTimeInterpolation() from its poses.
         """
@@ -1176,7 +1176,7 @@ class CPose2DInterpolator(mrpt.serialization.CSerializable):
         """
         Sets the interpolation method (default: imLinearSlerp).
         """
-    def setMaxTimeInterpolation(self, time: datetime.timedelta) -> None:
+    def setMaxTimeInterpolation(self, time: datetime.timedelta | float) -> None:
         """
         Sets the longest gap between poses (a positive timedelta, or seconds) interpolate() bridges. There is no limit by default.
         """
@@ -1229,16 +1229,16 @@ class CPose3DInterpolator(mrpt.serialization.CSerializable):
         Returns the longest gap between poses interpolate() bridges, as a timedelta.
         """
     @typing.overload
-    def insert(self, t: datetime.datetime | None, pose: mrpt.math.TPose3D) -> None:
+    def insert(self, t: datetime.datetime | float | None, pose: mrpt.math.TPose3D) -> None:
         """
         Inserts a pose at time t (a datetime, or seconds since the UNIX epoch), replacing the one at exactly the same time, if any.
         """
     @typing.overload
-    def insert(self, t: datetime.datetime | None, pose: CPose3D) -> None:
+    def insert(self, t: datetime.datetime | float | None, pose: CPose3D) -> None:
         """
         Inserts a pose at time t (a datetime, or seconds since the UNIX epoch), replacing the one at exactly the same time, if any.
         """
-    def interpolate(self, t: datetime.datetime | None) -> mrpt.math.TPose3D | None:
+    def interpolate(self, t: datetime.datetime | float | None) -> mrpt.math.TPose3D | None:
         """
         Returns the pose at time t (a datetime, or seconds since the UNIX epoch), or None if t is out of the trajectory or farther than getMaxTimeInterpolation() from its poses.
         """
@@ -1254,7 +1254,7 @@ class CPose3DInterpolator(mrpt.serialization.CSerializable):
         """
         Sets the interpolation method (default: imLinearSlerp).
         """
-    def setMaxTimeInterpolation(self, time: datetime.timedelta) -> None:
+    def setMaxTimeInterpolation(self, time: datetime.timedelta | float) -> None:
         """
         Sets the longest gap between poses (a positive timedelta, or seconds) interpolate() bridges. There is no limit by default.
         """

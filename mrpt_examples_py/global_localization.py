@@ -144,6 +144,7 @@ for entry, obj in enumerate(CRawlog.iterateFile(rawlog_filename)):
     sf = obj
 
     stats = pf.executeOn(pdf, actions, sf)
+    actions = None  # each action goes with one frame only
     cov, mean = pdf.getCovarianceAndMean()
     print(f"Entry {entry}: {len(pdf)} particles, mean={mean}, ESS={stats.ESS_beforeResample:.3f}")
 

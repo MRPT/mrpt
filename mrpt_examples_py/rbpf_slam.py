@@ -65,6 +65,7 @@ for entry, obj in enumerate(CRawlog.iterateFile(rawlog_filename)):
         continue  # RBPF-SLAM needs rawlogs in the (action, sensory frame) format
 
     map_builder.processActionObservation(actions, obj)
+    actions = None  # each action goes with one frame only
     print(f"Entry {entry}: pose={map_builder.getCurrentPoseEstimation().getMean()}, "
           f"keyframes={map_builder.getCurrentlyBuiltMapSize()}")
 

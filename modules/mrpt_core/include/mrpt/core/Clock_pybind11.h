@@ -61,7 +61,20 @@ class type_caster<mrpt::Clock::time_point>
     importDateTimeApi();
     if (PyDateTime_Check(src.ptr()))
     {
-      const object utc = src.attr("astimezone")(utcTimeZone());
+      object utc;
+      try
+      {
+        utc = src.attr("astimezone")(utcTimeZone());
+      }
+      catch (error_already_set& e)
+      {
+        // Times within a day of the range of datetime may not fit in UTC:
+        if (e.matches(PyExc_OverflowError))
+        {
+          throw value_error("Timestamp out of range: " + str(src).cast<std::string>());
+        }
+        throw;
+      }
       const object delta =
           reinterpret_steal<object>(PyNumber_Subtract(utc.ptr(), clockEpoch().ptr()));
       if (!delta)
@@ -91,18 +104,26 @@ class type_caster<mrpt::Clock::time_point>
         PyErr_Clear();
         return false;
       }
-      if (!std::isfinite(t) || t <= MIN_UNIX_SECONDS || t >= MAX_UNIX_SECONDS)
-      {
-        throw value_error("Timestamp out of range: " + std::to_string(t) + " s");
-      }
-      value = mrpt::Clock::fromDouble(t);
-      if (value == mrpt::Clock::time_point())
-      {
-        throw value_error("Timestamp out of range: " + std::to_string(t) + " s");
-      }
+      value = fromUnixSeconds(t);
       return true;
     }
     return false;
+  }
+
+  /** Converts seconds since the UNIX epoch to a time point, as
+   * mrpt::Clock::fromDouble(), but raises ValueError for values out of the
+   * range of datetime (or of mrpt::Clock) instead of returning garbage. */
+  static mrpt::Clock::time_point fromUnixSeconds(double t)
+  {
+    if (std::isfinite(t) && t > MIN_UNIX_SECONDS && t < MAX_UNIX_SECONDS)
+    {
+      const auto tp = mrpt::Clock::fromDouble(t);
+      if (tp != mrpt::Clock::time_point())
+      {
+        return tp;
+      }
+    }
+    throw value_error("Timestamp out of range: " + str(float_(t)).cast<std::string>() + " s");
   }
 
   static handle cast(

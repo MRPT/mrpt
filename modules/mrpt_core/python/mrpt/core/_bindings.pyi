@@ -20,7 +20,7 @@ class Clock:
     @staticmethod
     def fromDouble(t: float) -> datetime.datetime | None:
         """
-        Converts seconds since the UNIX epoch to a timestamp (a UTC datetime).
+        Converts seconds since the UNIX epoch to a timestamp (a UTC datetime). Raises ValueError if out of the range of datetime.
         """
     @staticmethod
     def now() -> datetime.datetime | None:
@@ -33,7 +33,7 @@ class Clock:
         Current time, as seconds since the UNIX epoch.
         """
     @staticmethod
-    def toDouble(t: datetime.datetime | None) -> float:
+    def toDouble(t: datetime.datetime | float | None) -> float:
         """
         Converts a timestamp to seconds since the UNIX epoch (0.0 for None). The same as t.timestamp() for a datetime.
         """

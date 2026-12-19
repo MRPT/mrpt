@@ -157,6 +157,14 @@ TEST(CPose3DInterpolator, AllMethodsAndAccessors)
       (std::filesystem::temp_directory_path() / "mrpt_test_pose3dinterp_dense.txt").string();
   EXPECT_TRUE(path.saveInterpolatedToTextFile(tmpInterp, dt));
 
+  // Write errors are reported too, not only failing to open the file:
+  if (std::filesystem::exists("/dev/full"))
+  {
+    EXPECT_FALSE(path.saveToTextFile("/dev/full"));
+    EXPECT_FALSE(path.saveToTextFile_TUM("/dev/full"));
+    EXPECT_FALSE(path.saveInterpolatedToTextFile("/dev/full", dt));
+  }
+
   // erase:
   auto it = path.begin();
   path.erase(it);
