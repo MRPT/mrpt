@@ -52,7 +52,7 @@ namespace mrpt::viz
  * - Left drag: orbit (azimuth and elevation).
  * - Left drag + Shift: zoom.
  * - Left drag + Ctrl: look around, keeping the eye still.
- * - Left drag + Alt: roll.
+ * - Left drag + Alt: roll (moving the mouse up or down).
  * - Right or middle drag: pan.
  * - Wheel: zoom. Wheel + Shift: move the pointing point along world Z.
  *
@@ -207,7 +207,7 @@ class COrbitCameraController
   /** Left-drag + Ctrl: first-person look around (the eye stays still). */
   void applyRotate(int dx, int dy);
 
-  /** Left-drag + Alt: roll. */
+  /** Left-drag + Alt: roll, from the vertical motion only. */
   void applyRoll(int dx, int dy);
 
   /** Left-drag + Shift: zoom by a raw pixel delta. */

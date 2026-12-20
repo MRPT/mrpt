@@ -145,18 +145,7 @@ void TCamera::serializeFrom(mrpt::serialization::CArchive& in, uint8_t version)
   }
 }
 
-/**  Save as a config block:
- *  \code
- *  [SECTION]
- *  resolution = NCOLS NROWS
- *  cx         = CX
- *  cy         = CY
- *  fx         = FX
- *  fy         = FY
- *  dist       = K1 K2 T1 T2 T3
- *  focal_length = FOCAL_LENGTH
- *  \endcode
- */
+// Saves as a config block: see the format in the docs of this method in TCamera.h
 void TCamera::saveToConfigFile(const std::string& section, mrpt::config::CConfigFileBase& cfg) const
 {
   cfg.write(section, "camera_name", cameraName);

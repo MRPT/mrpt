@@ -227,6 +227,11 @@ class CObservation3DRangeScan : public CObservation
    * \note For multi-return sensors, only the layer specified in
    * T3DPointsProjectionParams::layer will be unprojected.
    *
+   * \note When unprojecting into a container other than this observation, the
+   * pixel coordinates of each output point are stored in \a points3D_idxs_x
+   * and \a points3D_idxs_y, unless this observation has its own 3D points
+   * (\a hasPoints3D=true), which are then left unchanged.
+   *
    * \tparam POINTMAP Supported maps are all those covered by
    * mrpt::viz::PointCloudAdapter (mrpt::maps::CPointsMap and derived,
    * mrpt::viz::CPointCloudColoured, PCL point clouds,...)
@@ -304,7 +309,9 @@ class CObservation3DRangeScan : public CObservation
    * detected by the camera. \sa resizePoints3DVectors */
   std::vector<float> points3D_x, points3D_y, points3D_z;
   /** If hasPoints3D=true, the (x,y) pixel coordinates for each (X,Y,Z) point
-   * in \a points3D_x, points3D_y, points3D_z */
+   * in \a points3D_x, points3D_y, points3D_z.
+   * If hasPoints3D=false, unprojectInto() into another container stores here
+   * the pixel coordinates of each output point. */
   std::vector<uint16_t> points3D_idxs_x, points3D_idxs_y;  //!<
 
   /** Use this method instead of resizing all three \a points3D_x, \a
@@ -366,7 +373,8 @@ class CObservation3DRangeScan : public CObservation
   mrpt::math::CMatrix_u16 rangeImage;
 
   /** Additional layer range/depth images. Text labels are arbitrary and
-   * sensor-dependent, e.g. "LAST", "SECOND", "3rd", etc. */
+   * sensor-dependent, e.g. "LAST", "SECOND", "3rd", etc., but not empty: an
+   * empty label means the main rangeImage. */
   std::map<std::string, mrpt::math::CMatrix_u16> rangeImageOtherLayers;
 
   /** The conversion factor from integer units in rangeImage and actual
@@ -417,7 +425,16 @@ class CObservation3DRangeScan : public CObservation
   /** \name Range Matrix external storage functions
    * @{ */
   [[nodiscard]] bool rangeImage_isExternallyStored() const { return m_rangeImage_external_stored; }
-  std::string rangeImage_getExternalStorageFile(const std::string& rangeImageLayer) const;
+  /** rangeImageLayer: Empty for the main rangeImage matrix, otherwise, a key
+   * of rangeImageOtherLayers (see rangeImage_layerFileName()) */
+  [[nodiscard]] std::string rangeImage_getExternalStorageFile(
+      const std::string& rangeImageLayer) const;
+
+  /** The external file of a layer of rangeImageOtherLayers, next to the file of
+   * the main matrix "<name>.<ext>": "<name>.layer_<layer>.<ext>", with the
+   * characters that are not valid in file names replaced. */
+  [[nodiscard]] static std::string rangeImage_layerFileName(
+      const std::string& mainFile, const std::string& rangeImageLayer);
 
   /** rangeImageLayer: Empty for the main rangeImage matrix, otherwise, a key
    * of rangeImageOtherLayers */
@@ -455,8 +472,11 @@ class CObservation3DRangeScan : public CObservation
   /** true means the field intensityImage contains valid data */
   bool hasIntensityImage{false};
 
-  /** If hasIntensityImage=true, a color or gray-level intensity image of the
-   * same size than "rangeImage" */
+  /** If hasIntensityImage=true, a color or gray-level intensity image. It may
+   * have a different size than \a rangeImage: unprojectInto() colors points by
+   * projecting them into this image with \a cameraParamsIntensity and \a
+   * relativePoseIntensityWRTDepth, unless both cameras coincide and both images
+   * have the same size (then each point takes the color of its own pixel). */
   mrpt::img::CImage intensityImage;
 
   /** The source of the intensityImage; typically the visible channel \sa
@@ -588,7 +608,6 @@ class CObservation3DRangeScan : public CObservation
  private:
   /** Used to import from old serialized versions */
   void internal_setRangeImageFromMatrixF(const mrpt::math::CMatrixF& ri);
-  bool m_deserializedFromVersionOlder_v9 = false;
 
 };  // End of class def.
 }  // namespace mrpt::obs

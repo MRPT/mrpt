@@ -44,7 +44,7 @@ class Visualizable
 
   /** Creates 3D primitives representing this object.
    * This is equivalent to getVisualizationInto() but creating, and returning
-   * by value, a new rpt::opengl::CSetOfObjects::Ptr shared pointer.
+   * by value, a new mrpt::viz::CSetOfObjects::Ptr shared pointer.
    * \sa getVisualizationInto()
    */
   [[nodiscard]] std::shared_ptr<mrpt::viz::CSetOfObjects> getVisualization() const;

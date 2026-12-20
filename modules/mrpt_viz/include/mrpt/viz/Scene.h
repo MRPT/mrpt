@@ -193,11 +193,6 @@ class Scene : public mrpt::serialization::CSerializable, public std::enable_shar
   void removeObject(
       const CVisualObject::Ptr& obj, const std::string& viewportName = std::string("main"));
 
-  /** Initializes all textures in the scene (See
-   * opengl::CTexturedPlane::initializeTextures)
-   */
-  void initializeTextures();
-
   /** Retrieves a list of all objects in text form.
    * 	\deprecated Prefer asYAML() (since MRPT 2.1.3) */
   void dumpListOfObjects(std::vector<std::string>& lst) const;

@@ -27,7 +27,7 @@ g2.setNodePose(2, CPose2D(1.0, 1.0, 1.5708))  # ~90 deg
 # Add odometry edges (relative transforms)
 g2.insertEdge(0, 1, CPose2D(1.0,  0.0, 0.0))
 g2.insertEdge(1, 2, CPose2D(0.0,  1.0, 1.5708))
-g2.insertEdge(2, 0, CPose2D(-1.0, -1.0, -1.5708))  # loop closure
+g2.insertEdge(2, 0, CPose2D(-1.0, 1.0, -1.5708))  # loop closure: node 0 seen from node 2
 
 print(f"2D graph: {g2.nodeCount()} nodes, {g2.edgeCount()} edges")
 print(f"  node 1 pose: {g2.getNodePose(1)}")

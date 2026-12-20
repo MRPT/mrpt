@@ -22,7 +22,14 @@ namespace mrpt::nav
 {
 /** "Fake navigator" for tests: it just sends out a pre-programmed sequence of
  * commands to the robot.
- * For a short discussion of the API, see CNavigatorVirtualBase
+ *
+ * The commands are loaded by loadConfigFile() from the section
+ * `[CNavigatorManualSequence]`, one key per command (key names are free),
+ * with the format `{time_sec} {vel_cmd_component_0} {vel_cmd_component_1}...`:
+ * 2 components for a mrpt::kinematics::CVehicleVelCmd_DiffDriven command or
+ * 4 for a mrpt::kinematics::CVehicleVelCmd_Holo command.
+ *
+ * For a short discussion of the API, see CAbstractNavigator
  */
 class CNavigatorManualSequence : public mrpt::nav::CAbstractNavigator
 {
@@ -39,7 +46,7 @@ class CNavigatorManualSequence : public mrpt::nav::CAbstractNavigator
   void initialize() override;
   /** @} */
 
-  /** Overriden in this class to ignore the cancel/pause/... commands */
+  /** Overridden in this class to ignore the cancel/pause/... commands */
   void navigationStep() override;
 
   struct TVelCmd

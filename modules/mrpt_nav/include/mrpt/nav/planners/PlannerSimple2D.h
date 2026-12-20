@@ -42,8 +42,9 @@ class PlannerSimple2D
   PlannerSimple2D() = default;
   virtual ~PlannerSimple2D() = default;
 
-  /** The maximum occupancy probability to consider a cell as an obstacle,
-   * default=0.5  */
+  /** Cells whose value in the gridmap (COccupancyGridMap2D::getCell(), that
+   * is, the probability of being free) is less than or equal to this
+   * threshold are considered obstacles. default=0.5  */
   float occupancyThreshold{0.5f};
 
   /** The minimum distance between points in the returned found path
@@ -70,7 +71,8 @@ class PlannerSimple2D
    *
    * \return The found path, in global coordinates relative to "map", or
    * std::nullopt if no path exists (which includes either endpoint falling
-   * outside the gridmap).
+   * outside the gridmap, or the target being too close to an obstacle for
+   * the robot radius).
    *
    * \sa robotRadius
    * \exception std::exception On any error

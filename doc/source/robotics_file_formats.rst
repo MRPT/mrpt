@@ -68,10 +68,10 @@ serialized like any other object, and also exported to and imported from common 
   and their 2D versions).
 - PLY files (``saveToPlyFile()``, ``loadFromPlyFile()``).
 - KITTI Velodyne binary files (``saveToKittiVelodyneFile()``, ``loadFromKittiVelodyneFile()``).
-- PCL PCD files (``savePCDFile()``), only from code that includes the PCL headers before the MRPT
-  ones. ``loadPCDFile()`` currently returns without importing the points: read the file with
-  ``pcl::io::loadPCDFile()`` and pass the cloud to ``setFromPCLPointCloud()`` instead, which
-  imports only the x, y, z coordinates (copy other fields, such as colors, separately).
+- PCL PCD files (``savePCDFile()``, ``loadPCDFile()``), only from code that includes the PCL
+  headers before the MRPT ones. Both only handle the x, y, z coordinates: to keep other fields,
+  such as colors, use PCL clouds and ``getPCLPointCloud()`` / ``setFromPCLPointCloud()``, and
+  copy those fields separately.
 
 
 5. Graph SLAM maps

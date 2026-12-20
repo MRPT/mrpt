@@ -1,4 +1,4 @@
-Replaces one of the built-in shaders of a 3D window (`TRIANGLES_NO_LIGHT`) with a custom GLSL program that colors triangles by their depth from the camera, from blue (near) to red (30 m or farther).
+Replaces one of the built-in shaders of a 3D window (`TRIANGLES_NO_LIGHT`) with a custom GLSL program that colors the triangles of three unlit boxes by their depth from the camera, from blue (10 m or nearer) to red (20 m or farther).
 
 The program is compiled with mrpt::opengl::ShaderProgramManager::loadCustomProgram()
 and installed with overrideBuiltinProgram(), on the OpenGL thread of the

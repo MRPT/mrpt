@@ -13,7 +13,7 @@ find_package(mrpt_gui REQUIRED)
 find_package(mrpt_nav REQUIRED)
 mrpt_find_wxwidgets()
 if(NOT wxWidgets_FOUND)
-  message(STATUS "wxWidgets not found — skipping ${PROJECT_NAME}")
+  message(STATUS "wxWidgets not found: skipping ${PROJECT_NAME}")
   return()
 endif()
 

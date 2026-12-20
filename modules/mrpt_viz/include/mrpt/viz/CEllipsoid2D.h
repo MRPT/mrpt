@@ -32,7 +32,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CEllipsoid2D](preview_CEllipsoid.png)
  *
- *  \sa opengl::Scene
+ *  \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CEllipsoid2D : public CGeneralizedEllipsoidTemplate<2>

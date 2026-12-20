@@ -18,6 +18,8 @@
 #include <mrpt/obs/CObservation3DRangeScan.h>
 #include <mrpt/serialization/CArchive.h>
 
+#include <algorithm>
+#include <cmath>
 #include <mrpt/maps/bonxai/serialization.hpp>
 
 using namespace mrpt::maps;
@@ -114,38 +116,78 @@ void CVoxelMapRGB::serializeFrom(mrpt::serialization::CArchive& in, uint8_t vers
   };
 }
 
+namespace
+{
+// Running average of an 8-bit color channel, after `n` previous observations,
+// with a new value in [0,1]. Rounded to the nearest level: truncating would
+// drift down with float rounding errors.
+uint8_t mergeColorChannel(uint8_t oldValue, uint32_t n, float newValue)
+{
+  const double avg = (static_cast<double>(oldValue) * n + 255.0 * static_cast<double>(newValue)) /
+                     (static_cast<double>(n) + 1.0);
+  return static_cast<uint8_t>(std::clamp(std::lround(avg), 0L, 255L));
+}
+}  // namespace
+
 bool CVoxelMapRGB::internal_insertObservation_3DScan(
     const mrpt::obs::CObservation3DRangeScan& obs,
     const std::optional<const mrpt::poses::CPose3D>& robotPose)
 {
   mrpt::maps::CGenericPointsMap colPts;
 
-  mrpt::obs::T3DPointsProjectionParams pp;
-  pp.takeIntoAccountSensorPoseOnRobot = true;
-  pp.robotPoseInTheWorld = robotPose;
+  // Colors are only available when unprojecting a range image with an
+  // intensity image:
+  bool hasColors = false;
 
-  // remove const (keep walking...)
-  auto& oobs = const_cast<mrpt::obs::CObservation3DRangeScan&>(obs);
-  oobs.unprojectInto(colPts, pp);
+  if (obs.hasRangeImage)
+  {
+    mrpt::obs::T3DPointsProjectionParams pp;
+    pp.takeIntoAccountSensorPoseOnRobot = true;
+    pp.robotPoseInTheWorld = robotPose;
+
+    hasColors = obs.hasIntensityImage;
+    if (hasColors)
+    {
+      // unprojectInto() only fills in colors if the map has these fields:
+      colPts.registerField_float(CPointsMap::POINT_FIELD_COLOR_Rf);
+      colPts.registerField_float(CPointsMap::POINT_FIELD_COLOR_Gf);
+      colPts.registerField_float(CPointsMap::POINT_FIELD_COLOR_Bf);
+    }
+
+    // remove const (keep walking...)
+    auto& oobs = const_cast<mrpt::obs::CObservation3DRangeScan&>(obs);
+    oobs.unprojectInto(colPts, pp);
+  }
+  else if (obs.hasPoints3D)
+  {
+    // Use the existing points, given wrt the sensor:
+    obs.load();  // in case they are externally stored
+    const mrpt::poses::CPose3D sensorPose =
+        robotPose ? (*robotPose + obs.sensorPose) : obs.sensorPose;
+    const size_t n = obs.points3D_x.size();
+    colPts.reserve(n);
+    for (size_t i = 0; i < n; i++)
+    {
+      const float lx = obs.points3D_x[i];
+      const float ly = obs.points3D_y[i];
+      const float lz = obs.points3D_z[i];
+      if (lx == 0 && ly == 0 && lz == 0)
+      {
+        continue;  // invalid point, by convention
+      }
+      float gx = 0;
+      float gy = 0;
+      float gz = 0;
+      sensorPose.composePoint(lx, ly, lz, gx, gy, gz);
+      colPts.insertPointFast(gx, gy, gz);
+    }
+  }
 
   if (colPts.empty())
   {
     return false;
   }
 
-  // Insert occupancy info + RGB color:
-  markAsChanged();
-
-  const occupancy_value_t logodd_observation_occupied =
-      std::max<occupancy_value_t>(1, p2l(static_cast<float>(insertionOptions.prob_hit)));
-  const occupancy_value_t logodd_thres_occupied =
-      p2l(static_cast<float>(1.0 - insertionOptions.clamp_max));
-
-  const auto& xs = colPts.getPointsBufferRef_x();
-  const auto& ys = colPts.getPointsBufferRef_y();
-  const auto& zs = colPts.getPointsBufferRef_z();
-
-  const auto maxSqrDist = mrpt::square(insertionOptions.max_range);
   mrpt::math::TPoint3D sensorPt;
   const mrpt::poses::CPose3D localSensorPose = obs.getSensorPose();
   if (robotPose)
@@ -158,44 +200,53 @@ bool CVoxelMapRGB::internal_insertObservation_3DScan(
     sensorPt = localSensorPose.translation();
   }
 
+  // Occupancy, as for any other observation:
+  if (insertionOptions.ray_trace_free_space)
+  {
+    insertPointCloudAsRays(colPts, sensorPt);
+  }
+  else
+  {
+    insertPointCloudAsEndPoints(colPts, sensorPt);
+  }
+
+  if (!hasColors)
+  {
+    return true;
+  }
+
+  // RGB color of the voxels of the ray end points:
+  const auto& xs = colPts.getPointsBufferRef_x();
+  const auto& ys = colPts.getPointsBufferRef_y();
+  const auto& zs = colPts.getPointsBufferRef_z();
+
+  const auto maxSqrDist = mrpt::square(insertionOptions.max_range);
+
   for (size_t i = 0; i < xs.size(); i += insertionOptions.decimation)
   {
     if (insertionOptions.max_range > 0 &&
         (mrpt::math::TPoint3D(xs[i], ys[i], zs[i]) - sensorPt).sqrNorm() > maxSqrDist)
+    {
       continue;  // skip
+    }
 
     voxel_node_t* cell = base_t::m_impl->accessor.value(
         Bonxai::PosToCoord({xs[i], ys[i], zs[i]}, base_t::m_impl->grid.inv_resolution),
-        true /*create*/);
-    if (!cell) continue;  // should never happen?
+        false /*create*/);
+    if (!cell)
+    {
+      continue;  // Not updated as a ray end point
+    }
 
-    // Update occupancy:
-    updateCell_fast_occupied(cell, logodd_observation_occupied, logodd_thres_occupied);
-
-    // and merge color:
-    mrpt::img::TColorf colF;
-    colF.R = colPts.getPointField_float(i, CPointsMap::POINT_FIELD_COLOR_Rf);
-    colF.G = colPts.getPointField_float(i, CPointsMap::POINT_FIELD_COLOR_Gf);
-    colF.B = colPts.getPointField_float(i, CPointsMap::POINT_FIELD_COLOR_Bf);
-#if 1  // fuse colors:
-    mrpt::img::TColorf oldCol(mrpt::img::TColor(cell->color.R, cell->color.G, cell->color.B));
-
-    mrpt::img::TColorf newF;
-    const float N_1 = 1.0f / static_cast<float>(cell->numColObs + 1);
-
-    newF.R = N_1 * (oldCol.R * static_cast<float>(cell->numColObs) + colF.R);
-    newF.G = N_1 * (oldCol.G * static_cast<float>(cell->numColObs) + colF.G);
-    newF.B = N_1 * (oldCol.B * static_cast<float>(cell->numColObs) + colF.B);
-
+    // merge color:
+    const uint32_t n = cell->numColObs;
+    cell->color.R = mergeColorChannel(
+        cell->color.R, n, colPts.getPointField_float(i, CPointsMap::POINT_FIELD_COLOR_Rf));
+    cell->color.G = mergeColorChannel(
+        cell->color.G, n, colPts.getPointField_float(i, CPointsMap::POINT_FIELD_COLOR_Gf));
+    cell->color.B = mergeColorChannel(
+        cell->color.B, n, colPts.getPointField_float(i, CPointsMap::POINT_FIELD_COLOR_Bf));
     cell->numColObs++;
-    const auto nCol = newF.asTColor();
-    cell->color.R = nCol.R;
-    cell->color.G = nCol.G;
-    cell->color.B = nCol.B;
-#else
-    // just copy latest color:
-    cell->color = colF.asTColor();
-#endif
   }
 
   return true;

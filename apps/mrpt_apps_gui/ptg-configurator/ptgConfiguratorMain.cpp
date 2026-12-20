@@ -33,6 +33,8 @@
 #include <mrpt/system/string_utils.h>
 
 #include <fstream>
+#include <iostream>
+#include <iterator>
 
 #include "../wx-common/mrpt_logo.xpm"
 #include "imgs/main_icon.xpm"
@@ -610,6 +612,10 @@ ptgConfiguratorframe::ptgConfiguratorframe(wxWindow* parent, [[maybe_unused]] wx
   prepareRobotPathPlot(m_plotPathXp, &m_graph_path_vx, "vx");
   prepareRobotPathPlot(m_plotPathYp, &m_graph_path_vy, "vy");
   prepareRobotPathPlot(m_plotPathW, &m_graph_path_omega, "omega");
+  //
+  m_plotVelCmds->AddLayer(new mpScaleX("path index", mpALIGN_CENTER, false /*grid*/));
+  m_plotVelCmds->AddLayer(new mpScaleY("cmd", mpALIGN_CENTER, false /*grid*/));
+  m_plotVelCmds->AddLayer(new mpInfoLegend(wxRect(60, 10, 40, 40), wxTRANSPARENT_BRUSH));
 
   // Populate 3D views:
   // ---------------------------
@@ -765,6 +771,62 @@ void ptgConfiguratorframe::prepareRobotPathPlot(
   plot->AddLayer(*graph);
 }
 
+void ptgConfiguratorframe::updateVelCmdsPlot()
+{
+  // Velocity command issued at t=0 for each path, one curve per component:
+  const size_t nPTGPaths = ptg->getPathCount();
+  std::vector<double> xs(nPTGPaths);
+  std::vector<std::string> names;
+  std::vector<std::vector<double>> ys;
+  try
+  {
+    for (size_t k = 0; k < nPTGPaths; k++)
+    {
+      xs[k] = static_cast<double>(k);
+      const auto cmd = ptg->directionToMotionCommand(static_cast<uint16_t>(k));
+      ASSERT_(cmd);
+      if (k == 0)
+      {
+        for (size_t i = 0; i < cmd->getVelCmdLength(); i++)
+        {
+          names.push_back(cmd->getVelCmdDescription(static_cast<int>(i)));
+        }
+        ys.assign(names.size(), std::vector<double>(nPTGPaths, 0.0));
+      }
+      for (size_t i = 0; i < names.size(); i++)
+      {
+        ys[i][k] = cmd->getVelCmdElement(static_cast<int>(i));
+      }
+    }
+  }
+  catch (const std::exception& e)
+  {
+    std::cerr << "[ptg-configurator] Cannot plot velocity commands: " << e.what() << "\n";
+    names.clear();
+    ys.clear();
+  }
+
+  for (auto* g : m_graph_velcmds)
+  {
+    m_plotVelCmds->DelLayer(g, true /*delete object*/, false /*refresh*/);
+  }
+  m_graph_velcmds.clear();
+
+  const wxColour colors[] = {
+      wxColour(0, 0, 255), wxColour(255, 0, 0), wxColour(0, 160, 0), wxColour(200, 0, 200)};
+  for (size_t i = 0; i < names.size(); i++)
+  {
+    auto* g = new mpFXYVector(names[i].c_str());
+    g->SetPen(wxPen(colors[i % std::size(colors)], 3));
+    g->SetContinuity(true);
+    g->SetData(xs, ys[i]);
+    m_plotVelCmds->AddLayer(g, false /*refresh*/);
+    m_graph_velcmds.push_back(g);
+  }
+  m_plotVelCmds->Fit();
+  m_plotVelCmds->UpdateAll();
+}
+
 void ptgConfiguratorframe::OnAbout(wxCommandEvent&)
 {
   mrpt::gui::show_mrpt_about_box_wxWidgets(this, "ptg-configurator");
@@ -788,6 +850,9 @@ void ptgConfiguratorframe::OnbtnReloadParamsClick([[maybe_unused]] wxCommandEven
 
   cfg.setContent(edCfg->GetValue().ToStdString());
 
+  // Start from the defaults, so parameters removed from the text box (e.g.
+  // the robot shape) do not keep their previous values:
+  ptg->loadDefaultParams();
   ptg->loadFromConfigFile(cfp, m_cfgFileSection);
 
   ptg->initialize();
@@ -1010,6 +1075,8 @@ void ptgConfiguratorframe::rebuild3Dview()
       strMotionCmd = e.what();
     }
     edSelectedTrajCmd->SetValue(strMotionCmd);
+
+    updateVelCmdsPlot();
 
     // 2D angle to robot head plots:
     std::vector<double> robotHeadAng_x, robotHeadAng_y, robotHeadAngAll_x(nPTGPaths),

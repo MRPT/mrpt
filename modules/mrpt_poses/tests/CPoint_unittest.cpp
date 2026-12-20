@@ -18,6 +18,7 @@
 #include <mrpt/poses/CPoint3D.h>
 #include <mrpt/poses/CPose2D.h>
 #include <mrpt/poses/CPose3D.h>
+#include <mrpt/poses/CPose3DQuat.h>
 #include <mrpt/serialization/CArchive.h>
 
 #include <Eigen/Dense>
@@ -158,6 +159,35 @@ TEST(CPoint, DistanceBetween3DAnd2D)
   EXPECT_NEAR(CPoint3D(1, 2, 3).distanceTo(CPoint2D(1, 2)), 3.0, 1e-12);
   EXPECT_NEAR(CPoint2D(1, 2).distanceTo(CPoint3D(1, 2, 3)), 3.0, 1e-12);
   EXPECT_NEAR(CPoint3D(1, 2, 3).distanceTo(CPoint3D(1, 2, -1)), 4.0, 1e-12);
+}
+
+TEST(CPoint, DistanceToCPose3DFromOtherTypes)
+{
+  using mrpt::poses::CPoint2D;
+  using mrpt::poses::CPoint3D;
+  using mrpt::poses::CPose2D;
+  using mrpt::poses::CPose3D;
+  using mrpt::poses::CPose3DQuat;
+  const CPose3D b(1, 2, 3, 0.1, 0.2, 0.3);
+
+  EXPECT_NEAR(CPoint3D(1, 2, -1).distanceTo(b), 4.0, 1e-12);
+  EXPECT_NEAR(CPoint3D(1, 2, -1).sqrDistanceTo(b), 16.0, 1e-12);
+  EXPECT_NEAR(CPoint2D(1, 2).distanceTo(b), 3.0, 1e-12);
+  EXPECT_NEAR(CPoint2D(1, 2).sqrDistanceTo(b), 9.0, 1e-12);
+  EXPECT_NEAR(CPose2D(1, 2, 0.5).distanceTo(b), 3.0, 1e-12);
+  EXPECT_NEAR(CPose3DQuat(b).distanceTo(b), 0.0, 1e-12);
+  EXPECT_NEAR(b.distanceTo(CPose3DQuat(CPose3D(4, 6, 3, 0, 0, 0))), 5.0, 1e-12);
+
+  // Scalar addition of components, from a CPose3D:
+  CPoint3D p3(1, 1, 1);
+  p3.AddComponents(b);
+  EXPECT_DOUBLE_EQ(p3.x(), 2.0);
+  EXPECT_DOUBLE_EQ(p3.y(), 3.0);
+  EXPECT_DOUBLE_EQ(p3.z(), 4.0);
+  CPoint2D p2(1, 1);
+  p2.AddComponents(b);
+  EXPECT_DOUBLE_EQ(p2.x(), 2.0);
+  EXPECT_DOUBLE_EQ(p2.y(), 3.0);
 }
 
 TEST(CPoint, LessThanIsStrictWeakOrdering)

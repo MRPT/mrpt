@@ -33,6 +33,20 @@
 #endif
 #endif  // MRPT_HAS_OPENGL
 
+#ifdef MRPT_OPENGL_PROFILER
+#include <mrpt/system/CTimeLogger.h>
+
+namespace
+{
+// Its statistics are printed at program exit:
+mrpt::system::CTimeLogger& opengl_profiler()
+{
+  static mrpt::system::CTimeLogger tl(true, "mrpt_gui render profiler");
+  return tl;
+}
+}  // namespace
+#endif
+
 using namespace mrpt;
 using namespace mrpt::gui;
 using namespace mrpt::viz;

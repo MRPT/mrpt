@@ -50,8 +50,9 @@ namespace mrpt::hwdrivers
  *    - The 3D relative pose of the two cameras. See
  *COpenNI2Sensor::setRelativePoseIntensityWrtDepth()
  *
- *   See https://www.mrpt.org/tutorials/programming/miscellaneous/kinect-calibration/ for a
- *procedure to calibrate RGBD sensors with an interactive GUI program.
+ *   These parameters can be calibrated with any standard tool (e.g. the ROS
+ *`camera_calibration` package), and loaded from the configuration sections
+ *described below (see mrpt::img::TCamera::loadFromConfigFile()).
  *
  * <h2>Coordinates convention</h2><hr>
  *   The origin of coordinates is the focal point of the depth camera, with the
@@ -101,20 +102,27 @@ namespace mrpt::hwdrivers
  *to install it in your system). Thanks guys for the great job!
  *
  * <h2>Converting to 3D point cloud </h2><hr>
- *   You can convert the 3D observation into a 3D point cloud with this piece
- *of code:
+ *   You can convert the 3D observation into a 3D point cloud, with the colors
+ *of the intensity image, with this piece of code:
  *
  * \code
  * mrpt::obs::CObservation3DRangeScan  obs3D;
- * mrpt::maps::CColouredPointsMap       pntsMap;
- * pntsMap.colorScheme.scheme = CColouredPointsMap::cmFromIntensityImage;
- * pntsMap.loadFromRangeScan(obs3D, std::nullopt);
+ * mrpt::maps::CGenericPointsMap       pntsMap;
+ * // Points take their colors from the intensity image if these fields exist:
+ * pntsMap.registerField_uint8(mrpt::maps::CPointsMap::POINT_FIELD_COLOR_Ru8);
+ * pntsMap.registerField_uint8(mrpt::maps::CPointsMap::POINT_FIELD_COLOR_Gu8);
+ * pntsMap.registerField_uint8(mrpt::maps::CPointsMap::POINT_FIELD_COLOR_Bu8);
+ * obs3D.unprojectInto(pntsMap);
  * \endcode
  *
- *   Then the point cloud mrpt::maps::CColouredPointsMap can be converted into
- *an OpenGL object for
- *    rendering with mrpt::maps::CMetricMap::getAs3DObject() or alternatively
- *with:
+ *   This requires the depth (range) image in the observation. With
+ *`grab_depth=false` and `grab_3D_points=true`, the driver removes it once it
+ *has computed the 3D points (`obs3D.points3D_x`, `points3D_y`, `points3D_z`,
+ *without colors): unprojectInto() then returns an empty cloud, and those
+ *points can be used instead.
+ *
+ *   Then the point cloud can be converted into an OpenGL object for
+ *rendering with:
  *
  *  \code
  *    mrpt::viz::CPointCloudColoured::Ptr gl_points =
@@ -171,18 +179,20 @@ namespace mrpt::hwdrivers
  *
  *
  *    // Kinect sensor calibration:
- *    // See https://www.mrpt.org/Kinect_and_MRPT/
+ *    // See mrpt::img::TCamera::loadFromConfigFile() for the format of the
+ *    // camera sections.
  *
  *    // Left/Depth camera
  *    [supplied_section_name_LEFT]
  *    rawlog-grabber-ignore = true // Instructs rawlog-grabber to ignore this
  *section (it is not a separate device!)
  *
- *    resolution = [640 488]
+ *    resolution = [640 480]
  *    cx         = 314.649173
  *    cy         = 240.160459
  *    fx         = 572.882768
  *    fy         = 542.739980
+ *    distortion_model = plumb_bob  // Default: none (dist is ignored)
  *    dist       = [-4.747169e-03 -4.357976e-03 0.000000e+00 0.000000e+00
  *0.000000e+00]    // The order is: [K1 K2 T1 T2 K3]
  *
@@ -196,6 +206,7 @@ namespace mrpt::hwdrivers
  *    cy         = 259.055966
  *    fx         = 521.179233
  *    fy         = 493.033034
+ *    distortion_model = plumb_bob  // Default: none (dist is ignored)
  *    dist       = [5.858325e-02 3.856792e-02 0.000000e+00 0.000000e+00
  *0.000000e+00]    // The order is: [K1 K2 T1 T2 K3]
  *

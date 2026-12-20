@@ -209,9 +209,9 @@ matrices are:
      0 & 0 & 1
    \end{pmatrix}
 
-The ``(x, y, phi)`` constructor and the composition operators of ``CPose2D`` wrap
-:math:`\phi` to :math:`[-\pi,\pi)`, and ``normalizePhi()`` does it on demand (e.g. after
-constructing from a ``TPose2D``, whose :math:`\phi` is copied as is). Note that
+The ``(x, y, phi)`` and ``TPose2D`` constructors and the composition operators of
+``CPose2D`` wrap :math:`\phi` to :math:`[-\pi,\pi)`, and ``normalizePhi()`` does it
+on demand. Note that
 ``CPose2D::getHomogeneousMatrix()`` returns the 4x4 matrix of the equivalent 3D
 pose (:math:`z=0`, rotation about :math:`Z`), and ``getRotationMatrix()`` the
 2x2 matrix above.
@@ -618,9 +618,7 @@ result, and a point composed with a pose gives a point:
   :math:`\mathbf{p} \leftarrow \mathbf{p} \oplus \mathbf{b}`.
 - ``TPose2D`` and ``TPose3D`` support ``+`` and ``-`` between poses, and
   ``composePoint()`` and ``inverseComposePoint()``; ``TPose2D + TPoint2D``
-  transforms a point. ``TPose3D`` also has the unary ``-`` (inverse), but
-  ``TPose2D`` does not: ``-p`` converts ``p`` implicitly into a ``TPose3D``.
-  Use ``TPose2D::Identity() - p``, or ``CPose2D``, to invert a 2D pose.
+  transforms a point. Both also have the unary ``-`` (inverse).
 - Between the classes and the structs, ``CPose2D + TPoint2D`` and
   ``CPose3DQuat + TPoint3D`` are defined; otherwise, use ``composePoint()``.
 

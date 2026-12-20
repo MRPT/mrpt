@@ -246,7 +246,10 @@ grid. ``COccupancyGridMap2D`` accepts:
   different heights in the same multi-metric map.
 - `mrpt::obs::CObservationRange <class_mrpt_obs_CObservationRange.html>`_:
   range sensors with a wide beam, like sonars or IR rangers. Each reading is
-  inserted as a cone with the sensor aperture (``sensorConeAperture``).
+  inserted as a cone with the sensor aperture (``sensorConeAperture``), from
+  the pose of its own sensor and centered on its heading. With
+  ``useMapAltitude``, only the readings of sensors at ``mapAltitude`` are
+  inserted.
 
 Other observation types are ignored, and ``insertObservation()`` returns
 ``false``. The grid grows automatically to make room for the new
@@ -361,9 +364,11 @@ Particle filters for localization and SLAM need the likelihood
 ``CMetricMap::computeObservationLikelihood(obs, pose)``, which returns a
 **log-likelihood**. Likelihoods are implemented for
 ``CObservation2DRangeScan`` (except for non-horizontal scans, and scans at a
-different height if ``useMapAltitude`` is set). The model
-is selected with ``likelihoodOptions.likelihoodMethod``, of type
-`COccupancyGridMap2D::TLikelihoodMethod <enum_mrpt_maps_COccupancyGridMap2D_TLikelihoodMethod.html>`_:
+different height if ``useMapAltitude`` is set). Observations that a method
+cannot evaluate get a neutral log-likelihood of 0, but ``lmConsensusOWA`` throws
+an exception for horizontal scans with fewer points than its weights (see
+below). The model is selected with ``likelihoodOptions.likelihoodMethod``, of
+type `COccupancyGridMap2D::TLikelihoodMethod <enum_mrpt_maps_COccupancyGridMap2D_TLikelihoodMethod.html>`_:
 
 .. list-table::
    :header-rows: 1
@@ -417,9 +422,9 @@ Each term of the sum is computed at the centers of the four cells around the
 point, and bilinearly interpolated, so the likelihood varies smoothly with
 the pose. The values at cell centers are also cached (if ``enableLikelihoodCache`` is true, the default), so evaluating many
 particles in the same map is fast. The cache uses 8 bytes per cell, and it is
-invalidated whenever the map changes, except through ``updateCell()`` and
-``updateCell_fast_*()``: disable the cache if the map is modified with them
-between evaluations. Other options:
+invalidated whenever the map changes (also through ``updateCell()``), except
+through ``updateCell_fast_*()``: disable the cache if the map is modified with
+them between evaluations. Other options:
 
 - ``LF_decimation``: use one out of every N scan points (default: 5; all
   points are used for scans with fewer than 10 points).
@@ -467,10 +472,10 @@ with its simulated counterpart :math:`\hat{r}_k`:
 
 where :math:`r_{max}` is the maximum range of the sensor and
 :math:`\sigma_r` = ``rayTracing_stdHit``. Only one out of every
-``rayTracing_decimation`` rays is evaluated (default: 10; this option is only
-settable from C++). This is the classic beam model [2]_: physically
-meaningful, but slower and much less smooth than the likelihood field, since
-a small change in the pose can make a beam hit a different obstacle.
+``rayTracing_decimation`` rays is evaluated (default: 10). This is the classic
+beam model [2]_: physically meaningful, but slower and much less smooth than
+the likelihood field, since a small change in the pose can make a beam hit a
+different obstacle.
 
 5.4. Consensus (``lmConsensus``)
 ---------------------------------
@@ -919,12 +924,18 @@ at its end). The differences with the 2D grid are:
 
 Its insertion options
 (`TInsertionOptions <class_mrpt_maps_COccupancyGridMap3D_TInsertionOptions.html>`_)
-are ``maxOccupancyUpdateCertainty``, ``maxFreenessUpdateCertainty`` and
-``decimation``, with the same meaning as in 2D, plus ``decimation_3d_range``
-and ``raytraceEmptyCells`` (if false, only the end voxel of each ray is
-updated), which are only settable from C++. In configuration files, its map
-type name is ``COccupancyGridMap3D``, and its ``creationOpts`` section also
-has ``min_z`` and ``max_z``.
+are ``maxDistanceInsertion``, ``maxOccupancyUpdateCertainty``,
+``maxFreenessUpdateCertainty`` and ``decimation``, with the same meaning as in
+2D, plus ``decimation_3d_range`` (1 to 255) and ``raytraceEmptyCells`` (if
+false, only the end voxel of each ray is updated). When inserting observations
+or with ``insertPointCloud()``, rays longer than ``maxDistanceInsertion``
+(default: 15 m) are truncated, without an occupied voxel at their end: raise it
+to insert long-range LiDAR scans. ``insertPointCloud()`` also takes a
+``maxValidRange``: points farther than it from the sensor are not echoes, and
+leave no occupied voxel either. ``insertRay()`` inserts the given ray as is,
+without these limits. In
+configuration files, its map type name is ``COccupancyGridMap3D``, and its
+``creationOpts`` section also has ``min_z`` and ``max_z``.
 
 .. code-block:: cpp
 

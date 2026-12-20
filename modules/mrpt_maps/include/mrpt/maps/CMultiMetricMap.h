@@ -43,7 +43,8 @@ class TSetOfMetricMapInitializers;
  *  - mrpt::maps::CVoxelMap or mrpt::maps::CVoxelMapRGB: 3D sparse voxel maps.
  *	- mrpt::maps::CColouredOctoMap: The same than above, but nodes can store
  *    RGB data appart from occupancy.
- *	- mrpt::maps::CLandmarksMap: For visual landmarks,etc...
+ *	- mrpt::maps::CLandmarksMap: For landmarks identified by an ID (in
+ *    mrpt-slam).
  *	- mrpt::maps::CGasConcentrationGridMap2D: For gas concentration maps.
  *	- mrpt::maps::CWirelessPowerGridMap2D: For wifi power maps.
  *	- mrpt::maps::CBeaconMap: For range-only SLAM.
@@ -60,8 +61,8 @@ class TSetOfMetricMapInitializers;
  *".ini"-like configuration
  * file that can be used to define which maps to create and all their
  *parameters.
- * Alternatively, the list of maps is public so it can be directly
- *manipulated/accessed in CMultiMetricMap::maps
+ * Alternatively, the list of maps can be directly manipulated/accessed via
+ *CMultiMetricMap::mapsList()
  *
  *  Configuring the list of maps: Alternatives
  * --------------------------------------------
@@ -117,8 +118,6 @@ class TSetOfMetricMapInitializers;
  *removed.
  *  Use the `enableObservationInsertion` property of each map declaration.
  *
- * \note This class belongs to [mrpt-slam] instead of [mrpt-maps] due to the
- *dependency on map classes in mrpt-vision.
  * \sa CMetricMap  \ingroup mrpt_maps_grp
  */
 class CMultiMetricMap : public mrpt::maps::CMetricMap

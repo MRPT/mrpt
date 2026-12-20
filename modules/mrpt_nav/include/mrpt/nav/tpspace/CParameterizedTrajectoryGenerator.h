@@ -447,10 +447,13 @@ class CParameterizedTrajectoryGenerator :
   /** Parameters accepted by this base class:
    *   - `${sKeyPrefix}num_paths`: The number of different paths in this
    * family (number of discrete `alpha` values).
-   *   - `${sKeyPrefix}ref_distance`: The maximum distance in PTGs [meters]
+   *   - `${sKeyPrefix}refDistance`: The maximum distance in PTGs [meters]
    *   - `${sKeyPrefix}score_priority`: When used in path planning, a
    * multiplying factor (default=1.0) for the scores for this PTG. Assign
    * values <1 to PTGs with low priority.
+   *
+   * Optional parameters missing in `cfg` (e.g. the robot shape) keep their
+   * current values: call loadDefaultParams() first to reset them.
    */
   void loadFromConfigFile(
       const mrpt::config::CConfigFileBase& cfg, const std::string& sSection) override;

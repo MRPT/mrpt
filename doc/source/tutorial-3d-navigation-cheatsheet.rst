@@ -28,7 +28,7 @@ distance (zoom), azimuth and elevation.
    * - **Look around** (rotate the camera while its position stays fixed)
      - Ctrl + left button + drag
    * - **Roll** (rotate around the viewing direction)
-     - Alt + left button + drag
+     - Alt + left button + drag up / down
 
 Notes:
 

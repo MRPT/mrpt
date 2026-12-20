@@ -82,7 +82,7 @@ class TCamera : public mrpt::serialization::CSerializable
    * - fx, fy: focal length in pixels (horizontal and vertical)
    * - cx, cy: principal point coordinates in pixels
    *
-   * See: https://www.mrpt.org/tutorials/programming/images-image-processing-camera-models/
+   * See: https://docs.mrpt.org/reference/latest/group_mrpt_img_grp.html
    */
   mrpt::math::CMatrixDouble33 intrinsicParams;
 
@@ -146,10 +146,14 @@ class TCamera : public mrpt::serialization::CSerializable
    *  fx         = FX
    *  fy         = FY
    *  dist       = [K1 K2 P1 P2 K3 K4 K5 K6]
-   *  camera_name = camera1
-   *  distortion = {none|plumb_bob|kannala_brandt}
-   *  focal_length = FOCAL_LENGTH  [optional]
+   *  camera_name = camera1                               [optional]
+   *  distortion_model = {none|plumb_bob|kannala_brandt}  [optional, default: none]
+   *  focal_length = FOCAL_LENGTH                         [optional]
    *  \endcode
+   *
+   * `dist` is always required, but it is ignored if `distortion_model` is `none`
+   * (the default). For `plumb_bob` it holds 5 or 8 values `[K1 K2 P1 P2 K3]` or
+   * `[K1 K2 P1 P2 K3 K4 K5 K6]`, and for `kannala_brandt` 4 values `[K1 K2 K3 K4]`.
    */
   void saveToConfigFile(const std::string& section, mrpt::config::CConfigFileBase& cfg) const;
 

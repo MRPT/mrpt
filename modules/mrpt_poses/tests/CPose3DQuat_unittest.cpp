@@ -959,3 +959,12 @@ TEST(CPose3DQuat, sphericalCoordinatesJacobianVsFiniteDifferences)
     }
   }
 }
+
+TEST(CPose3DQuat, IsNotAPDF)
+{
+  using mrpt::poses::CPose3D;
+  using mrpt::poses::CPose3DQuat;
+  static_assert(!CPose3DQuat::is_PDF());
+  static_assert(CPose3DQuat::is_PDF() == CPose3D::is_PDF());
+  EXPECT_EQ(static_cast<int>(CPose3DQuat::is_PDF_val), 0);
+}

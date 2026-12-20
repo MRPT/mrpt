@@ -29,8 +29,13 @@
 #include <mrpt/viz/CSetOfObjects.h>
 #include <test_mrpt_common.h>
 
+#include <algorithm>
+#include <cmath>
 #include <filesystem>
 #include <sstream>
+#include <string>
+#include <utility>
+#include <vector>
 
 TEST(COccupancyGridMap3DTests, insert2DScan)
 {
@@ -162,8 +167,9 @@ TEST(COccupancyGridMap3DTests, insertScan3D)
     mrpt::maps::COccupancyGridMap3D grid;
     grid.insertObservation(*obs);
 
-    // A cell in front of the laser should have a high "freeness"
-    EXPECT_GT(grid.getFreenessByPos(0.2f, 0.2f, 0.1f), 0.53f);
+    // A cell between the camera (z=1.27, looking down) and the ground should
+    // have a high "freeness"
+    EXPECT_GT(grid.getFreenessByPos(0.4f, 0.1f, 0.6f), 0.53f);
   }
 }
 
@@ -484,4 +490,221 @@ TEST(COccupancyGridMap3DTests, OptionsByName)
   mrpt::maps::COccupancyGridMap3D grid;
   const auto opts = grid.optionsByName();
   EXPECT_FALSE(opts.empty());
+}
+
+// =========================================================================
+//  insertRay() / insertPointCloud()
+// =========================================================================
+
+TEST(COccupancyGridMap3DTests, InsertRayEndIsOccupiedFlag)
+{
+  const mrpt::math::TPoint3D sensor(0.05, 0.05, 0.05);
+  const mrpt::math::TPoint3D end(1.05, 0.05, 0.05);
+
+  mrpt::maps::COccupancyGridMap3D grid({-2, -2, -2}, {2, 2, 2}, 0.1f);
+  grid.insertRay(sensor, end, false);
+  EXPECT_GE(grid.getFreenessByPos(1.05f, 0.05f, 0.05f), 0.5f);
+  EXPECT_GT(grid.getFreenessByPos(0.55f, 0.05f, 0.05f), 0.5f);
+
+  grid.insertRay(sensor, end, true);
+  EXPECT_LT(grid.getFreenessByPos(1.05f, 0.05f, 0.05f), 0.5f);
+}
+
+TEST(COccupancyGridMap3DTests, InsertPointCloudRangeLimits)
+{
+  const mrpt::math::TPoint3D sensor(0.05, 0.05, 0.05);
+  mrpt::maps::CSimplePointsMap pts;
+  pts.insertPoint(3.05f, 0.05f, 0.05f);
+
+  // Beyond maxValidRange: free ray, but no obstacle at its end.
+  {
+    mrpt::maps::COccupancyGridMap3D grid({-5, -5, -5}, {5, 5, 5}, 0.1f);
+    grid.insertPointCloud(sensor, pts, 2.0f);
+    EXPECT_GE(grid.getFreenessByPos(3.05f, 0.05f, 0.05f), 0.5f);
+    EXPECT_GT(grid.getFreenessByPos(2.55f, 0.05f, 0.05f), 0.5f);
+  }
+  // Beyond maxDistanceInsertion: the ray is truncated, with no obstacle.
+  {
+    mrpt::maps::COccupancyGridMap3D grid({-5, -5, -5}, {5, 5, 5}, 0.1f);
+    grid.insertionOptions.maxDistanceInsertion = 1.5f;
+    grid.insertPointCloud(sensor, pts);
+    EXPECT_GT(grid.getFreenessByPos(1.25f, 0.05f, 0.05f), 0.5f);
+    EXPECT_NEAR(grid.getFreenessByPos(2.05f, 0.05f, 0.05f), 0.5f, 1e-3f);
+    EXPECT_NEAR(grid.getFreenessByPos(3.05f, 0.05f, 0.05f), 0.5f, 1e-3f);
+  }
+  // Within both limits: obstacle at the end.
+  {
+    mrpt::maps::COccupancyGridMap3D grid({-5, -5, -5}, {5, 5, 5}, 0.1f);
+    grid.insertPointCloud(sensor, pts);
+    EXPECT_LT(grid.getFreenessByPos(3.05f, 0.05f, 0.05f), 0.5f);
+  }
+  // Exactly at maxDistanceInsertion: still a valid echo (only longer rays are truncated).
+  {
+    mrpt::maps::COccupancyGridMap3D grid({-5, -5, -5}, {5, 5, 5}, 0.1f);
+    grid.insertionOptions.maxDistanceInsertion = 1.0f;
+    mrpt::maps::CSimplePointsMap pt1;
+    pt1.insertPoint(1.25f, 0.25f, 0.25f);  // exact distance of 1.0
+    grid.insertPointCloud({0.25, 0.25, 0.25}, pt1, 2.0f);
+    EXPECT_LT(grid.getFreenessByPos(1.25f, 0.25f, 0.25f), 0.5f);
+  }
+}
+
+// Rays must be traced from and to the actual points, not from the corners of
+// their voxels: every free voxel must be crossed by (or touch) the segment.
+TEST(COccupancyGridMap3DTests, InsertRayFollowsTheSegment)
+{
+  const double res = 0.1;
+  const std::vector<std::pair<mrpt::math::TPoint3D, mrpt::math::TPoint3D>> rays = {
+      {  {0.0, 0.0, 0.0},   {-3.0, -2.0, 1.0}},
+      {{0.07, 0.03, 0.0}, {2.33, -1.27, -0.4}},
+      {{-0.5, 0.25, 0.1},   {1.0, 3.11, 2.02}},
+  };
+
+  for (const auto& [a, b] : rays)
+  {
+    mrpt::maps::COccupancyGridMap3D grid({-4, -4, -4}, {4, 4, 4}, static_cast<float>(res));
+    grid.insertRay(a, b, true);
+
+    // The voxel with the sensor must be free:
+    EXPECT_GT(
+        grid.getFreenessByPos(
+            static_cast<float>(a.x), static_cast<float>(a.y), static_cast<float>(a.z)),
+        0.5f);
+
+    const auto& g = grid.m_grid;
+    const auto ab = b - a;
+    double maxDist = 0;
+    size_t nFree = 0;
+    for (unsigned int cz = 0; cz < g.getSizeZ(); cz++)
+    {
+      for (unsigned int cy = 0; cy < g.getSizeY(); cy++)
+      {
+        for (unsigned int cx = 0; cx < g.getSizeX(); cx++)
+        {
+          if (grid.getCellFreeness(cx, cy, cz) <= 0.5f)
+          {
+            continue;
+          }
+          nFree++;
+          const mrpt::math::TPoint3D c(
+              g.idx2x(static_cast<int>(cx)) + 0.5 * res, g.idx2y(static_cast<int>(cy)) + 0.5 * res,
+              g.idx2z(static_cast<int>(cz)) + 0.5 * res);
+          double t = (c - a).x * ab.x + (c - a).y * ab.y + (c - a).z * ab.z;
+          t = std::max(0.0, std::min(1.0, t / ab.sqrNorm()));
+          maxDist = std::max(maxDist, (c - (a + ab * t)).norm());
+        }
+      }
+    }
+    EXPECT_GT(nFree, 0u);
+    // Half the diagonal of a voxel:
+    EXPECT_LE(maxDist, 0.5 * std::sqrt(3.0) * res + 1e-6);
+  }
+}
+
+TEST(COccupancyGridMap3DTests, InsertionOptionsLoad3DRangeDecimationAndRaytrace)
+{
+  mrpt::config::CConfigFileMemory cfg;
+  cfg.write("ins", "decimation_3d_range", 4);
+  cfg.write("ins", "raytraceEmptyCells", false);
+
+  mrpt::maps::COccupancyGridMap3D::TInsertionOptions opts;
+  opts.loadFromConfigFile(cfg, "ins");
+  EXPECT_EQ(opts.decimation_3d_range, 4u);
+  EXPECT_FALSE(opts.raytraceEmptyCells);
+
+  mrpt::config::CConfigFileMemory cfg2;
+  opts.saveToConfigFile(cfg2, "ins");
+  mrpt::maps::COccupancyGridMap3D::TInsertionOptions opts2;
+  opts2.loadFromConfigFile(cfg2, "ins");
+  EXPECT_EQ(opts2.decimation_3d_range, 4u);
+  EXPECT_FALSE(opts2.raytraceEmptyCells);
+}
+
+TEST(COccupancyGridMap3DTests, InsertionOptionsRejectInvalidDecimations)
+{
+  for (const auto& [key, value] : std::vector<std::pair<std::string, int>>{
+           {"decimation_3d_range",   0},
+           {"decimation_3d_range", 256},
+           {"decimation_3d_range",  -1},
+           {         "decimation",   0}
+  })
+  {
+    mrpt::config::CConfigFileMemory cfg;
+    cfg.write("ins", key, value);
+    mrpt::maps::COccupancyGridMap3D::TInsertionOptions opts;
+    EXPECT_ANY_THROW(opts.loadFromConfigFile(cfg, "ins")) << key << "=" << value;
+  }
+
+  mrpt::config::CConfigFileMemory cfg;
+  cfg.write("ins", "decimation_3d_range", 255);
+  mrpt::maps::COccupancyGridMap3D::TInsertionOptions opts;
+  EXPECT_NO_THROW(opts.loadFromConfigFile(cfg, "ins"));
+  EXPECT_EQ(opts.decimation_3d_range, 255u);
+}
+
+// The insertion options are saved with the map:
+TEST(COccupancyGridMap3DTests, SerializationKeepsInsertionOptions)
+{
+  mrpt::maps::COccupancyGridMap3D src({0, 0, 0}, {1, 1, 1}, 0.25f);
+  src.insertionOptions.raytraceEmptyCells = false;
+  src.insertionOptions.decimation_3d_range = 4;
+
+  mrpt::io::CMemoryStream buf;
+  auto ar = mrpt::serialization::archiveFrom(buf);
+  ar << src;
+  buf.Seek(0);
+  mrpt::maps::COccupancyGridMap3D dst;
+  ar >> dst;
+  EXPECT_FALSE(dst.insertionOptions.raytraceEmptyCells);
+  EXPECT_EQ(dst.insertionOptions.decimation_3d_range, 4u);
+}
+
+// =========================================================================
+//  Serialization: the cell size tag
+// =========================================================================
+
+namespace
+{
+struct GridMap3DSerializationAccess : public mrpt::maps::COccupancyGridMap3D
+{
+  using mrpt::maps::COccupancyGridMap3D::COccupancyGridMap3D;
+  using mrpt::maps::COccupancyGridMap3D::serializeFrom;
+  using mrpt::maps::COccupancyGridMap3D::serializeTo;
+};
+}  // namespace
+
+// Cells are 8-bit, but older streams (version 0) may be tagged as 16 bits:
+TEST(COccupancyGridMap3DTests, SerializationCellSizeTag)
+{
+  GridMap3DSerializationAccess src({0, 0, 0}, {1, 1, 1}, 0.25f);
+  src.setCellFreeness(1, 2, 3, 0.1f);
+
+  std::vector<uint8_t> data;
+  {
+    mrpt::io::CMemoryStream buf;
+    auto ar = mrpt::serialization::archiveFrom(buf);
+    src.serializeTo(ar);
+    const auto* p = static_cast<const uint8_t*>(buf.getRawBufferData());
+    data.assign(p, p + buf.getTotalBytesCount());
+  }
+  ASSERT_FALSE(data.empty());
+  EXPECT_EQ(data[0], 8);
+
+  const auto readWith = [&data](uint8_t tag, uint8_t version)
+  {
+    auto bytes = data;
+    bytes[0] = tag;
+    mrpt::io::CMemoryStream buf;
+    buf.assignMemoryNotOwn(bytes.data(), bytes.size());
+    auto ar = mrpt::serialization::archiveFrom(buf);
+    GridMap3DSerializationAccess dst;
+    dst.serializeFrom(ar, version);
+    return dst.getCellFreeness(1, 2, 3);
+  };
+
+  const float expected = src.getCellFreeness(1, 2, 3);
+  EXPECT_FLOAT_EQ(readWith(8, 1), expected);
+  EXPECT_FLOAT_EQ(readWith(8, 0), expected);
+  EXPECT_FLOAT_EQ(readWith(16, 0), expected);
+  EXPECT_ANY_THROW(readWith(16, 1));
 }

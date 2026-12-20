@@ -368,14 +368,6 @@ void CVisualObject::toYAMLMap(mrpt::containers::yaml& propertiesMap) const
   propertiesMap["visible"] = isVisible();
 }
 
-#ifdef MRPT_OPENGL_PROFILER
-mrpt::system::CTimeLogger& mrpt::viz::opengl_profiler()
-{
-  static mrpt::system::CTimeLogger tl;
-  return tl;
-}
-#endif
-
 auto CVisualObject::getBoundingBoxLocalf() const -> mrpt::math::TBoundingBoxf
 {
   // Must hold the lock before reading m_cachedLocalBBox to avoid a race

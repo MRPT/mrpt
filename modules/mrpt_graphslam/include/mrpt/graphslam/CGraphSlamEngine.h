@@ -346,7 +346,7 @@ class CGraphSlamEngine : public mrpt::system::COutputLogger
    * timestamps are not needed.
    *
    * \sa readGTFile,
-   * https://www.mrpt.org/Collection_of_Kinect_RGBD_datasets_with_ground_truth_CVPR_TUM_2011/
+   * https://cvg.cit.tum.de/data/datasets/rgbd-dataset
    */
   static void readGTFileRGBD_TUM(
       const std::string& fname_GT,

@@ -27,7 +27,7 @@ namespace mrpt::viz
  *
  *  <img src="mrpt-skybox-demo.gif" />
  *
- * \sa opengl::Scene
+ * \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CSkyBox : public CVisualObject

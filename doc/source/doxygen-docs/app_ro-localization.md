@@ -52,7 +52,7 @@ Note that:
   - `gridmap_file`: optional grid map (`.gridmap`), only for display.
   - `groundTruthFile`: optional ground truth path, to compute errors.
   - `logOutput_dir`: prefix of the output directories.
-  - `3DSceneFrequency`: save a 3D scene every N steps.
+  - `3DSceneFrequency`: save a 3D scene every N steps (0 or less to disable).
   - `experimentRepetitions`, `random_seed` (0: randomize from the current time).
   - `Pc_range_ini`, `Pc_range_end`, `Pc_range_step`: optional sweep of the
     probability of a bias change, to run one experiment per value.

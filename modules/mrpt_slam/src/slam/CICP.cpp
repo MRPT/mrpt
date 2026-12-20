@@ -201,8 +201,9 @@ void CICP::TConfigParams::saveToConfigFile(
   MRPT_SAVE_CONFIG_VAR_COMMENT(minAbsStep_rot, "Termination criteria");
   MRPT_SAVE_CONFIG_VAR_COMMENT(
       thresholdDist, "Initial threshold distance for two points to be a match");
-  MRPT_SAVE_CONFIG_VAR_COMMENT(
-      thresholdAng, "Initial threshold distance for two points to be a match");
+  MRPT_SAVE_CONFIG_VAR_DEGREES_COMMENT(
+      "thresholdAng_DEG", thresholdAng,
+      "Initial angular threshold (degrees) for two points to be a match");
   MRPT_SAVE_CONFIG_VAR_COMMENT(
       ALFA, "The scale factor for thresholds every time convergence is achieved");
   MRPT_SAVE_CONFIG_VAR_COMMENT(
@@ -218,7 +219,7 @@ void CICP::TConfigParams::saveToConfigFile(
   MRPT_SAVE_CONFIG_VAR_COMMENT(normalizationStd, "");
   MRPT_SAVE_CONFIG_VAR_COMMENT(ransac_fuseByCorrsMatch, "");
   MRPT_SAVE_CONFIG_VAR_COMMENT(ransac_fuseMaxDiffXY, "");
-  MRPT_SAVE_CONFIG_VAR_COMMENT(ransac_fuseMaxDiffPhi, "");
+  MRPT_SAVE_CONFIG_VAR_DEGREES_COMMENT("ransac_fuseMaxDiffPhi_DEG", ransac_fuseMaxDiffPhi, "");
   MRPT_SAVE_CONFIG_VAR_COMMENT(kernel_rho, "");
   MRPT_SAVE_CONFIG_VAR_COMMENT(use_kernel, "");
   MRPT_SAVE_CONFIG_VAR_COMMENT(Axy_aprox_derivatives, "");

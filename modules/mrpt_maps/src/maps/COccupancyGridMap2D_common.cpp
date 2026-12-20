@@ -420,6 +420,8 @@ void COccupancyGridMap2D::updateCell(int x, int y, float v)
   }
   else
   {
+    m_likelihoodCacheOutDated = true;
+
     cellType obs = p2l(v);  // The observation: will be >0 for free, <0 for occupied.
     if (obs > 0)
     {

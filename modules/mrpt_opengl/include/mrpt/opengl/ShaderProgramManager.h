@@ -107,6 +107,14 @@ class ShaderProgramManager
    * compiled yourself.  The new program will be used for all subsequent
    * render calls that request \a id.
    *
+   * Pick the slot used by the objects to change: TRIANGLES_NO_LIGHT is used
+   * by triangles with lighting disabled (and by viewport text overlays),
+   * while lit triangles use TRIANGLES_LIGHT, or TRIANGLES_SHADOW_2ND in
+   * viewports with shadows enabled. A replacement triangle shader must
+   * apply the `instanceMatrix` vertex attribute (location
+   * INSTANCE_MATRIX_ATTRIB_LOCATION) like the built-in ones, since copies of
+   * one geometry are drawn instanced. See \ref opengl_custom_shaders_demo.
+   *
    * \note Must be called from the OpenGL context thread.
    */
   void overrideBuiltinProgram(shader_id_t id, Program::Ptr program);

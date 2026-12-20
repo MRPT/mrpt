@@ -25,7 +25,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CMesh3D](preview_CMesh3D.png)
  *
- * \sa opengl::Scene,opengl::CMesh,opengl::CAssimpModel
+ * \sa mrpt::viz::Scene, CMesh, CAssimpModel
  * \ingroup mrpt_viz_grp
  */
 class CMesh3D :

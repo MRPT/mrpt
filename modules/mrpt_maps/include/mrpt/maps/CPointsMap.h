@@ -616,7 +616,7 @@ class CPointsMap :
     {
       return false;
     }
-    this->getPCLPointCloud(cloud);
+    this->setFromPCLPointCloud(cloud);
     return true;
   }
 #endif
@@ -1515,16 +1515,15 @@ class CPointsMap :
     @{ */
 
   /** Use to convert this MRPT point cloud object into a PCL point cloud
-   * object (PointCloud<PointXYZ>).
+   * object (PointCloud<PointXYZ>). Only the XYZ coordinates are copied.
    *  Usage example:
    *  \code
-   *    mrpt::maps::CPointsCloud       pc;
+   *    mrpt::maps::CSimplePointsMap   pc;
    *    pcl::PointCloud<pcl::PointXYZ> cloud;
    *
    *    pc.getPCLPointCloud(cloud);
    *  \endcode
-   * \sa setFromPCLPointCloud, CColouredPointsMap::getPCLPointCloudXYZRGB
-   * (for color data)
+   * \sa setFromPCLPointCloud
    */
   template <class POINTCLOUD>
   void getPCLPointCloud(POINTCLOUD& cloud) const
@@ -1544,16 +1543,15 @@ class CPointsMap :
   }
 
   /** Loads a PCL point cloud into this MRPT class (note: this method ignores
-   * potential RGB information, see
-   * CColouredPointsMap::setFromPCLPointCloudRGB() ).
+   * potential RGB information).
    *  Usage example:
    *  \code
    *    pcl::PointCloud<pcl::PointXYZ> cloud;
-   *    mrpt::maps::CPointsCloud       pc;
+   *    mrpt::maps::CSimplePointsMap   pc;
    *
    *    pc.setFromPCLPointCloud(cloud);
    *  \endcode
-   * \sa getPCLPointCloud, CColouredPointsMap::setFromPCLPointCloudRGB()
+   * \sa getPCLPointCloud
    */
   template <class POINTCLOUD>
   void setFromPCLPointCloud(const POINTCLOUD& cloud)

@@ -25,7 +25,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CVectorField2D](preview_CVectorField2D.png)
  *
- * \sa opengl::Scene
+ * \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 

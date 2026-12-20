@@ -19,7 +19,9 @@
 #include <gtest/gtest.h>
 #include <mrpt/graphs/CNetworkOfPoses.h>
 #include <mrpt/graphslam/GSO/CLevMarqGSO.h>
+#include <mrpt/graphslam/apps_related/TUserOptionsChecker.h>
 
+#include <memory>
 #include <set>
 
 using graph_t = mrpt::graphs::CNetworkOfPoses2DInf;
@@ -115,6 +117,42 @@ TEST(CLevMarqGSO, partial_optimization_leaves_far_nodes_untouched)
   gso._optimizeGraph(false);
 
   for (TNodeID i = 0; i < 7; i++)
+  {
+    EXPECT_EQ(g.nodes.at(i), g0.nodes.at(i)) << "node " << i;
+  }
+}
+
+TEST(TUserOptionsChecker, optimizer_names_create_the_matching_classes)
+{
+  using mrpt::graphslam::optimizers::CEmptyGSO;
+
+  mrpt::graphslam::apps::TUserOptionsChecker<graph_t> checker;
+  checker.createDeciderOptimizerMappings();
+  checker.populateDeciderOptimizerProperties();
+
+  ASSERT_EQ(checker.optimizers_map.count("CEmptyGSO"), 1U);
+  ASSERT_EQ(checker.optimizers_map.count("CLevMarqGSO"), 1U);
+  EXPECT_TRUE(checker.checkOptimizerExists("CEmptyGSO"));
+
+  const std::unique_ptr<mrpt::graphslam::optimizers::CGraphSlamOptimizer<graph_t>> empty(
+      checker.optimizers_map.at("CEmptyGSO")());
+  EXPECT_NE(dynamic_cast<CEmptyGSO<graph_t>*>(empty.get()), nullptr);
+  EXPECT_EQ(dynamic_cast<gso_t*>(empty.get()), nullptr);
+
+  const std::unique_ptr<mrpt::graphslam::optimizers::CGraphSlamOptimizer<graph_t>> levmarq(
+      checker.optimizers_map.at("CLevMarqGSO")());
+  EXPECT_NE(dynamic_cast<gso_t*>(levmarq.get()), nullptr);
+}
+
+TEST(CEmptyGSO, leaves_the_graph_untouched)
+{
+  graph_t g = makeInconsistentLoop(4);
+  const graph_t g0 = g;
+  mrpt::graphslam::optimizers::CEmptyGSO<graph_t> gso;
+  gso.setGraphPtr(&g);
+  EXPECT_TRUE(gso.updateState({}, {}, {}));
+
+  for (TNodeID i = 0; i < 4; i++)
   {
     EXPECT_EQ(g.nodes.at(i), g0.nodes.at(i)) << "node " << i;
   }

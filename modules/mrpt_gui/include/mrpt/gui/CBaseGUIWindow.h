@@ -34,11 +34,12 @@ namespace mrpt::gui
  * - mrpt::gui::mrptEventWindowChar
  * - mrpt::gui::mrptEventWindowResize
  * - mrpt::gui::mrptEventMouseDown
+ * - mrpt::gui::mrptEventMouseMove
  * - mrpt::gui::mrptEventWindowClosed
  *
  * See derived classes to check if they emit other additional events.
  *
- * IMPORTANTE NOTICE: Event handlers in your observer class will be invoked
+ * IMPORTANT NOTICE: Event handlers in your observer class will be invoked
  * from the wxWidgets internal MRPT thread, so all your code in the handler
  * must be thread safe.
  * \ingroup mrpt_gui_grp
@@ -171,7 +172,7 @@ class CBaseGUIWindow : public mrpt::system::CObservable
 
 /**  An event sent by a window upon a char pressed by the user.
  *
- *  IMPORTANTE NOTICE: Event handlers in your observer class will be invoked
+ *  IMPORTANT NOTICE: Event handlers in your observer class will be invoked
  * from the wxWidgets internal MRPT thread,
  *    so all your code in the handler must be thread safe.
  */
@@ -197,7 +198,7 @@ class mrptEventWindowChar : public mrpt::system::mrptEvent
 
 /**  An event sent by a window upon resize.
  *
- *  IMPORTANTE NOTICE: Event handlers in your observer class will be invoked
+ *  IMPORTANT NOTICE: Event handlers in your observer class will be invoked
  * from the wxWidgets internal MRPT thread,
  *    so all your code in the handler must be thread safe.
  */
@@ -220,7 +221,7 @@ class mrptEventWindowResize : public mrpt::system::mrptEvent
 /**  An event sent by a window upon a mouse click, giving the (x,y) pixel
  * coordinates.
  *
- *  IMPORTANTE NOTICE: Event handlers in your observer class will be invoked
+ *  IMPORTANT NOTICE: Event handlers in your observer class will be invoked
  * from the wxWidgets internal MRPT thread,
  *    so all your code in the handler must be thread safe.
  *
@@ -246,7 +247,7 @@ class mrptEventMouseDown : public mrpt::system::mrptEvent
 };  // End of class def.
 
 /**  An event sent by a window when the mouse is moved over it.
- *  IMPORTANTE NOTICE: Event handlers in your observer class will be invoked
+ *  IMPORTANT NOTICE: Event handlers in your observer class will be invoked
  * from the wxWidgets internal MRPT thread,
  *    so all your code in the handler must be thread safe.
  * \sa mrptEventMouseDown
@@ -277,7 +278,7 @@ class mrptEventMouseMove : public mrpt::system::mrptEvent
  *   to forbid the window to be closed by the user. If the event corresponds to
  * a programmatic close, this field is ignored.
  *
- *  IMPORTANTE NOTICE: Event handlers in your observer class will be invoked
+ *  IMPORTANT NOTICE: Event handlers in your observer class will be invoked
  * from the wxWidgets internal MRPT thread,
  *    so all your code in the handler must be thread safe.
  *

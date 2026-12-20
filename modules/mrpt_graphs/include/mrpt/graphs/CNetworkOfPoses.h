@@ -86,8 +86,9 @@ struct graph_ops;
  * HoG-man, using \a loadFromTextFile and \a saveToTextFile. More on the format:
  * https://docs.mrpt.org/reference/latest/robotics_file_formats.html
  *
- * This class is the base for representing networks of poses, which are the  main data type of a
- * series of SLAM algorithms implemented in the library mrpt-slam, in the namespace mrpt::graphslam.
+ * This class is the base for representing networks of poses, which are the main data type of a
+ * series of SLAM algorithms implemented in the library mrpt-graphslam, in the namespace
+ * mrpt::graphslam.
  *
  * The template arguments are:
  * - CPOSE: The type of the edges, which hold a relative pose (2D/3D, just a value or a Gaussian,
@@ -224,7 +225,7 @@ class CNetworkOfPoses : public mrpt::graphs::CDirectedGraph<CPOSE, EDGE_ANNOTATI
     @{ */
 
   /** Saves to a text file in the format used by TORO, HoG-man, G2O.
-   * See: https://www.mrpt.org/Graph-SLAM_maps/
+   * See: https://docs.mrpt.org/reference/latest/robotics_file_formats.html
    * \sa saveToBinaryFile, loadFromTextFile, writeAsText
    * \exception On any error
    */
@@ -233,7 +234,7 @@ class CNetworkOfPoses : public mrpt::graphs::CDirectedGraph<CPOSE, EDGE_ANNOTATI
     detail::graph_ops<self_t>::save_graph_of_poses_to_text_file(this, fileName);
   }
   /** Writes as text in the format used by TORO, HoG-man, G2O.
-   * See: https://www.mrpt.org/Graph-SLAM_maps/
+   * See: https://docs.mrpt.org/reference/latest/robotics_file_formats.html
    * \sa saveToBinaryFile, loadFromTextFile, saveToTextFile, readAsText
    * \exception On any error
    */
@@ -277,7 +278,7 @@ class CNetworkOfPoses : public mrpt::graphs::CDirectedGraph<CPOSE, EDGE_ANNOTATI
   }
 
   /** Reads as text in the format used by TORO, HoG-man, G2O.
-   * See: https://www.mrpt.org/Graph-SLAM_maps/
+   * See: https://docs.mrpt.org/reference/latest/robotics_file_formats.html
    * \sa saveToBinaryFile, loadFromTextFile, saveToTextFile
    * \exception On any error
    */

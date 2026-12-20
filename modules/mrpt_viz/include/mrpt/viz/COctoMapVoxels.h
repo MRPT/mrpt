@@ -61,7 +61,7 @@ enum predefined_voxel_sets_t
  *
  * ![mrpt::viz::COctoMapVoxels](preview_COctoMapVoxels.png)
  *
- * \sa opengl::Scene
+ * \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class COctoMapVoxels :

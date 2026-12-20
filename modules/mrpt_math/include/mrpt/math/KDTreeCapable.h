@@ -119,7 +119,6 @@ namespace mrpt::math
  *
  * \sa See some of the derived classes for example implementations. See also
  * the documentation of nanoflann
- * \ingroup mrpt_math_grp
  */
 template <
     class Derived,

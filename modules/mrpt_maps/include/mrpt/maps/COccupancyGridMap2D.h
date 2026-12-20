@@ -206,6 +206,15 @@ class COccupancyGridMap2D :
       const mrpt::obs::CObservation& obs,
       const std::optional<const mrpt::poses::CPose3D>& robotPose) override;
 
+  /** Returns false if TInsertionOptions::useMapAltitude is enabled and the
+   * sensor height `z` is not within 0.01 m of TInsertionOptions::mapAltitude.
+   */
+  [[nodiscard]] bool isAtMapAltitude(double z) const
+  {
+    return !insertionOptions.useMapAltitude ||
+           std::abs(static_cast<double>(insertionOptions.mapAltitude) - z) <= 0.01;
+  }
+
  public:
   /** Read-only access to the raw cell contents (cells are in log-odd units)
    */
@@ -482,16 +491,20 @@ class COccupancyGridMap2D :
     void dumpToTextStream(std::ostream& out) const override;  // See base docs
 
     /** The altitude (z-axis) of 2D scans (within a 0.01m tolerance) for
-     * they to be inserted in this map! */
+     * they to be inserted in this map! Only used if useMapAltitude is true.
+     * Insertion compares it with the height of the sensor in the map frame.
+     * Likelihood evaluation, which must not depend on the candidate robot
+     * pose, compares it with the height of the sensor on the robot
+     * (its `sensorPose`). */
     float mapAltitude{0};
     /** The parameter "mapAltitude" has effect while inserting observations
-     * in the grid only if this is true. */
+     * in the grid, or evaluating their likelihood, only if this is true. */
     bool useMapAltitude{false};
     /** The largest distance at which cells will be updated (Default 15
      * meters) */
     float maxDistanceInsertion{15.0f};
     /** A value in the range [0.5,1] used for updating cell with a bayesian
-     * approach (default 0.8) */
+     * approach (default 0.65) */
     float maxOccupancyUpdateCertainty{0.65f};
     /** A value in the range [0.5,1] for updating a free cell. (default=0
      * means use the same than maxOccupancyUpdateCertainty) */
@@ -791,8 +804,7 @@ class COccupancyGridMap2D :
    * \param angleNoiseStd [IN] The sigma of an optional Gaussian noise added
    *to the angles at which ranges are measured (in radians).
    *
-   * \sa laserScanSimulatorWithUncertainty(), sonarSimulator(),
-   *TInsertionOptions::raytraceStepSizeInCellUnits
+   * \sa laserScanSimulatorWithUncertainty(), sonarSimulator()
    */
   void laserScanSimulator(
       mrpt::obs::CObservation2DRangeScan& inout_Scan,
@@ -821,8 +833,7 @@ class COccupancyGridMap2D :
    * \param angleNoiseStd [IN] The sigma of an optional Gaussian noise added
    * to the angles at which ranges are measured (in radians).
    *
-   * \sa laserScanSimulator(),
-   * TInsertionOptions::raytraceStepSizeInCellUnits
+   * \sa laserScanSimulator()
    */
   void sonarSimulator(
       mrpt::obs::CObservationRange& inout_observation,
@@ -832,8 +843,7 @@ class COccupancyGridMap2D :
       float angleNoiseStd = mrpt::DEG2RAD(0.f)) const;
 
   /** Simulate just one "ray" in the grid map. This method is used internally
-   * to sonarSimulator and laserScanSimulator. \sa
-   * TInsertionOptions::raytraceStepSizeInCellUnits */
+   * to sonarSimulator and laserScanSimulator. */
   void simulateScanRay(
       const double x,
       const double y,
@@ -927,8 +937,7 @@ class COccupancyGridMap2D :
    * \param in_params [IN] Input settings. See TLaserSimulUncertaintyParams
    * \param in_params [OUT] Output range + uncertainty.
    *
-   * \sa laserScanSimulator(),
-   * TInsertionOptions::raytraceStepSizeInCellUnits
+   * \sa laserScanSimulator()
    */
   void laserScanSimulatorWithUncertainty(
       const TLaserSimulUncertaintyParams& in_params,

@@ -40,7 +40,8 @@ the navigator, press **RUN**, then **Set target...** and click on the map.
 - **Waypoint list...**: left-click to add waypoints (Shift+click: the
   waypoint cannot be skipped; Ctrl+click: with the heading given in "Waypt yaw
   (deg)"), right-click to finish and start navigating them
-  (mrpt::nav::CWaypointsNavigator).
+  (mrpt::nav::CWaypointsNavigator). With **Allow skip waypoints** unchecked,
+  no waypoint can be skipped.
 - **Replace robot...**: click to move the robot to a new position.
 - **Draw occupied...** / **Draw empty...**: edit the map by dragging the
   mouse over it with the left button pressed.
@@ -56,12 +57,14 @@ the navigator, press **RUN**, then **Set target...** and click on the map.
   **Params: Preprogrammed seq.**: editable INI texts with the parameters of
   the simulator (`[SIMULATOR]`: sensor range, field of view, number of rays
   and noise, and the sensor and navigation rates), the navigator, and the
-  manual sequences (`[DIFF_CMDS]`, `[HOLO_CMDS]`).
+  manual sequences (`[DIFF_CNavigatorManualSequence]`,
+  `[HOLO_CNavigatorManualSequence]`).
   **Generate template config file...** replaces the navigator parameters with
-  all the options and their default values, in sections without the `DIFF_` /
-  `HOLO_` prefix (add it before pressing **RUN**). The template has
-  `PTG_COUNT=0`, and neither PTG definitions nor robot shape: copy them
-  (`PTG_COUNT`, `PTG<n>_*`, `RobotModel_*`) from the original parameters.
+  all the options and their default values, in sections with both the `DIFF_`
+  and `HOLO_` prefixes. The template has empty class names
+  (`holonomic_method`, `motion_decider_method`), `PTG_COUNT=0`, and neither PTG
+  definitions nor robot shape: fill them in, or copy them (`PTG_COUNT`,
+  `PTG<n>_*`, `RobotModel_*`) from the original parameters.
 - **View** menu: show or hide the sensor range and the robot path, and clear
   the path.
 

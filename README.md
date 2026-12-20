@@ -94,10 +94,10 @@ sudo apt install libmrpt-dev mrpt-apps
 
 For Ubuntu 24.04 and 26.04. Other distributions: see [which ones package MRPT](https://repology.org/project/mrpt/versions).
 
-### Windows
+### Windows and macOS
 
-[Nightly Windows installer](https://github.com/MRPT/mrpt/releases/tag/Windows-nightly-builds), with the
-apps (`.exe`), libraries (`.dll`, `.lib`) and headers.
+There are no MRPT 3 binary packages for Windows or macOS yet: build it from source
+([instructions](https://docs.mrpt.org/reference/latest/compiling.html)).
 
 ### Build from source
 

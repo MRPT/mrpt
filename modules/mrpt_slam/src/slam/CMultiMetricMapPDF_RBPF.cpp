@@ -177,7 +177,9 @@ For grid-maps:
 
 For beacon maps:
 ===============
-  (JLBC: Method under development)
+  Experimental and incomplete (not recommended): it takes the most likely
+  cell of a local grid instead of drawing a sample, ignores Gaussian beacons
+  and does not update the particle weights.
 
  ----------------------------------------------------------------------------------*/
 void CMultiMetricMapPDF::prediction_and_update_pfOptimalProposal(

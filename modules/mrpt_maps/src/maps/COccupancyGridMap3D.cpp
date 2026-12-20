@@ -353,26 +353,22 @@ void COccupancyGridMap3D::getVisualizationInto(mrpt::viz::CSetOfObjects& o) cons
   o.insert(gl_obj);
 }
 
-uint8_t COccupancyGridMap3D::serializeGetVersion() const { return 0; }
+// v1: the cell size tag is always 8 (cells are always 8-bit), and
+// insertionOptions.raytraceEmptyCells is saved too.
+uint8_t COccupancyGridMap3D::serializeGetVersion() const { return 1; }
 void COccupancyGridMap3D::serializeTo(mrpt::serialization::CArchive& out) const
 {
-// Version 2: Save OCCUPANCY_GRIDMAP_CELL_SIZE_8BITS/16BITS
-#ifdef OCCUPANCY_GRIDMAP_CELL_SIZE_8BITS
+  static_assert(sizeof(cell_t) == 1);
+
+  // Bits per cell:
   out << uint8_t(8);
-#else
-  out << uint8_t(16);
-#endif
 
   // Save grid dimensions:
   m_grid.dyngridcommon_writeToStream(out);
 
-#ifdef OCCUPANCY_GRIDMAP_CELL_SIZE_8BITS
-  out.WriteBuffer
-#else
-  out.WriteBufferFixEndianness
-#endif
-      (m_grid.cellByIndex(0, 0, 0),
-       sizeof(cell_t) * m_grid.getSizeX() * m_grid.getSizeY() * m_grid.getSizeZ());
+  out.WriteBuffer(
+      m_grid.cellByIndex(0, 0, 0),
+      sizeof(cell_t) * m_grid.getSizeX() * m_grid.getSizeY() * m_grid.getSizeZ());
 
   // insertionOptions:
   out << insertionOptions.maxDistanceInsertion << insertionOptions.maxOccupancyUpdateCertainty
@@ -389,6 +385,8 @@ void COccupancyGridMap3D::serializeTo(mrpt::serialization::CArchive& out) const
   out << genericMapParams;
 
   renderingOptions.writeToStream(out);
+
+  out << insertionOptions.raytraceEmptyCells;  // v1
 }
 
 void COccupancyGridMap3D::serializeFrom(mrpt::serialization::CArchive& in, uint8_t version)
@@ -398,26 +396,28 @@ void COccupancyGridMap3D::serializeFrom(mrpt::serialization::CArchive& in, uint8
   switch (version)
   {
     case 0:
+    case 1:
     {
       uint8_t bitsPerCellStream;
       in >> bitsPerCellStream;
 
-#ifdef OCCUPANCY_GRIDMAP_CELL_SIZE_8BITS
-      ASSERT_(bitsPerCellStream == 8);
-#else
-      ASSERT_(bitsPerCellStream == 16);
-#endif
+      // Cells are always stored with 8 bits. Version 0 streams may carry a
+      // wrong tag of 16 bits, but their cells are 8-bit too.
+      if (version == 0)
+      {
+        ASSERT_(bitsPerCellStream == 8 || bitsPerCellStream == 16);
+      }
+      else
+      {
+        ASSERT_EQUAL_(bitsPerCellStream, 8);
+      }
 
-      // Save grid dimensions:
+      // Load grid dimensions:
       m_grid.dyngridcommon_readFromStream(in);
 
-#ifdef OCCUPANCY_GRIDMAP_CELL_SIZE_8BITS
-      in.ReadBuffer
-#else
-      in.ReadBufferFixEndianness
-#endif
-          (m_grid.cellByIndex(0, 0, 0),
-           sizeof(cell_t) * m_grid.getSizeX() * m_grid.getSizeY() * m_grid.getSizeZ());
+      in.ReadBuffer(
+          m_grid.cellByIndex(0, 0, 0),
+          sizeof(cell_t) * m_grid.getSizeX() * m_grid.getSizeY() * m_grid.getSizeZ());
 
       // insertionOptions:
       in >> insertionOptions.maxDistanceInsertion >> insertionOptions.maxOccupancyUpdateCertainty >>
@@ -436,6 +436,15 @@ void COccupancyGridMap3D::serializeFrom(mrpt::serialization::CArchive& in, uint8
       in >> genericMapParams;
 
       renderingOptions.readFromStream(in);
+
+      if (version >= 1)
+      {
+        in >> insertionOptions.raytraceEmptyCells;
+      }
+      else
+      {
+        insertionOptions.raytraceEmptyCells = true;  // Not saved in v0: the default
+      }
     }
     break;
     default:

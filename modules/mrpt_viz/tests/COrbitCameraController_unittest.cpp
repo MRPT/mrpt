@@ -150,6 +150,27 @@ TEST(COrbitCameraController, MouseRollDragWithAlt)
   EXPECT_NE(ctrl.getRollDegrees(), roll0);
 }
 
+TEST(COrbitCameraController, MouseRollDragUpAndDownCancelOut)
+{
+  using C = COrbitCameraController;
+  C ctrl;
+  ctrl.onMouseButton(0, 0, C::ButtonLeft, true);
+
+  // Moving down and up rolls in opposite directions:
+  ctrl.onMouseMove(0, 20, C::ButtonLeft, C::ModAlt);
+  const float rollDown = ctrl.getRollDegrees();
+  EXPECT_GT(rollDown, 0.f);
+  ctrl.onMouseMove(0, 0, C::ButtonLeft, C::ModAlt);
+  EXPECT_NEAR(ctrl.getRollDegrees(), 0.f, 1e-4f);
+  ctrl.onMouseMove(0, -20, C::ButtonLeft, C::ModAlt);
+  EXPECT_NEAR(ctrl.getRollDegrees(), -rollDown, 1e-4f);
+
+  // Horizontal motion does not roll:
+  ctrl.onMouseMove(30, -20, C::ButtonLeft, C::ModAlt);
+  ctrl.onMouseMove(-30, -20, C::ButtonLeft, C::ModAlt);
+  EXPECT_NEAR(ctrl.getRollDegrees(), -rollDown, 1e-4f);
+}
+
 TEST(COrbitCameraController, MousePanWithRightOrMiddleButton)
 {
   COrbitCameraController ctrl1;

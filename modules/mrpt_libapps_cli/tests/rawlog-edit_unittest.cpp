@@ -17,15 +17,24 @@
 // the small sample datasets in mrpt_data/datasets/.
 
 #include <gtest/gtest.h>
+#include <mrpt/core/format.h>
+#include <mrpt/img/CImage.h>
+#include <mrpt/io/CCompressedInputStream.h>
 #include <mrpt/io/CCompressedOutputStream.h>
+#include <mrpt/math/CMatrixF.h>
 #include <mrpt/obs/CActionCollection.h>
+#include <mrpt/obs/CObservation3DRangeScan.h>
+#include <mrpt/obs/CObservationImage.h>
+#include <mrpt/obs/CObservationStereoImages.h>
 #include <mrpt/obs/CSensoryFrame.h>
 #include <mrpt/serialization/CArchive.h>
 #include <mrpt/system/filesystem.h>
 #include <mrpt/system/os.h>
 #include <test_mrpt_common.h>
 
+#include <filesystem>
 #include <fstream>
+#include <iterator>
 #include <string>
 #include <vector>
 
@@ -570,6 +579,421 @@ TEST_F(RawlogEditCLITest, Externalize_NoConvertibleObservations)
   EXPECT_EQ(r.exitCode, 0);
   EXPECT_TRUE(mrpt::system::fileExists(out));
   EXPECT_TRUE(mrpt::system::directoryExists(m_tempDir + "/externalized_Images"));
+}
+
+namespace
+{
+// Writes a rawlog with one image observation, stored in the external file
+// `extFile` (relative to the `<rawlog>_Images` directory), and creates that
+// file unless `createFile` is false.
+void writeRawlogWithExternalImage(
+    const std::string& rawlogFile, const std::string& extFile, bool createFile)
+{
+  const std::string imgDir = rawlogFile.substr(0, rawlogFile.size() - 7) + "_Images";
+  ASSERT_TRUE(mrpt::system::createDirectory(imgDir));
+  if (createFile)
+  {
+    mrpt::img::CImage im(4, 3, mrpt::img::CH_RGB);
+    im.filledRectangle({0, 0}, {3, 2}, mrpt::img::TColor(1, 2, 3));
+    ASSERT_TRUE(im.saveToFile(imgDir + "/" + extFile));
+  }
+  auto obs = mrpt::obs::CObservationImage::Create();
+  obs->sensorLabel = "CAM";
+  obs->timestamp = mrpt::Clock::now();
+  obs->image.setExternalStorage(extFile);
+
+  mrpt::io::CCompressedOutputStream f(rawlogFile);
+  auto arch = mrpt::serialization::archiveFrom(f);
+  arch << obs;
+}
+}  // namespace
+
+TEST_F(RawlogEditCLITest, Externalize_CopiesAlreadyExternalImages)
+{
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlogWithExternalImage(in, "ext_img.png", true);
+
+  const auto out = m_tempDir + "/ext_out.rawlog";
+  const auto r = run({"--externalize", "-i", in, "-o", out, "-q"});
+  ASSERT_EQ(r.exitCode, 0) << r.output;
+
+  // The image is copied with the same name, so the output reference is valid:
+  const auto outImgDir = m_tempDir + "/ext_out_Images";
+  EXPECT_TRUE(mrpt::system::fileExists(outImgDir + "/ext_img.png"));
+
+  mrpt::io::CCompressedInputStream f(out);
+  mrpt::serialization::CSerializable::Ptr o;
+  mrpt::serialization::archiveFrom(f) >> o;
+  const auto obs = std::dynamic_pointer_cast<mrpt::obs::CObservationImage>(o);
+  ASSERT_TRUE(obs);
+  ASSERT_TRUE(obs->image.isExternallyStored());
+  EXPECT_EQ(obs->image.getExternalStorageFile(), "ext_img.png");
+}
+
+TEST_F(RawlogEditCLITest, Externalize_MissingExternalImage_Fails)
+{
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlogWithExternalImage(in, "missing_img.png", false);
+
+  const auto out = m_tempDir + "/ext_out.rawlog";
+  const auto r = run({"--externalize", "-i", in, "-o", out, "-q"});
+  EXPECT_NE(r.exitCode, 0);
+  EXPECT_NE(r.output.find("missing_img.png"), std::string::npos) << r.output;
+}
+
+namespace
+{
+// Saves a small RGB image into `file`:
+void saveTestImage(const std::string& file, uint8_t level)
+{
+  mrpt::img::CImage im(4, 3, mrpt::img::CH_RGB);
+  im.filledRectangle({0, 0}, {3, 2}, mrpt::img::TColor(level, 2, 3));
+  ASSERT_TRUE(im.saveToFile(file));
+}
+
+mrpt::obs::CObservationImage::Ptr externalImageObs(const std::string& extFile)
+{
+  auto obs = mrpt::obs::CObservationImage::Create();
+  obs->sensorLabel = "CAM";
+  obs->timestamp = mrpt::Clock::now();
+  obs->image.setExternalStorage(extFile);
+  return obs;
+}
+
+void writeRawlog(
+    const std::string& rawlogFile, const std::vector<mrpt::obs::CObservation::Ptr>& obs)
+{
+  mrpt::io::CCompressedOutputStream f(rawlogFile);
+  auto arch = mrpt::serialization::archiveFrom(f);
+  for (const auto& o : obs)
+  {
+    arch << o;
+  }
+}
+
+std::vector<mrpt::serialization::CSerializable::Ptr> readRawlog(const std::string& rawlogFile)
+{
+  std::vector<mrpt::serialization::CSerializable::Ptr> objs;
+  mrpt::io::CCompressedInputStream f(rawlogFile);
+  auto arch = mrpt::serialization::archiveFrom(f);
+  try
+  {
+    for (;;)
+    {
+      mrpt::serialization::CSerializable::Ptr o;
+      arch >> o;
+      objs.push_back(o);
+    }
+  }
+  catch (const std::exception&)
+  {
+    // End of file
+  }
+  return objs;
+}
+
+std::string fileContents(const std::string& file)
+{
+  std::ifstream f(file, std::ios::binary);
+  return {std::istreambuf_iterator<char>(f), std::istreambuf_iterator<char>()};
+}
+}  // namespace
+
+TEST_F(RawlogEditCLITest, Externalize_RejectsExternalFilesOutsideImagesDir)
+{
+  // The output images directory is one level deeper than the input one, so
+  // "../secret.png" is a different file for each of them:
+  saveTestImage(m_tempDir + "/secret.png", 1);
+  ASSERT_TRUE(mrpt::system::createDirectory(m_tempDir + "/ext_in_Images"));
+  ASSERT_TRUE(mrpt::system::createDirectory(m_tempDir + "/sub"));
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlog(in, {externalImageObs("../secret.png")});
+
+  const auto r = run({"--externalize", "-i", in, "-o", m_tempDir + "/sub/ext_out.rawlog", "-q"});
+  EXPECT_NE(r.exitCode, 0) << r.output;
+  EXPECT_NE(r.output.find("../secret.png"), std::string::npos) << r.output;
+  EXPECT_FALSE(mrpt::system::fileExists(m_tempDir + "/sub/secret.png"));
+}
+
+#ifndef _WIN32
+TEST_F(RawlogEditCLITest, Externalize_RejectsSymlinksOutsideImagesDir)
+{
+  saveTestImage(m_tempDir + "/secret.png", 1);
+  ASSERT_TRUE(mrpt::system::createDirectory(m_tempDir + "/ext_in_Images"));
+  std::filesystem::create_symlink(m_tempDir + "/secret.png", m_tempDir + "/ext_in_Images/link.png");
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlog(in, {externalImageObs("link.png")});
+
+  const auto r = run({"--externalize", "-i", in, "-o", m_tempDir + "/ext_out.rawlog", "-q"});
+  EXPECT_NE(r.exitCode, 0) << r.output;
+  EXPECT_FALSE(mrpt::system::fileExists(m_tempDir + "/ext_out_Images/link.png"));
+}
+#endif
+
+TEST_F(RawlogEditCLITest, Externalize_KeepsAbsoluteExternalFiles)
+{
+  const auto absImg = m_tempDir + "/abs_img.png";
+  saveTestImage(absImg, 1);
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlog(in, {externalImageObs(absImg)});
+
+  const auto out = m_tempDir + "/ext_out.rawlog";
+  const auto r = run({"--externalize", "-i", in, "-o", out, "-q"});
+  ASSERT_EQ(r.exitCode, 0) << r.output;
+
+  // The reference remains valid as is: nothing to copy.
+  const auto objs = readRawlog(out);
+  ASSERT_EQ(objs.size(), 1U);
+  const auto obs = std::dynamic_pointer_cast<mrpt::obs::CObservationImage>(objs.at(0));
+  ASSERT_TRUE(obs);
+  EXPECT_EQ(obs->image.getExternalStorageFile(), absImg);
+  EXPECT_TRUE(std::filesystem::is_empty(m_tempDir + "/ext_out_Images"));
+}
+
+TEST_F(RawlogEditCLITest, Externalize_SameExternalFileWithDifferentNames)
+{
+  ASSERT_TRUE(mrpt::system::createDirectory(m_tempDir + "/ext_in_Images"));
+  saveTestImage(m_tempDir + "/ext_in_Images/ext_img.png", 1);
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlog(in, {externalImageObs("ext_img.png"), externalImageObs("./ext_img.png")});
+
+  const auto out = m_tempDir + "/ext_out.rawlog";
+  const auto r = run({"--externalize", "-i", in, "-o", out, "-q"});
+  ASSERT_EQ(r.exitCode, 0) << r.output;
+  EXPECT_TRUE(mrpt::system::fileExists(m_tempDir + "/ext_out_Images/ext_img.png"));
+
+  // Each reference is kept as it was:
+  const auto objs = readRawlog(out);
+  ASSERT_EQ(objs.size(), 2U);
+  const std::vector<std::string> expected = {"ext_img.png", "./ext_img.png"};
+  for (size_t i = 0; i < objs.size(); i++)
+  {
+    const auto obs = std::dynamic_pointer_cast<mrpt::obs::CObservationImage>(objs[i]);
+    ASSERT_TRUE(obs);
+    EXPECT_EQ(obs->image.getExternalStorageFile(), expected[i]);
+  }
+}
+
+// Copied files and files of observations converted to external storage never
+// overwrite each other, whatever their order:
+TEST_F(RawlogEditCLITest, Externalize_CopiedAndNewNamesCollision_Fails)
+{
+  const auto t = mrpt::Clock::fromDouble(1.5);
+  // The name given to the image of the second observation:
+  const std::string newName = mrpt::format("img_CAM_%.09f.png", mrpt::Clock::toDouble(t));
+
+  for (const bool copiedFirst : {true, false})
+  {
+    const auto dir = m_tempDir + (copiedFirst ? "/a" : "/b");
+    ASSERT_TRUE(mrpt::system::createDirectory(dir));
+    ASSERT_TRUE(mrpt::system::createDirectory(dir + "/in_Images"));
+    saveTestImage(dir + "/in_Images/" + newName, 1);
+
+    auto embedded = mrpt::obs::CObservationImage::Create();
+    embedded->sensorLabel = "CAM";
+    embedded->timestamp = t;
+    embedded->image = mrpt::img::CImage(4, 3, mrpt::img::CH_RGB);
+    embedded->image.filledRectangle({0, 0}, {3, 2}, mrpt::img::TColor(200, 2, 3));
+
+    const mrpt::obs::CObservation::Ptr external = externalImageObs(newName);
+    writeRawlog(
+        dir + "/in.rawlog", copiedFirst
+                                ? std::vector<mrpt::obs::CObservation::Ptr>{external, embedded}
+                                : std::vector<mrpt::obs::CObservation::Ptr>{embedded, external});
+
+    const auto r =
+        run({"--externalize", "-i", dir + "/in.rawlog", "-o", dir + "/out.rawlog", "-q"});
+    EXPECT_NE(r.exitCode, 0) << r.output;
+    if (copiedFirst)
+    {
+      // The copy was not overwritten:
+      EXPECT_EQ(
+          fileContents(dir + "/out_Images/" + newName),
+          fileContents(dir + "/in_Images/" + newName));
+    }
+  }
+}
+
+TEST_F(RawlogEditCLITest, Externalize_SameLabelAndTimestamp_Fails)
+{
+  std::vector<mrpt::obs::CObservation::Ptr> obs;
+  for (int i = 0; i < 2; i++)
+  {
+    auto o = mrpt::obs::CObservationImage::Create();
+    o->sensorLabel = "CAM";
+    o->timestamp = mrpt::Clock::fromDouble(1.5);
+    o->image = mrpt::img::CImage(4, 3, mrpt::img::CH_RGB);
+    obs.push_back(o);
+  }
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlog(in, obs);
+
+  const auto r = run({"--externalize", "-i", in, "-o", m_tempDir + "/ext_out.rawlog", "-q"});
+  EXPECT_NE(r.exitCode, 0) << r.output;
+}
+
+namespace
+{
+// A stereo observation with all its images stored in external files:
+mrpt::obs::CObservationStereoImages::Ptr externalStereoObs()
+{
+  auto obs = mrpt::obs::CObservationStereoImages::Create();
+  obs->sensorLabel = "STEREO";
+  obs->timestamp = mrpt::Clock::now();
+  obs->imageLeft.setExternalStorage("st_left.png");
+  obs->hasImageRight = true;
+  obs->imageRight.setExternalStorage("st_right.png");
+  obs->hasImageDisparity = true;
+  obs->imageDisparity.setExternalStorage("st_disp.png");
+  return obs;
+}
+}  // namespace
+
+TEST_F(RawlogEditCLITest, Externalize_CopiesExternalStereoImages)
+{
+  const auto imgDir = m_tempDir + "/ext_in_Images";
+  ASSERT_TRUE(mrpt::system::createDirectory(imgDir));
+  for (const auto* f : {"st_left.png", "st_right.png", "st_disp.png"})
+  {
+    saveTestImage(imgDir + "/" + f, 1);
+  }
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlog(in, {externalStereoObs()});
+
+  const auto r = run({"--externalize", "-i", in, "-o", m_tempDir + "/ext_out.rawlog", "-q"});
+  ASSERT_EQ(r.exitCode, 0) << r.output;
+  for (const auto* f : {"st_left.png", "st_right.png", "st_disp.png"})
+  {
+    EXPECT_TRUE(mrpt::system::fileExists(m_tempDir + "/ext_out_Images/" + f)) << f;
+  }
+}
+
+namespace
+{
+// A 3D scan, whose 4x8 range image (and an optional layer) is stored in
+// external files:
+mrpt::obs::CObservation3DRangeScan::Ptr externalRangeScanObs(
+    const std::string& label, const std::string& imgDir, const std::string& file, bool withLayer)
+{
+  auto obs = mrpt::obs::CObservation3DRangeScan::Create();
+  obs->sensorLabel = label;
+  obs->timestamp = mrpt::Clock::now();
+  obs->hasRangeImage = true;
+  obs->rangeImage_setSize(4, 8);
+  obs->rangeImage.fill(2500);
+  if (withLayer)
+  {
+    obs->rangeImageOtherLayers["SECOND"].resize(4, 8);
+    obs->rangeImageOtherLayers["SECOND"].fill(1000);
+  }
+  obs->rangeImage_convertToExternalStorage(file, imgDir);
+  return obs;
+}
+}  // namespace
+
+TEST_F(RawlogEditCLITest, Externalize_CopiesRangeImageLayersAndLegacyFiles)
+{
+  const auto imgDir = m_tempDir + "/ext_in_Images";
+  ASSERT_TRUE(mrpt::system::createDirectory(imgDir));
+  const auto withLayer = externalRangeScanObs("LAYERS", imgDir, "layers", true);
+  const auto legacy = externalRangeScanObs("LEGACY", imgDir, "legacy", false);
+  {
+    // Range files of observations older than v9: a serialized CMatrixF, in meters.
+    mrpt::math::CMatrixF ri(4, 8);
+    ri.fill(1.25f);
+    mrpt::io::CCompressedOutputStream fo(imgDir + "/legacy.bin");
+    auto f = mrpt::serialization::archiveFrom(fo);
+    f << ri;
+  }
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlog(in, {withLayer, legacy});
+
+  const auto out = m_tempDir + "/ext_out.rawlog";
+  const auto r = run({"--externalize", "-i", in, "-o", out, "-q"});
+  ASSERT_EQ(r.exitCode, 0) << r.output;
+  const auto outImgDir = m_tempDir + "/ext_out_Images";
+  for (const auto* f : {"layers.bin", "layers.layer_SECOND.bin", "legacy.bin"})
+  {
+    EXPECT_TRUE(mrpt::system::fileExists(outImgDir + "/" + f)) << f;
+  }
+
+  const auto objs = readRawlog(out);
+  ASSERT_EQ(objs.size(), 2U);
+  const auto outLayer = std::dynamic_pointer_cast<mrpt::obs::CObservation3DRangeScan>(objs.at(0));
+  const auto outLegacy = std::dynamic_pointer_cast<mrpt::obs::CObservation3DRangeScan>(objs.at(1));
+  ASSERT_TRUE(outLayer && outLegacy);
+
+  const std::string savedDir = mrpt::img::CImage::getImagesPathBase();
+  mrpt::img::CImage::setImagesPathBase(outImgDir);
+  outLayer->rangeImageOtherLayers.at("SECOND").resize(0, 0);  // To load it from its file
+  outLayer->load();
+  outLegacy->load();
+  mrpt::img::CImage::setImagesPathBase(savedDir);
+
+  ASSERT_EQ(outLayer->rangeImage.rows(), 4);
+  EXPECT_EQ(outLayer->rangeImage(3, 7), 2500);
+  const auto& layer = outLayer->rangeImageOtherLayers.at("SECOND");
+  ASSERT_EQ(layer.rows(), 4);
+  ASSERT_EQ(layer.cols(), 8);
+  EXPECT_EQ(layer(3, 7), 1000);
+  ASSERT_EQ(outLegacy->rangeImage.rows(), 4);
+  EXPECT_EQ(outLegacy->rangeImage(3, 7), 1250);
+}
+
+TEST_F(RawlogEditCLITest, Externalize_CopiedAndNewLayerNamesCollision_Fails)
+{
+  const auto t = mrpt::Clock::fromDouble(1.5);
+  // The name given to the range image layer of the second observation:
+  const std::string layerName =
+      mrpt::format("3DCAM_SCAN_%.09f_RANGES.layer_SECOND.bin", mrpt::Clock::toDouble(t));
+  ASSERT_TRUE(mrpt::system::createDirectory(m_tempDir + "/in_Images"));
+  {
+    std::ofstream f(m_tempDir + "/in_Images/" + layerName, std::ios::binary);
+    f << "Not a range image";
+  }
+
+  auto embedded = mrpt::obs::CObservation3DRangeScan::Create();
+  embedded->sensorLabel = "SCAN";
+  embedded->timestamp = t;
+  embedded->hasRangeImage = true;
+  embedded->rangeImage_setSize(4, 8);
+  embedded->rangeImage.fill(2500);
+  embedded->rangeImageOtherLayers["SECOND"].resize(4, 8);
+  embedded->rangeImageOtherLayers["SECOND"].fill(1000);
+  writeRawlog(m_tempDir + "/in.rawlog", {externalImageObs(layerName), embedded});
+
+  const auto r =
+      run({"--externalize", "-i", m_tempDir + "/in.rawlog", "-o", m_tempDir + "/out.rawlog", "-q"});
+  EXPECT_NE(r.exitCode, 0) << r.output;
+  // The copy was not overwritten:
+  EXPECT_EQ(
+      fileContents(m_tempDir + "/out_Images/" + layerName),
+      fileContents(m_tempDir + "/in_Images/" + layerName));
+}
+
+TEST_F(RawlogEditCLITest, DeExternalize_LoadsStereoImages)
+{
+  const auto imgDir = m_tempDir + "/ext_in_Images";
+  ASSERT_TRUE(mrpt::system::createDirectory(imgDir));
+  for (const auto* f : {"st_left.png", "st_right.png", "st_disp.png"})
+  {
+    saveTestImage(imgDir + "/" + f, 1);
+  }
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlog(in, {externalStereoObs()});
+
+  const auto out = m_tempDir + "/deext_out.rawlog";
+  const auto r = run({"--de-externalize", "-i", in, "-o", out, "-q"});
+  ASSERT_EQ(r.exitCode, 0) << r.output;
+
+  const auto objs = readRawlog(out);
+  ASSERT_EQ(objs.size(), 1U);
+  const auto obs = std::dynamic_pointer_cast<mrpt::obs::CObservationStereoImages>(objs.at(0));
+  ASSERT_TRUE(obs);
+  EXPECT_FALSE(obs->imageLeft.isExternallyStored());
+  EXPECT_FALSE(obs->imageRight.isExternallyStored());
+  EXPECT_FALSE(obs->imageDisparity.isExternallyStored());
+  EXPECT_EQ(obs->imageDisparity.getWidth(), 4);
 }
 
 TEST_F(RawlogEditCLITest, DeExternalize_NoExternalReferences)

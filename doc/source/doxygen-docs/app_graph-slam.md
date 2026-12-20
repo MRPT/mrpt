@@ -58,9 +58,9 @@ The ground truth of this sample graph is in
 
 The `--view` window shows the nodes, their coordinate frames and the edges.
 Keys: `h` prints this list to the console; `i`, `e`, `c`, `v` toggle node IDs,
-edges, node frames and edge relative poses; `+`/`-` change the size of node
-points, `o`/`p` and `k`/`l` the size of node and edge frames; `s` saves the 3D
-scene to `dump_graph_NNNNN.3Dscene` (open it with
+edges, node frames and edge relative poses; `+` (or `=`) / `-` change the size
+of node points, `o`/`p` and `k`/`l` the size of node and edge frames; `s` saves
+the 3D scene to `dump_graph_NNNNN.3Dscene` (open it with
 [SceneViewer3D](page_app_SceneViewer3D.html)); Alt+Enter toggles full screen;
 `q` quits.
 

@@ -27,6 +27,7 @@
 //
 #include <test_mrpt_common.h>
 
+#include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -701,6 +702,83 @@ TEST(COccupancyGridMap2DTests, InsertObservationRangeAltitudeMismatchRejected)
   obsRange.sensedData.push_back(m);
 
   EXPECT_FALSE(grid.insertObservation(obsRange));
+}
+
+// Each reading is a cone centered on the heading of its own sensor:
+TEST(COccupancyGridMap2DTests, InsertObservationRangeUsesEachSensorPose)
+{
+  COccupancyGridMap2D grid(-5.0f, 5.0f, -5.0f, 5.0f, 0.05f);
+
+  CObservationRange obsRange;
+  obsRange.sensorConeAperture = mrpt::DEG2RAD(20.0f);
+  CObservationRange::TMeasurement m;
+  m.sensedDistance = 2.0f;
+  // At the origin, looking at +X:
+  m.sensorPose = mrpt::math::TPose3D(0, 0, 0, 0, 0, 0);
+  obsRange.sensedData.push_back(m);
+  // At (0,1), looking at +Y:
+  m.sensorPose = mrpt::math::TPose3D(0, 1.0, 0, mrpt::DEG2RAD(90.0), 0, 0);
+  obsRange.sensedData.push_back(m);
+
+  EXPECT_TRUE(grid.insertObservation(obsRange));
+
+  const float cos10 = std::cos(mrpt::DEG2RAD(10.0f));
+
+  // First cone, within [-10,10] deg:
+  for (const float angDeg : {-7.0f, 0.0f, 7.0f})
+  {
+    const float a = mrpt::DEG2RAD(angDeg);
+    EXPECT_GT(grid.getPos(std::cos(a), std::sin(a)), 0.51f) << angDeg;
+  }
+  for (const float angDeg : {-15.0f, 15.0f})
+  {
+    const float a = mrpt::DEG2RAD(angDeg);
+    EXPECT_NEAR(grid.getPos(std::cos(a), std::sin(a)), 0.5f, 1e-3f) << angDeg;
+  }
+  EXPECT_LT(grid.getPos(2.0f * cos10, 0), 0.49f);
+
+  // Second cone, from its own sensor pose:
+  EXPECT_GT(grid.getPos(0, 2.0f), 0.51f);
+  EXPECT_LT(grid.getPos(0, 1.0f + 2.0f * cos10), 0.49f);
+}
+
+// With useMapAltitude, only readings from sensors at the map altitude count:
+TEST(COccupancyGridMap2DTests, InsertObservationRangeOnlySensorsAtMapAltitude)
+{
+  COccupancyGridMap2D grid(-5.0f, 5.0f, -5.0f, 5.0f, 0.05f);
+  grid.insertionOptions.useMapAltitude = true;
+  grid.insertionOptions.mapAltitude = 0.5f;
+
+  CObservationRange obsRange;
+  CObservationRange::TMeasurement m;
+  m.sensedDistance = 2.0f;
+  // Looking at +X, at another height:
+  m.sensorPose = mrpt::math::TPose3D(0, 0, 0, 0, 0, 0);
+  obsRange.sensedData.push_back(m);
+  // Looking at +Y, at the map altitude:
+  m.sensorPose = mrpt::math::TPose3D(0, 0, 0.5, mrpt::DEG2RAD(90.0), 0, 0);
+  obsRange.sensedData.push_back(m);
+
+  EXPECT_TRUE(grid.insertObservation(obsRange));
+  EXPECT_NEAR(grid.getPos(1.0f, 0), 0.5f, 1e-3f);
+  EXPECT_GT(grid.getPos(0, 1.0f), 0.51f);
+}
+
+// Insertion and likelihood evaluation use the same mapAltitude tolerance:
+TEST(COccupancyGridMap2DTests, MapAltitudeToleranceInsertionAndLikelihood)
+{
+  for (const double z : {0.005, 0.02})
+  {
+    COccupancyGridMap2D grid(-5.0f, 5.0f, -5.0f, 5.0f, 0.10f);
+    grid.insertionOptions.useMapAltitude = true;
+    grid.insertionOptions.mapAltitude = 0.0f;
+
+    auto scan = makeSimpleScan(181, 3.0f);
+    scan.sensorPose = CPose3D(0, 0, z, 0, 0, 0);
+    const bool atAltitude = z < 0.01;
+    EXPECT_EQ(grid.canComputeObservationLikelihood(scan), atAltitude) << "z=" << z;
+    EXPECT_EQ(grid.insertObservation(scan), atAltitude) << "z=" << z;
+  }
 }
 
 TEST(COccupancyGridMap2DTests, InsertUnsupportedObservationTypeReturnsFalse)

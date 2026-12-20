@@ -26,7 +26,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CText](preview_CText.png)
  *
- * \sa CText3D, opengl::Scene
+ * \sa CText3D, mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CText : public CVisualObject

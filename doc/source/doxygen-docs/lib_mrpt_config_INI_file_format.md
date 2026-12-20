@@ -40,6 +40,8 @@ before and after the `=` sign, up to the first non-blank character of the value.
 value`
   - An exception to the rule above is hard-coded to allow URLs, e.g. `key =
 http://www.google.com` is not considered to contain a comment.
+  - A value cannot start with `//`: `key = // Explanation` is an empty value
+with a comment, so a value like `//server/share` is read as empty too.
 - Preprocessor:
   - Just like in C/C++, lines can be ended in a backslash (`\`) to mean "line
 continuation". [New in MRPT 1.5.0]

@@ -101,8 +101,10 @@ const char* KEYBOARD_HELP =
     "  Right button + drag         : Pan\n"
     "  Middle button + drag        : Pan\n"
     "  Wheel                       : Zoom in / out\n"
-    "  Shift + Left button + drag  : Zoom (vertical) / move along Z\n"
-    "  Ctrl + Left button + drag   : Look around\n";
+    "  Shift + Wheel               : Move the camera target up / down (Z)\n"
+    "  Shift + Left button + drag  : Zoom in / out (vertical motion)\n"
+    "  Ctrl + Left button + drag   : Look around\n"
+    "  Alt + Left button + drag    : Roll the camera\n";
 
 std::time_t fileMTime(const std::string& f)
 {

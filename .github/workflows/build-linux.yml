@@ -17,6 +17,9 @@ jobs:
       CTEST_OUTPUT_ON_FAILURE: ON
       # Environment for colcon
       COLCON_HOME: ${{ github.workspace }}/.colcon
+      # Compiler of each matrix entry (CMake picks them up from CC/CXX):
+      CC: ${{ matrix.compiler == 'clang' && 'clang' || 'gcc' }}
+      CXX: ${{ matrix.compiler == 'clang' && 'clang++' || 'g++' }}
 
     strategy:
       fail-fast: false
@@ -79,6 +82,10 @@ jobs:
           # Virtual X display + Mesa software GL, so that the mrpt_gui window
           # tests can run headlessly (they self-skip without a display):
           sudo apt install -y xvfb libgl1-mesa-dri
+
+          if [ "${{ matrix.compiler }}" = "clang" ]; then
+            sudo apt install -y clang
+          fi
 
           # Added: python3-pip and colcon installation via pip
           sudo apt install -y pybind11-dev python3-dev python3-pip

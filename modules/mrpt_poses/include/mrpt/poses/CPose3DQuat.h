@@ -40,7 +40,8 @@ namespace mrpt::poses
  * any kind of vector.
  *
  * This class and CPose3D are very similar, and they can be converted to each
- * other automatically via transformation constructors.
+ * other via their explicit constructors, e.g. `CPose3DQuat(pose3d)` or
+ * `CPose3D(pose3dquat)`.
  *
  * \sa CPose3D (for a class based on a 4x4 matrix instead of a quaternion),
  * mrpt::math::TPose3DQuat, mrpt::poses::CPose3DQuatPDF for a probabilistic
@@ -358,7 +359,7 @@ class CPose3DQuat :
   };
   enum
   {
-    is_PDF_val = 1
+    is_PDF_val = 0
   };
   static constexpr bool is_PDF() { return is_PDF_val != 0; }
 

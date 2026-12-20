@@ -32,6 +32,8 @@ class TKLDParams : public mrpt::config::CLoadableOptions
   /** Parameters for the KLD adaptive sample size algorithm (see Dieter Fox's
    * papers), which is used only if the CParticleFilter is created with the
    * "adaptiveSampleSize" flag set to true.
+   * KLD_binSize_PHI is in radians, but it is given in degrees in config files
+   * (key `KLD_binSize_PHI_deg`, or `KLD_binSize_PHI`).
    */
   double KLD_binSize_XY{0.2f}, KLD_binSize_PHI, KLD_delta{0.01f}, KLD_epsilon{0.02f};
 

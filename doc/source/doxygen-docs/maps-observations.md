@@ -41,9 +41,9 @@ uses them:
   - mrpt::maps::COctoMap (the observation must contain its 3D points)
   - mrpt::maps::CColouredOctoMap
   - mrpt::maps::CVoxelMap (the observation must contain its 3D points),
-    mrpt::maps::CVoxelMapRGB (the observation must have a depth image, which is
-    unprojected; the voxel colors are currently not filled from the intensity
-    image)
+    mrpt::maps::CVoxelMapRGB (its depth image is unprojected, and the voxels
+    take their colors from the intensity image, if any; without a depth image,
+    its 3D points are inserted, without colors)
   - mrpt::maps::CHeightGridMap2D, mrpt::maps::CHeightGridMap2D_MRF (the
     observation must contain its 3D points)
 - mrpt::obs::CObservationPointCloud

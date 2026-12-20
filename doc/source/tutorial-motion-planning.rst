@@ -40,10 +40,13 @@ in two steps:
   apart.
 
 The origin and target cells themselves are not checked for obstacles, not even
-after obstacles are enlarged by the robot radius (if both are in the same cell,
-the target is returned right away). Make sure that the robot fits at both
-ends, with its whole footprint clear of obstacles, and validate the returned
-path before executing it.
+after obstacles are enlarged by the robot radius. That enlargement covers
+squares of cells, not circles: with 0.1 m cells and a 0.25 m radius, an
+obstacle two cells away along both axes (0.28 m) still counts. If both ends are
+in the same cell, the target is returned right away, unless an obstacle is
+within that square around it: then there is no path. Make sure that the robot
+fits at both ends, with its whole footprint clear of obstacles, and validate
+the returned path before executing it.
 
 It is fast, but it ignores the robot orientation and kinematics, so it only
 suits robots that are approximately circular and can turn in place. Its paths

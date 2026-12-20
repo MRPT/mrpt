@@ -13,6 +13,7 @@
 */
 
 #include <mrpt/config/CConfigFilePrefixer.h>
+#include <mrpt/system/string_utils.h>
 
 using namespace mrpt::config;
 using namespace std;
@@ -51,25 +52,39 @@ void CConfigFilePrefixer::ensureIsBound() const
   ASSERTMSG_(m_bound_object, "You must first bind CConfigFilePrefixer to an existing object!");
 }
 
+namespace
+{
+// Keeps the names starting with `prefix`, without it:
+std::vector<std::string> filterAndStripPrefix(
+    const std::vector<std::string>& names, const std::string& prefix)
+{
+  std::vector<std::string> ret;
+  for (const auto& name : names)
+  {
+    if (mrpt::system::strStartsI(name, prefix))
+    {
+      ret.push_back(name.substr(prefix.size()));
+    }
+  }
+  return ret;
+}
+}  // namespace
+
 void CConfigFilePrefixer::getAllSections(std::vector<std::string>& sections) const
 {
   ensureIsBound();
-  m_bound_object->getAllSections(sections);
-  for (auto& section : sections)
-  {
-    section = m_prefix_sections + section;
-  }
+  std::vector<std::string> all;
+  m_bound_object->getAllSections(all);
+  sections = filterAndStripPrefix(all, m_prefix_sections);
 }
 
 void CConfigFilePrefixer::getAllKeys(
     const std::string& section, std::vector<std::string>& keys) const
 {
   ensureIsBound();
-  m_bound_object->getAllKeys(section, keys);
-  for (auto& key : keys)
-  {
-    key = m_prefix_keys + key;
-  }
+  std::vector<std::string> all;
+  m_bound_object->getAllKeys(m_prefix_sections + section, all);
+  keys = filterAndStripPrefix(all, m_prefix_keys);
 }
 void CConfigFilePrefixer::clear()
 {

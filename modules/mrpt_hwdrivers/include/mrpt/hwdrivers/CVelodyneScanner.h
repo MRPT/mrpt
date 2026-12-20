@@ -49,7 +49,7 @@ namespace mrpt::hwdrivers
  * [rawlog-grabber](https://docs.mrpt.org/reference/latest/page_app_rawlog-grabber.html)
  * to record a dataset in MRPT's format together with any other set of sensors.
  * See example config file:
- * [MRPT\share\mrpt\config_files\rawlog-grabber\velodyne.ini](https://github.com/MRPT/mrpt/blob/master/share/mrpt/config_files/rawlog-grabber/velodyne.ini)
+ * [modules/mrpt_data/config_files/rawlog-grabber/velodyne.ini](https://github.com/MRPT/mrpt/blob/develop/modules/mrpt_data/config_files/rawlog-grabber/velodyne.ini)
  *
  * <h2>Grabbing live data (programmatically)</h2> <hr>
  *  - See CGenericSensor for a general overview of the sequence of methods to
@@ -57,7 +57,7 @@ namespace mrpt::hwdrivers
  *  - Or use this class inside the application
  * [rawlog-grabber](https://docs.mrpt.org/reference/latest/page_app_rawlog-grabber.html).
  * See example config files:
- * [MRPT\share\mrpt\config_files\rawlog-grabber\velodyne.ini](https://github.com/MRPT/mrpt/blob/master/share/mrpt/config_files/rawlog-grabber/velodyne.ini)
+ * [modules/mrpt_data/config_files/rawlog-grabber/velodyne.ini](https://github.com/MRPT/mrpt/blob/develop/modules/mrpt_data/config_files/rawlog-grabber/velodyne.ini)
  *
  * See the source code of the example application `[MRPT]/apps/velodyne-view`
  * ([velodyne-view web
