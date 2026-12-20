@@ -249,12 +249,13 @@ class COccupancyGridMap3D :
     float maxFreenessUpdateCertainty{.0f};
     /** Specify the decimation of 3D range scans.
      * "N" means keeping the minimum range of each block of "NxN" range
-     * pixels.
+     * pixels. Valid values: 1 to 255.
      * (default=8)
      */
     uint16_t decimation_3d_range{8};
 
-    /** Decimation for insertPointCloud() or 2D range scans (Default: 1) */
+    /** Decimation for insertPointCloud() or 2D range scans (Default: 1,
+     * must be >= 1) */
     uint16_t decimation{1};
 
     /** If true, raytrace and fill empty cells. If false, only the final

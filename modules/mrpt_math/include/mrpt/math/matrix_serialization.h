@@ -127,7 +127,10 @@ mrpt::serialization::CArchive& operator>>(
           "Size mismatch: deserialized is %ux%u, expected is %ux%u", static_cast<unsigned>(nRows),
           static_cast<unsigned>(nCols), static_cast<unsigned>(NROWS),
           static_cast<unsigned>(NCOLS)));
-  in.ReadBufferFixEndianness<T>(M.data(), static_cast<size_t>(NROWS * NCOLS));
+  const auto nElements = static_cast<size_t>(NROWS * NCOLS);
+  const size_t nRead = in.ReadBufferFixEndianness<T>(M.data(), nElements);
+  ASSERTMSG_(
+      nRead == sizeof(T) * nElements, "Unexpected end of stream while reading the matrix elements");
   return in;
 }
 

@@ -353,7 +353,8 @@ void COccupancyGridMap3D::getVisualizationInto(mrpt::viz::CSetOfObjects& o) cons
   o.insert(gl_obj);
 }
 
-// v1: the cell size tag is always 8 (cells are always 8-bit).
+// v1: the cell size tag is always 8 (cells are always 8-bit), and
+// insertionOptions.raytraceEmptyCells is saved too.
 uint8_t COccupancyGridMap3D::serializeGetVersion() const { return 1; }
 void COccupancyGridMap3D::serializeTo(mrpt::serialization::CArchive& out) const
 {
@@ -384,6 +385,8 @@ void COccupancyGridMap3D::serializeTo(mrpt::serialization::CArchive& out) const
   out << genericMapParams;
 
   renderingOptions.writeToStream(out);
+
+  out << insertionOptions.raytraceEmptyCells;  // v1
 }
 
 void COccupancyGridMap3D::serializeFrom(mrpt::serialization::CArchive& in, uint8_t version)
@@ -433,6 +436,15 @@ void COccupancyGridMap3D::serializeFrom(mrpt::serialization::CArchive& in, uint8
       in >> genericMapParams;
 
       renderingOptions.readFromStream(in);
+
+      if (version >= 1)
+      {
+        in >> insertionOptions.raytraceEmptyCells;
+      }
+      else
+      {
+        insertionOptions.raytraceEmptyCells = true;  // Not saved in v0: the default
+      }
     }
     break;
     default:

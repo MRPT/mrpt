@@ -41,7 +41,8 @@ in two steps:
 
 The origin and target cells themselves are not checked for obstacles, not even
 after obstacles are enlarged by the robot radius (if both are in the same cell,
-the target is returned right away). Make sure that the robot fits at both
+the target is returned right away, unless an obstacle is closer to it than the
+robot radius: then there is no path). Make sure that the robot fits at both
 ends, with its whole footprint clear of obstacles, and validate the returned
 path before executing it.
 

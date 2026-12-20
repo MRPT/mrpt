@@ -52,8 +52,11 @@ struct T3DPointsProjectionParams
    * rangeImageOtherLayers. */
   std::string layer;
 
-  /** (Default=false) If set to `true`, depth image points without an
-   * associated color image will not
+  /** (Default=false) If set to `true`, depth image points that do not project
+   * into the intensity image (hence, without a color) are not included in the
+   * output point cloud (in organized clouds, they are marked as invalid
+   * points instead). Only used when the output cloud has colors and the
+   * observation has an intensity image.
    * \note (New in MRPT 2.4.7)
    */
   bool onlyPointsWithIntensityColor = false;

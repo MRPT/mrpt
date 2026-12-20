@@ -310,9 +310,9 @@ directional light, and cube shadow maps for point and spot lights with
 ### Enabling shadows
 
 Shadows are enabled per viewport (mrpt::viz::Viewport), and are disabled by
-default. The cascaded shadows are those of the "primary" directional light,
-which must be the first light in `viewport->lightParameters().lights` (as the
-default one is): the shaders apply them to `lights[0]`, if it is directional.
+default. The cascaded shadows are those of the "primary" directional light:
+the first directional light in `viewport->lightParameters().lights`, wherever
+it is in the list (see `TLightParameters::primaryDirectionalDirection()`).
 
 ```cpp
 auto vp = scene.getViewport();  // the "main" viewport

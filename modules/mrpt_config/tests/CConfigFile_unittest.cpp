@@ -65,6 +65,9 @@ TEST(CConfigFile, commentAfterAnEmptyValueIsNotTheValue)
     const CConfigFile cfg(tmpFile);
     EXPECT_EQ(cfg.read_string("s", "empty", "def"), "");
     EXPECT_EQ(cfg.read_int("s", "full", 0), 3);
+    // Defaults of missing keys are not values from the file: returned as is.
+    EXPECT_EQ(cfg.read_string("s", "path", "//server/share"), "//server/share");
+    EXPECT_EQ(cfg.read_string("other", "path", "a // b"), "a // b");
   }
   mrpt::system::deleteFile(tmpFile);
 }

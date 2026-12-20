@@ -33,6 +33,8 @@
 #include <cmath>
 #include <filesystem>
 #include <sstream>
+#include <string>
+#include <utility>
 #include <vector>
 
 TEST(COccupancyGridMap3DTests, insert2DScan)
@@ -536,6 +538,15 @@ TEST(COccupancyGridMap3DTests, InsertPointCloudRangeLimits)
     grid.insertPointCloud(sensor, pts);
     EXPECT_LT(grid.getFreenessByPos(3.05f, 0.05f, 0.05f), 0.5f);
   }
+  // Exactly at maxDistanceInsertion: still a valid echo (only longer rays are truncated).
+  {
+    mrpt::maps::COccupancyGridMap3D grid({-5, -5, -5}, {5, 5, 5}, 0.1f);
+    grid.insertionOptions.maxDistanceInsertion = 1.0f;
+    mrpt::maps::CSimplePointsMap pt1;
+    pt1.insertPoint(1.25f, 0.25f, 0.25f);  // exact distance of 1.0
+    grid.insertPointCloud({0.25, 0.25, 0.25}, pt1, 2.0f);
+    EXPECT_LT(grid.getFreenessByPos(1.25f, 0.25f, 0.25f), 0.5f);
+  }
 }
 
 // Rays must be traced from and to the actual points, not from the corners of
@@ -607,6 +618,45 @@ TEST(COccupancyGridMap3DTests, InsertionOptionsLoad3DRangeDecimationAndRaytrace)
   opts2.loadFromConfigFile(cfg2, "ins");
   EXPECT_EQ(opts2.decimation_3d_range, 4u);
   EXPECT_FALSE(opts2.raytraceEmptyCells);
+}
+
+TEST(COccupancyGridMap3DTests, InsertionOptionsRejectInvalidDecimations)
+{
+  for (const auto& [key, value] : std::vector<std::pair<std::string, int>>{
+           {"decimation_3d_range",   0},
+           {"decimation_3d_range", 256},
+           {"decimation_3d_range",  -1},
+           {         "decimation",   0}
+  })
+  {
+    mrpt::config::CConfigFileMemory cfg;
+    cfg.write("ins", key, value);
+    mrpt::maps::COccupancyGridMap3D::TInsertionOptions opts;
+    EXPECT_ANY_THROW(opts.loadFromConfigFile(cfg, "ins")) << key << "=" << value;
+  }
+
+  mrpt::config::CConfigFileMemory cfg;
+  cfg.write("ins", "decimation_3d_range", 255);
+  mrpt::maps::COccupancyGridMap3D::TInsertionOptions opts;
+  EXPECT_NO_THROW(opts.loadFromConfigFile(cfg, "ins"));
+  EXPECT_EQ(opts.decimation_3d_range, 255u);
+}
+
+// The insertion options are saved with the map:
+TEST(COccupancyGridMap3DTests, SerializationKeepsInsertionOptions)
+{
+  mrpt::maps::COccupancyGridMap3D src({0, 0, 0}, {1, 1, 1}, 0.25f);
+  src.insertionOptions.raytraceEmptyCells = false;
+  src.insertionOptions.decimation_3d_range = 4;
+
+  mrpt::io::CMemoryStream buf;
+  auto ar = mrpt::serialization::archiveFrom(buf);
+  ar << src;
+  buf.Seek(0);
+  mrpt::maps::COccupancyGridMap3D dst;
+  ar >> dst;
+  EXPECT_FALSE(dst.insertionOptions.raytraceEmptyCells);
+  EXPECT_EQ(dst.insertionOptions.decimation_3d_range, 4u);
 }
 
 // =========================================================================

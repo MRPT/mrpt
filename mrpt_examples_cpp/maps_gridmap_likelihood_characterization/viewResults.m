@@ -1,6 +1,7 @@
 figure;
 
-bmp = imread('test_gridmap2.png');
+% The map used by the experiment (bitmap_file in config_likelihood.ini), as saved by the program:
+bmp = imread('out_gridmap.png');
 
 subplot(221);
 imagesc(bmp);

@@ -149,7 +149,10 @@ void notifySceneStructureChange();
  * derived classes (e.g. CSphere::setRadius(), CBox::setBoxCorners()) are not
  * in general. Objects of a scene being rendered in another thread must be
  * modified only while holding the lock of that scene (e.g.
- * mrpt::gui::CDisplayWindow3D::get3DSceneAndLock()).
+ * mrpt::gui::CDisplayWindow3D::get3DSceneAndLock()). The lock of a window
+ * only stops that window from rendering: if the same scene or object is
+ * rendered by several windows or renderers, the caller must hold the locks of
+ * all of them (or synchronize with all of them in some other way).
  *
  *  \sa mrpt::viz::Scene, mrpt::viz
  * \ingroup mrpt_viz_grp

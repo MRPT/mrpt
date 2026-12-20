@@ -19,6 +19,7 @@
 #include <mrpt/obs/CObservationRotatingScan.h>
 #include <mrpt/obs/CObservationStereoImages.h>
 
+#include <algorithm>
 #include <filesystem>
 #include <set>
 #include <system_error>
@@ -31,6 +32,37 @@ using namespace mrpt::system;
 using namespace mrpt::apps;
 using namespace std;
 using namespace mrpt::io;
+
+namespace
+{
+namespace fs = std::filesystem;
+
+// Whether the readers of external files take `name` (not empty) as an
+// absolute path (see mrpt::io::lazy_load_absolute_path()):
+bool isAbsoluteExternalName(const std::string& name)
+{
+  return fs::path(name).is_absolute() || name[0] == '/' ||
+         (name.size() > 2 && name[1] == ':' && (name[2] == '/' || name[2] == '\\'));
+}
+
+// Canonical path of a directory, without a trailing separator:
+fs::path canonicalDir(const std::string& dir)
+{
+  fs::path p = fs::weakly_canonical(fs::path(dir));
+  if (!p.has_filename())
+  {
+    p = p.parent_path();
+  }
+  return p;
+}
+
+// Whether the canonical path `p` is inside the canonical directory `dir`:
+bool isInsideDir(const fs::path& dir, const fs::path& p)
+{
+  const fs::path rel = p.lexically_relative(dir);
+  return !rel.empty() && *rel.begin() != "." && *rel.begin() != "..";
+}
+}  // namespace
 
 // ======================================================================
 //		op_externalize
@@ -46,27 +78,50 @@ DECLARE_OP_FUNCTION(op_externalize)
     string imgFileExtension;
     string inDir;  // Where the external files of the input rawlog are
     string outDir;
+    fs::path m_inDirCanonical;
+    fs::path m_outDirCanonical;
     bool m_external_txt{false};
-    std::set<std::string> m_copiedFiles;
+    std::set<std::string> m_copiedFiles;  // Normalized names, relative to outDir
 
     // Copies an already external file of the input rawlog into the output
     // directory, with the same relative name, so the output keeps a valid
-    // reference to it.
+    // reference to it. The names come from the input rawlog, which may not be
+    // trusted: they must stay inside the images directories.
     void copyExternalFile(const std::string& storedName)
     {
-      namespace fs = std::filesystem;
-
-      if (storedName.empty() || fs::path(storedName).is_absolute())
+      if (storedName.empty() || isAbsoluteExternalName(storedName))
       {
-        return;  // Absolute paths remain valid
+        return;  // Absolute paths remain valid: nothing to copy
       }
-      const fs::path src = fs::path(inDir) / storedName;
-      const fs::path dst = fs::path(outDir) / storedName;
-      if (m_copiedFiles.count(dst.string()) != 0)
+      const fs::path name(storedName);
+      const bool hasDotDot =
+          std::any_of(name.begin(), name.end(), [](const fs::path& part) { return part == ".."; });
+      if (hasDotDot || name.has_root_path())
+      {
+        throw runtime_error(
+            "*ABORTING*: The input rawlog references the external file '" + storedName +
+            "', which is not a relative path inside its images directory.");
+      }
+
+      // The same file may be referenced with different spellings ("a.png", "./a.png"):
+      const std::string key = name.lexically_normal().generic_string();
+      if (m_copiedFiles.count(key) != 0)
       {
         return;  // Shared by several observations: already copied
       }
-      if (!fs::exists(src))
+
+      // (Resolving symbolic links too)
+      const fs::path src = fs::weakly_canonical(m_inDirCanonical / name);
+      const fs::path dst = fs::weakly_canonical(m_outDirCanonical / name);
+      if (!isInsideDir(m_inDirCanonical, src) || !isInsideDir(m_outDirCanonical, dst))
+      {
+        throw runtime_error(
+            "*ABORTING*: The external file '" + storedName +
+            "', referenced by the input rawlog, resolves to a path outside of the images "
+            "directories: '" +
+            src.string() + "'.");
+      }
+      if (!fs::is_regular_file(src))
       {
         throw runtime_error(
             "*ABORTING*: Cannot copy the external file '" + src.string() +
@@ -86,8 +141,21 @@ DECLARE_OP_FUNCTION(op_externalize)
             "*ABORTING*: Cannot copy the external file '" + src.string() + "' into '" +
             dst.string() + "': " + ec.message());
       }
-      m_copiedFiles.insert(dst.string());
+      m_copiedFiles.insert(key);
       entries_copied++;
+    }
+
+    // New external files must not replace other output files (copied ones,
+    // or those of observations with the same sensor label and timestamp):
+    void checkNewOutputFile(const std::string& fileName) const
+    {
+      const fs::path dst = fs::path(outDir) / fileName;
+      if (fs::exists(dst))
+      {
+        throw runtime_error(
+            "*ABORTING*: Cannot save an observation into the external file '" + dst.string() +
+            "': another file with that name already exists in the output directory.");
+      }
     }
 
    public:
@@ -131,6 +199,9 @@ DECLARE_OP_FUNCTION(op_externalize)
       // Establish as reference external path base:
       inDir = mrpt::io::getLazyLoadPathBase();
       mrpt::io::setLazyLoadPathBase(outDir);
+
+      m_inDirCanonical = canonicalDir(inDir);
+      m_outDirCanonical = canonicalDir(outDir);
     }
 
     bool processOneObservation(CObservation::Ptr& obs) override
@@ -148,6 +219,7 @@ DECLARE_OP_FUNCTION(op_externalize)
         if (!obsSt->imageLeft.isExternallyStored())
         {
           const string fileName = "img_"s + label_time + "_left."s + imgFileExtension;
+          checkNewOutputFile(fileName);
           bool savedOk = obsSt->imageLeft.saveToFile(outDir + fileName);
           ASSERT_(savedOk);
 
@@ -162,6 +234,7 @@ DECLARE_OP_FUNCTION(op_externalize)
         if (!obsSt->imageRight.isExternallyStored())
         {
           const string fileName = "img_"s + label_time + "_right."s + imgFileExtension;
+          checkNewOutputFile(fileName);
           bool savedOk = obsSt->imageRight.saveToFile(outDir + fileName);
           ASSERT_(savedOk);
 
@@ -172,6 +245,12 @@ DECLARE_OP_FUNCTION(op_externalize)
         {
           copyExternalFile(obsSt->imageRight.getExternalStorageFile());
         }
+
+        // Disparity images are kept as they are, but external ones must be copied too:
+        if (obsSt->hasImageDisparity && obsSt->imageDisparity.isExternallyStored())
+        {
+          copyExternalFile(obsSt->imageDisparity.getExternalStorageFile());
+        }
       }
       else if (IS_CLASS(*obs, CObservationImage))
       {
@@ -180,6 +259,7 @@ DECLARE_OP_FUNCTION(op_externalize)
         if (!obsIm->image.isExternallyStored())
         {
           const string fileName = "img_"s + label_time + "."s + imgFileExtension;
+          checkNewOutputFile(fileName);
           bool savedOk = obsIm->image.saveToFile(outDir + fileName);
           ASSERT_(savedOk);
 
@@ -202,6 +282,7 @@ DECLARE_OP_FUNCTION(op_externalize)
         else if (obsPc->pointcloud)
         {
           const string fileName = "pc_"s + label_time + (m_external_txt ? ".txt"s : ".bin"s);
+          checkNewOutputFile(fileName);
           obsPc->setAsExternalStorage(
               fileName, m_external_txt
                             ? CObservationPointCloud::ExternalStorageFormat::PlainTextFile
@@ -224,6 +305,7 @@ DECLARE_OP_FUNCTION(op_externalize)
         else if (!o->organizedPoints.empty())
         {
           const string fileName = "scan_"s + label_time + (m_external_txt ? ".txt"s : ".bin"s);
+          checkNewOutputFile(fileName);
           o->setAsExternalStorage(
               fileName, m_external_txt
                             ? CObservationRotatingScan::ExternalStorageFormat::PlainTextFile
@@ -249,6 +331,7 @@ DECLARE_OP_FUNCTION(op_externalize)
         else if (obs3D->hasIntensityImage)
         {
           const string fileName = "3DCAM_"s + label_time + "_INT."s + imgFileExtension;
+          checkNewOutputFile(fileName);
           bool savedOk = obs3D->intensityImage.saveToFile(outDir + fileName);
           ASSERT_(savedOk);
 
@@ -266,6 +349,7 @@ DECLARE_OP_FUNCTION(op_externalize)
         else if (obs3D->hasConfidenceImage)
         {
           const string fileName = "3DCAM_"s + label_time + "_CONF."s + imgFileExtension;
+          checkNewOutputFile(fileName);
           bool savedOk = obs3D->confidenceImage.saveToFile(outDir + fileName);
           ASSERT_(savedOk);
 
@@ -282,7 +366,10 @@ DECLARE_OP_FUNCTION(op_externalize)
         }
         else if (obs3D->hasPoints3D)
         {
-          const string fileName = "3DCAM_"s + label_time + "_3D.bin"s;
+          // (points3D_convertToExternalStorage() sets the extension from EXTERNALS_AS_TEXT)
+          const string fileName =
+              "3DCAM_"s + label_time + (m_external_txt ? "_3D.txt"s : "_3D.bin"s);
+          checkNewOutputFile(fileName);
           obs3D->points3D_convertToExternalStorage(fileName, outDir);
           entries_converted++;
         }
@@ -300,7 +387,10 @@ DECLARE_OP_FUNCTION(op_externalize)
         }
         else if (obs3D->hasRangeImage)
         {
-          const string fileName = "3DCAM_"s + label_time + "_RANGES.bin"s;
+          // (rangeImage_convertToExternalStorage() sets the extension from EXTERNALS_AS_TEXT)
+          const string fileName =
+              "3DCAM_"s + label_time + (m_external_txt ? "_RANGES.txt"s : "_RANGES.bin"s);
+          checkNewOutputFile(fileName);
           obs3D->rangeImage_convertToExternalStorage(fileName, outDir);
           entries_converted++;
         }

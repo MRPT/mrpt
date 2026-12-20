@@ -529,6 +529,37 @@ TEST(CVoxelMapRGB, Insert3DScanColorsFromIntensityImage)
   }
 }
 
+// The color of each voxel is the average of all its observations: it must not
+// drift when the same color is observed many times.
+TEST(CVoxelMapRGB, Insert3DScanColorAverageDoesNotDrift)
+{
+  auto obs = makeRangeImageScan();
+  obs.cameraParamsIntensity = obs.cameraParams;
+  const mrpt::img::TColor color(10, 20, 30);
+  obs.hasIntensityImage = true;
+  obs.intensityImage = mrpt::img::CImage(8, 8, mrpt::img::CH_RGB);
+  obs.intensityImage.filledRectangle({0, 0}, {7, 7}, color);
+
+  CVoxelMapRGB m(0.1);
+  for (int k = 0; k < 50; k++)
+  {
+    ASSERT_TRUE(m.insertObservation(obs));
+  }
+
+  mrpt::viz::COctoMapVoxels gl;
+  gl.setVisualizationMode(mrpt::viz::COctoMapVoxels::COLOR_FROM_RGB_DATA);
+  m.getAsOctoMapVoxels(gl);
+  const size_t n = gl.getVoxelCount(mrpt::viz::VOXEL_SET_OCCUPIED);
+  ASSERT_GT(n, 0U);
+  for (size_t i = 0; i < n; i++)
+  {
+    const auto& c = gl.getVoxel(mrpt::viz::VOXEL_SET_OCCUPIED, i).color;
+    EXPECT_EQ(c.R, color.R) << "voxel " << i;
+    EXPECT_EQ(c.G, color.G) << "voxel " << i;
+    EXPECT_EQ(c.B, color.B) << "voxel " << i;
+  }
+}
+
 TEST(CVoxelMapRGB, Insert3DScanWithPointsOnly)
 {
   mrpt::obs::CObservation3DRangeScan obs;
@@ -541,6 +572,9 @@ TEST(CVoxelMapRGB, Insert3DScanWithPointsOnly)
   obs.points3D_idxs_y = {0, 0, 0};
 
   CVoxelMapRGB m(0.1);
+  // Only the end points (the rays are aligned: the second one would free the
+  // first end point):
+  m.insertionOptions.ray_trace_free_space = false;
   const mrpt::poses::CPose3D robotPose(10.0, 0, 0, 0, 0, 0);
   ASSERT_TRUE(m.insertObservation(obs, robotPose));
 
@@ -557,6 +591,51 @@ TEST(CVoxelMapRGB, Insert3DScanWithPointsOnly)
       minDist = std::min(minDist, (p - mrpt::math::TPoint3D(x, 0, 1.0)).norm());
     }
     EXPECT_LT(minDist, 0.2) << "x=" << x;
+  }
+}
+
+// 3D scans, with or without colors, follow ray_trace_free_space as other observations:
+TEST(CVoxelMapRGB, Insert3DScanRayTracesFreeSpace)
+{
+  mrpt::obs::CObservation3DRangeScan pointsOnly;
+  pointsOnly.hasPoints3D = true;
+  pointsOnly.points3D_x = {2.0f};
+  pointsOnly.points3D_y = {0.0f};
+  pointsOnly.points3D_z = {0.0f};
+  pointsOnly.points3D_idxs_x = {0};
+  pointsOnly.points3D_idxs_y = {0};
+
+  auto colored = makeRangeImageScan();  // depth: 2.0 m
+  colored.cameraParamsIntensity = colored.cameraParams;
+  colored.hasIntensityImage = true;
+  colored.intensityImage = mrpt::img::CImage(8, 8, mrpt::img::CH_RGB);
+  colored.intensityImage.filledRectangle({0, 0}, {7, 7}, mrpt::img::TColor(10, 20, 30));
+
+  for (const auto* obs : {&pointsOnly, &colored})
+  {
+    const bool isColored = obs == &colored;
+    for (const bool rayTrace : {true, false})
+    {
+      CVoxelMapRGB m(0.1);
+      m.insertionOptions.ray_trace_free_space = rayTrace;
+      ASSERT_TRUE(m.insertObservation(*obs));
+
+      // The ray end voxel (+X is forward in the colored scan too):
+      double prob = 0;
+      ASSERT_TRUE(m.getPointOccupancy(2.05, 0.0, 0.0, prob)) << "colored=" << isColored;
+      EXPECT_GT(prob, 0.5);
+
+      // A voxel halfway:
+      if (rayTrace)
+      {
+        ASSERT_TRUE(m.getPointOccupancy(1.05, 0.0, 0.0, prob)) << "colored=" << isColored;
+        EXPECT_LT(prob, 0.5);
+      }
+      else
+      {
+        EXPECT_FALSE(m.getPointOccupancy(1.05, 0.0, 0.0, prob)) << "colored=" << isColored;
+      }
+    }
   }
 }
 

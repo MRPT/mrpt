@@ -38,10 +38,11 @@ for MRPT 3 users (see \ref mrpt_math_vectors_matrices_grp for details):
 
 - `mrpt::math::CMatrixDynamic<T>` and `mrpt::math::CMatrixFixed<T,R,C>` are
   thin containers, not Eigen classes, which keeps Eigen out of most MRPT
-  headers. Those with `float` or `double` elements can be serialized with
-  `mrpt::serialization::CArchive`: fixed-size ones directly
-  (`<mrpt/math/matrix_serialization.h>`), and dynamic ones through the
-  `CSerializable` wrappers mrpt::math::CMatrixD and mrpt::math::CMatrixF.
+  headers. They can be serialized with `mrpt::serialization::CArchive`:
+  fixed-size ones directly (`<mrpt/math/matrix_serialization.h>`; `float`,
+  `double` or integer elements), and dynamic ones (`float` or `double`)
+  through the `CSerializable` wrappers mrpt::math::CMatrixD and
+  mrpt::math::CMatrixF.
 - Use `.asEigen()` on any MRPT matrix to get an `Eigen::Map` view, for use with
   Eigen algorithms (decompositions, solvers, etc.). This requires
   `#include <Eigen/Dense>` and linking your target against `Eigen3::Eigen`,

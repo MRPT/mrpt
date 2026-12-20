@@ -342,7 +342,8 @@ These are the supported arguments and operations:
 
 
     --externalize
-      Op: convert to external storage.
+      Op: convert to external storage. Files that are already external are
+      copied into the new <output>_Images directory.
 
       Requires: -o (or --output)
 

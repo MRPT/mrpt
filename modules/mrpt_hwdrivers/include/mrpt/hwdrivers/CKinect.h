@@ -144,6 +144,12 @@ namespace mrpt::hwdrivers
  * obs3D.unprojectInto(pntsMap);
  * \endcode
  *
+ *   This requires the depth (range) image in the observation, i.e.
+ *`grab_depth=true` (the default): unprojectInto() returns an empty cloud
+ *otherwise. With `grab_depth=false` and `grab_3D_points=true`, the observation
+ *only has the 3D points computed by the driver (`obs3D.points3D_x`,
+ *`points3D_y`, `points3D_z`, without colors), which can be used instead.
+ *
  *   Then the point cloud can be converted into an OpenGL object for
  *rendering with:
  *

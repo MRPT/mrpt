@@ -41,10 +41,16 @@ void COccupancyGridMap3D::TInsertionOptions::loadFromConfigFile(
   MRPT_LOAD_CONFIG_VAR(maxOccupancyUpdateCertainty, float, iniFile, section);
   MRPT_LOAD_CONFIG_VAR(maxFreenessUpdateCertainty, float, iniFile, section);
   {
-    int _tmp = iniFile.read_int(section, "decimation", decimation);
-    decimation = static_cast<uint16_t>(_tmp);
+    const int dec = iniFile.read_int(section, "decimation", decimation);
+    ASSERTMSG_(dec >= 1 && dec <= 0xffff, "'decimation' must be in the range [1, 65535]");
+    decimation = static_cast<uint16_t>(dec);
   }
-  MRPT_LOAD_CONFIG_VAR_CAST(decimation_3d_range, int, uint16_t, iniFile, section);
+  {
+    // It is used as the 8-bit decimation of range image projections:
+    const int dec = iniFile.read_int(section, "decimation_3d_range", decimation_3d_range);
+    ASSERTMSG_(dec >= 1 && dec <= 255, "'decimation_3d_range' must be in the range [1, 255]");
+    decimation_3d_range = static_cast<uint16_t>(dec);
+  }
   MRPT_LOAD_CONFIG_VAR(raytraceEmptyCells, bool, iniFile, section);
 }
 

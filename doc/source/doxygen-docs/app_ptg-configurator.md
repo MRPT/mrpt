@@ -42,10 +42,10 @@ paths, and the tabs (right) the TP-Space and the plots of the selected path.
   prefixed with `PTG<index>_` (e.g. `PTG0_num_paths`), in the section given
   with `-s`, as in the navigator config files. The robot shape is read from
   the PTG keys too: `shape_x0`, `shape_y0`, `shape_x1`, ... (polygonal robots)
-  or `robot_radius` (`CPTG_Holo_Blend`). Without them, the PTG keeps its
-  current shape: the default one after picking the PTG class, or the last
-  loaded one (pick the class again to restore the default).
-- **Initialize PTG**: (re)builds the PTG from the parameters in the text box.
+  or `robot_radius` (`CPTG_Holo_Blend`).
+- **Initialize PTG**: (re)builds the PTG from the parameters in the text box,
+  starting from the PTG defaults: missing parameters (e.g. the robot shape)
+  take their default values.
 - **Load Plugin**: load a library with additional PTG classes.
 - **Draw robot shape**, **Dist. btw. robot shapes**: draw the robot shape
   along the paths in the workspace view.
@@ -64,6 +64,8 @@ paths, and the tabs (right) the TP-Space and the plots of the selected path.
     heading, along the selected path and its maximum for each path.
   - **Robot path** and **Robot velocity components**: x, y, heading and
     traversed distance, and the velocities, of the selected path over time.
+  - **VelCmds@t=0**: each component of the velocity command issued at t=0,
+    for all the paths (versus the path index).
 - **File** menu: export the selected path (and the PTG parameters) to a
   MATLAB/Octave `.m` file.
 

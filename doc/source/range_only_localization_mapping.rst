@@ -487,9 +487,10 @@ While the robot does not move, ranges carry no information about its heading
 (see section 1), yet each resampling step discards heading hypotheses at
 random, and an odometry with little heading noise cannot recover them later.
 Global localization may thus converge to a wrong heading, which then shows up
-as a rotated path. This usually happens in the example above, whose simulated
-odometry is very accurate. More particles make it less likely, and a prior on
-the heading avoids it.
+as a rotated path. To make it unlikely, the example above, whose simulated
+odometry is very accurate, uses many particles (``particles_count=100000``)
+with a fixed sample size (``adaptiveSampleSize=0``), initially spread over the
+area of the beacons only. A prior on the heading avoids it.
 
 The application processes datasets offline. For online localization, use its
 underlying class `mrpt::apps::MonteCarloLocalization_Base <class_mrpt_apps_MonteCarloLocalization_Base.html>`_

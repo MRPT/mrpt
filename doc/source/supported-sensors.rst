@@ -44,8 +44,7 @@ view, with
 `mrpt::hwdrivers::COpenNI2_RGBD360 <class_mrpt_hwdrivers_COpenNI2_RGBD360.html>`__,
 which produces
 `mrpt::obs::CObservationRGBD360 <class_mrpt_obs_CObservationRGBD360.html>`__
-observations (currently, without the captured images: its ``getNextObservation()`` does not
-copy them into the returned observation).
+observations.
 See the example
 `hwdrivers_openni2_driver_demo <page_hwdrivers_openni2_driver_demo.html>`__.
 

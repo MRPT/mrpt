@@ -101,6 +101,7 @@ void COccupancyGridMap3D::insertPointCloud(
   const auto& zs = pts.getPointsBufferRef_z();
 
   const double maxDistanceInsertion = insertionOptions.maxDistanceInsertion;
+  ASSERT_GE_(insertionOptions.decimation, 1);
 
   // Process points one by one as rays:
   for (std::size_t idx = 0; idx < xs.size(); idx += insertionOptions.decimation)
@@ -117,8 +118,8 @@ void COccupancyGridMap3D::insertPointCloud(
     // Points beyond maxValidRange are not echoes:
     bool endIsOccupied = range <= static_cast<double>(maxValidRange);
 
-    // Long rays are truncated, and their end is not an obstacle:
-    if (range >= maxDistanceInsertion)
+    // Rays longer than the limit are truncated, and their end is not an obstacle:
+    if (range > maxDistanceInsertion)
     {
       pt = sensorPt + ray * (maxDistanceInsertion / range);
       endIsOccupied = false;
@@ -139,6 +140,8 @@ void COccupancyGridMap3D::internal_insertObservationScan3D(
   mrpt::maps::CSimplePointsMap pts;
   mrpt::obs::T3DPointsProjectionParams pp;
   pp.takeIntoAccountSensorPoseOnRobot = false;  // done below
+  ASSERT_GE_(insertionOptions.decimation_3d_range, 1);
+  ASSERT_LE_(insertionOptions.decimation_3d_range, 255);
   pp.decimation = static_cast<uint8_t>(insertionOptions.decimation_3d_range);
 
   const_cast<mrpt::obs::CObservation3DRangeScan&>(o).unprojectInto(pts, pp);

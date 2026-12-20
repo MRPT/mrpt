@@ -117,8 +117,14 @@ class PointCloudAdapter<pcl::PointCloud<pcl::PointXYZRGB>>
   }
   /** Get number of points */
   size_t size() const { return m_obj.points.size(); }
-  /** Set number of points (to uninitialized values) */
-  void resize(size_t N) { m_obj.points.resize(N); }
+  /** Set number of points (new points are white, at the origin) */
+  void resize(size_t N)
+  {
+    pcl::PointXYZRGB newPoint;
+    newPoint.x = newPoint.y = newPoint.z = 0;
+    newPoint.r = newPoint.g = newPoint.b = 255;
+    m_obj.points.resize(N, newPoint);
+  }
   /** Set height and width (for organized) */
   void setDimensions(size_t height, size_t width)
   {
@@ -135,14 +141,13 @@ class PointCloudAdapter<pcl::PointCloud<pcl::PointXYZRGB>>
     y = p.y;
     z = p.z;
   }
-  /** Set XYZ coordinates of i'th point */
+  /** Set XYZ coordinates of i'th point (its color is not modified) */
   void setPointXYZ(size_t idx, const coords_t x, const coords_t y, const coords_t z)
   {
     pcl::PointXYZRGB& p = m_obj.points[idx];
     p.x = x;
     p.y = y;
     p.z = z;
-    p.r = p.g = p.b = 255;
   }
 
   /** Set Invalid Point */
@@ -276,8 +281,15 @@ class PointCloudAdapter<pcl::PointCloud<pcl::PointXYZRGBA>>
   }
   /** Get number of points */
   size_t size() const { return m_obj.points.size(); }
-  /** Set number of points (to uninitialized values) */
-  void resize(size_t N) { m_obj.points.resize(N); }
+  /** Set number of points (new points are white, at the origin) */
+  void resize(size_t N)
+  {
+    pcl::PointXYZRGBA newPoint;
+    newPoint.x = newPoint.y = newPoint.z = 0;
+    newPoint.r = newPoint.g = newPoint.b = 255;
+    newPoint.a = 255;
+    m_obj.points.resize(N, newPoint);
+  }
   /** Set height and width (for organized) */
   void setDimensions(size_t height, size_t width)
   {
@@ -294,14 +306,13 @@ class PointCloudAdapter<pcl::PointCloud<pcl::PointXYZRGBA>>
     y = p.y;
     z = p.z;
   }
-  /** Set XYZ coordinates of i'th point */
+  /** Set XYZ coordinates of i'th point (its color is not modified) */
   void setPointXYZ(size_t idx, const coords_t x, const coords_t y, const coords_t z)
   {
     pcl::PointXYZRGBA& p = m_obj.points[idx];
     p.x = x;
     p.y = y;
     p.z = z;
-    p.r = p.g = p.b = 255;
   }
 
   /** Set Invalid Point */

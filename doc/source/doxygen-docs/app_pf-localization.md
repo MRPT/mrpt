@@ -52,7 +52,7 @@ file itself (see
   - `SHOW_PROGRESS_3D_REAL_TIME`, `SHOW_PROGRESS_3D_REAL_TIME_DELAY_MS`,
     `3DSceneFollowRobot`: live 3D view.
   - `3DSceneFrequency`: save a 3D scene and the particles every N steps
-    (default: 10; -1 to disable).
+    (default: 10; 0 or less to disable).
   - `SAVE_STATS_ONLY`: only save statistics, not particles nor 3D scenes.
   - `initial_odo_{x,y,phi}`: initial value of the accumulated odometry pose.
 - `[PF_options]`: particle filter algorithm, resampling method, KLD adaptive

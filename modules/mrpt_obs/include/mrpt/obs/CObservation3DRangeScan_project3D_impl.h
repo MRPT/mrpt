@@ -271,6 +271,10 @@ void unprojectInto(
       const auto& iimg = src_obs.intensityImage;
       const uint8_t* img_data = iimg.ptrLine<uint8_t>(0);
       const auto img_stride = iimg.getRowStride();
+      // Points rejected by onlyPointsWithIntensityColor are removed, so the
+      // kept ones are moved down to index `nOut` (organized clouds keep their
+      // size, with invalid points instead):
+      size_t nOut = 0;
       for (size_t i = 0; i < nPts; i++)
       {
         // projected pixel coordinates, in the
@@ -343,19 +347,41 @@ void unprojectInto(
           }
         }
 
+        if (!ptValid && !pp.MAKE_ORGANIZED)
+        {
+          continue;  // Remove this point
+        }
+        if (nOut != i)
+        {
+          float x = 0;
+          float y = 0;
+          float z = 0;
+          pca.getPointXYZ(i, x, y, z);
+          pca.setPointXYZ(nOut, x, y, z);
+          idxs_x[nOut] = idxs_x[i];
+          idxs_y[nOut] = idxs_y[i];
+        }
+
         if (ptValid)
         {
           // Set color:
-          pca.setPointRGBu8(i, pCol.R, pCol.G, pCol.B);
+          pca.setPointRGBu8(nOut, pCol.R, pCol.G, pCol.B);
         }
         else
         {
           // Ignore this point:
-          pca.setInvalidPoint(i);
+          pca.setInvalidPoint(nOut);
         }
-
+        nOut++;
       }  // end for each point
-    }    // end if src_obs has intensity image
+
+      if (nOut != nPts)
+      {
+        pca.resize(nOut);
+        idxs_x.resize(nOut);
+        idxs_y.resize(nOut);
+      }
+    }  // end if src_obs has intensity image
   }
   // ...
 
@@ -555,20 +581,18 @@ void do_project_3d_pointcloud_SSE2(
         }
         else
         {
-          // We have both: D>=Dmin and D<=Dmax conditions, with XOR to
-          // optionally invert the selection:
+          // We have both: D>=Dmin and D<=Dmax conditions (a zero limit
+          // means no limit), with XOR to optionally invert the selection
+          // only where both limits are given, as in TRangeImageFilter:
           const __m128 Dmin = _mm_load_ps(Dgt_ptr);
           const __m128 Dmax = _mm_load_ps(Dlt_ptr);
 
           const __m128 gt_mask = _mm_or_ps(_mm_cmpge_ps(D, Dmin), _mm_cmpeq_ps(Dmin, D_zeros));
           const __m128 lt_mask = _mm_or_ps(_mm_cmple_ps(D, Dmax), _mm_cmpeq_ps(Dmax, D_zeros));
-          // (D>=Dmin && D<=Dmax) & skip points at zero
-          valid_range_mask = _mm_and_ps(nz_mask, _mm_and_ps(gt_mask, lt_mask));
-          valid_range_mask = _mm_xor_ps(valid_range_mask, xormask);
-          // Add the case of D_min & D_max = 0 (no filtering)
-          valid_range_mask = _mm_or_ps(
-              valid_range_mask,
-              _mm_and_ps(_mm_cmpeq_ps(Dmin, D_zeros), _mm_cmpeq_ps(Dmax, D_zeros)));
+          const __m128 both_limits =
+              _mm_and_ps(_mm_cmpneq_ps(Dmin, D_zeros), _mm_cmpneq_ps(Dmax, D_zeros));
+          valid_range_mask =
+              _mm_xor_ps(_mm_and_ps(gt_mask, lt_mask), _mm_and_ps(xormask, both_limits));
           // Finally, ensure no invalid ranges get thru:
           valid_range_mask = _mm_and_ps(valid_range_mask, nz_mask);
         }

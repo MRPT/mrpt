@@ -87,3 +87,15 @@ TEST(Matrices, SerializeCMatrixFixedInteger)
   CMatrixFixed<uint32_t, 4, 1> wrong;
   EXPECT_THROW(arch >> wrong, std::exception);
 }
+
+TEST(Matrices, SerializeCMatrixFixedIntegerTruncatedPayload)
+{
+  // A valid 1x4 header, but only one of the four elements:
+  mrpt::io::CMemoryStream membuf;
+  auto arch = mrpt::serialization::archiveFrom(membuf);
+  arch.WriteAs<uint32_t>(1).WriteAs<uint32_t>(4).WriteAs<uint32_t>(7);
+
+  membuf.Seek(0);
+  CMatrixFixed<uint32_t, 1, 4> m;
+  EXPECT_THROW(arch >> m, std::exception);
+}

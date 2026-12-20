@@ -364,8 +364,9 @@ controls the output:
    * - ``onlyPointsWithIntensityColor``
      - ``false``
      - If ``true``, points that do not project into the intensity image are
-       marked as invalid (set to :math:`(0,0,0)`, not removed) instead of being
-       colored white. Only applies to point clouds with colors.
+       removed, instead of being colored white (with ``MAKE_ORGANIZED``, they
+       are marked as invalid instead). Only applies to point clouds with
+       colors.
    * - ``layer``
      - empty
      - The name of an entry in ``rangeImageOtherLayers`` to unproject instead
@@ -396,7 +397,7 @@ discarded.
      - ``true``
      - If both masks are given: ``true`` keeps points whose range is between
        both limits; ``false`` keeps those outside. A range equal to a limit
-       counts as within the limits, except in the SSE2 code (``USE_SSE2``).
+       counts as within the limits.
    * - ``mark_invalid_ranges``
      - ``false``
      - If ``true``, the pixels that do not pass the filter are set to ``0``
@@ -426,10 +427,7 @@ For example, to keep only the points between two ranges, both included:
      fp.rangeMask_min = &minMask;
      fp.rangeMask_max = &maxMask;
 
-     mrpt::obs::T3DPointsProjectionParams pp;
-     pp.USE_SSE2 = false;  // the SSE2 code excludes ranges equal to a limit
-
-     obs.unprojectInto(out, pp, fp);
+     obs.unprojectInto(out, mrpt::obs::T3DPointsProjectionParams(), fp);
    }
 
 5. Generating point clouds
@@ -445,17 +443,9 @@ lost. Colors are only computed if the container can store them.
 After each call, ``points3D_idxs_x[i]`` and ``points3D_idxs_y[i]`` of the
 observation hold the column and row of the depth pixel of the ``i``-th output
 point (if ``MAKE_ORGANIZED`` is not set), which is handy to map points back to
-image pixels.
-
-.. note::
-
-   When the target is another container, ``points3D_x``, ``points3D_y`` and
-   ``points3D_z`` of the observation are resized to the number of pixels (or
-   blocks, with ``decimation``), while the index arrays above are resized to
-   the number of output points.
-   If the observation already holds a point cloud (``hasPoints3D``), this
-   leaves it inconsistent (e.g. serializing it fails): unproject a copy of the
-   observation instead.
+image pixels. When the target is another container and the observation already
+holds its own point cloud (``hasPoints3D``), its points and index arrays are
+left unchanged instead.
 
 5.1. Into the observation itself
 ----------------------------------
@@ -545,12 +535,8 @@ colored points:
      return m;
    }
 
-   void toPointsMaps(const CObservation3DRangeScan& obsIn)
+   void toPointsMaps(CObservation3DRangeScan& obs)
    {
-     // Unprojecting into another container may modify the observation's own
-     // point arrays (see the note above), so work on a copy:
-     CObservation3DRangeScan obs = obsIn;
-
      T3DPointsProjectionParams pp;
      pp.takeIntoAccountSensorPoseOnRobot = true;  // in the robot frame
 
@@ -665,8 +651,9 @@ default, their height). It is what :ref:`app_RawLogViewer` uses.
 -----------------------
 
 The header ``<mrpt/maps/PCL_adapters.h>``, which requires the PCL headers in
-the include path, lets ``unprojectInto()`` write ``pcl::PointCloud<pcl::PointXYZRGBA>``
-clouds. For XYZ clouds, go through a points map and
+the include path, lets ``unprojectInto()`` write ``pcl::PointCloud<pcl::PointXYZ>``,
+``pcl::PointCloud<pcl::PointXYZRGB>`` and ``pcl::PointCloud<pcl::PointXYZRGBA>``
+clouds. A points map can also be converted with
 ``CPointsMap::getPCLPointCloud()``. If PCL headers are included before MRPT
 ones, ``CPointsMap::savePCDFile()`` is available too:
 
@@ -688,11 +675,13 @@ ones, ``CPointsMap::savePCDFile()`` is available too:
      pp.MAKE_ORGANIZED = true;
      obs.unprojectInto(cloudRGBA, pp);
 
-     // XYZ cloud, through a points map:
+     // Unorganized XYZ cloud:
+     pcl::PointCloud<pcl::PointXYZ> cloudXYZ;
+     obs.unprojectInto(cloudXYZ);
+
+     // Through a points map:
      mrpt::maps::CSimplePointsMap pts;
      obs.unprojectInto(pts);
-     pcl::PointCloud<pcl::PointXYZ> cloudXYZ;
-     pts.getPCLPointCloud(cloudXYZ);
      // ...or save it as a PCD file:
      if (!pts.savePCDFile("cloud.pcd"))
      {

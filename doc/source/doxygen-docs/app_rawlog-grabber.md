@@ -41,13 +41,11 @@ CCameraSensor with `grabber_type=kinect` or `openni2`) embed their images in
 the rawlog file; use
 `rawlog-edit --externalize` afterwards to move them out (see
 [Grabbing your own RGBD camera datasets](tutorial-grabbing-3dcamera-dataset.html)).
-`--externalize` leaves images that are already external untouched, without
-copying them into the new `<output>_Images` directory: for a recording that
-mixes both kinds, copy the files of the original `_Images` directory into the
-new one too, without overwriting the files that `--externalize` generated (if
-two files have the same name, one of them must be renamed and its reference in
-the rawlog updated). Stereo cameras grabbed with `grabber_type=image_dir`
-currently store observations whose right image is not saved, and
+`--externalize` also copies the files that are already external (with
+relative paths) into the new `<output>_Images` directory, so a recording that
+mixes both kinds can be converted in one step. It stops if one of them is
+missing, or if two files would get the same name. Stereo cameras grabbed with
+`grabber_type=image_dir` currently store observations whose right image is not saved, and
 `--externalize` stops on them: keep and use the original recording in that
 case.
 

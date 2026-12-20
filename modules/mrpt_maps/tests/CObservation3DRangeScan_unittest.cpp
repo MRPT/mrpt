@@ -275,6 +275,105 @@ TEST(CObservation3DRangeScan, Project3D_filterLimitsAreInclusive)
   }
 }
 
+// Where only one of the two limits is given (the other one is zero), it applies as such,
+// regardless of rangeCheckBetween, and with or without SSE2.
+TEST(CObservation3DRangeScan, Project3D_filterOneLimitPerPixel)
+{
+  for (int i = 0; i < 8; i++)  // test all combinations of flags
+  {
+    mrpt::obs::T3DPointsProjectionParams pp;
+    mrpt::obs::CObservation3DRangeScan o;
+    fillSampleObs(o, pp, i);
+
+    // Rows 12 to 15 have ranges of 12 to 15 m (with 3 to 6 points):
+    mrpt::math::CMatrixF fMin(TEST_RANGEIMG_HEIGHT, TEST_RANGEIMG_WIDTH);
+    mrpt::math::CMatrixF fMax(TEST_RANGEIMG_HEIGHT, TEST_RANGEIMG_WIDTH);
+    for (unsigned int c = 0; c < TEST_RANGEIMG_WIDTH; c++)
+    {
+      fMax(12, c) = o.rangeImage(12, 12) * o.rangeUnits;  // pass: equal to the range
+      fMax(13, c) = 12.5f;                                // reject
+      fMin(14, c) = 14.5f;                                // reject
+      fMin(15, c) = o.rangeImage(15, 15) * o.rangeUnits;  // pass: equal to the range
+    }
+
+    mrpt::obs::TRangeImageFilterParams fp;
+    fp.rangeMask_min = &fMin;
+    fp.rangeMask_max = &fMax;
+    fp.rangeCheckBetween = (i & 4) != 0;
+    fp.mark_invalid_ranges = true;
+
+    mrpt::maps::CSimplePointsMap pts;
+    o.unprojectInto(pts, pp, fp);
+    EXPECT_EQ(pts.size(), 21U - 4U - 5U) << " testcase flags: i=" << i;
+
+    size_t nonZeroRanges = 0;
+    for (unsigned int r = 0; r < TEST_RANGEIMG_HEIGHT; r++)
+    {
+      for (unsigned int c = 0; c < TEST_RANGEIMG_WIDTH; c++)
+      {
+        if (o.rangeImage(r, c) != 0)
+        {
+          nonZeroRanges++;
+        }
+      }
+    }
+    EXPECT_EQ(nonZeroRanges, pts.size()) << " testcase flags: i=" << i;
+  }
+}
+
+// With onlyPointsWithIntensityColor, points out of the intensity image are not in the output
+// (and the pixel indices match the output points).
+TEST(CObservation3DRangeScan, Project3D_onlyPointsWithIntensityColor)
+{
+  for (int i = 0; i < 4; i++)  // test all combinations of flags
+  {
+    for (const bool organized : {false, true})
+    {
+      mrpt::obs::T3DPointsProjectionParams pp;
+      mrpt::obs::CObservation3DRangeScan o;
+      fillSampleObs(o, pp, i);
+      pp.onlyPointsWithIntensityColor = true;
+      pp.MAKE_ORGANIZED = organized;
+
+      // Same camera, but the intensity image only covers the top-left quarter, so only the
+      // points of rows 10 and 11 project into it:
+      o.cameraParamsIntensity = o.cameraParams;
+      o.hasIntensityImage = true;
+      o.intensityImage =
+          mrpt::img::CImage(TEST_RANGEIMG_WIDTH / 2, TEST_RANGEIMG_HEIGHT / 2, mrpt::img::CH_RGB);
+      o.intensityImage.filledRectangle(
+          {0, 0}, {TEST_RANGEIMG_WIDTH / 2 - 1, TEST_RANGEIMG_HEIGHT / 2 - 1},
+          mrpt::img::TColor(10, 20, 30));
+
+      using P = mrpt::maps::CPointsMap;
+      mrpt::maps::CGenericPointsMap pts;
+      pts.registerField_uint8(P::POINT_FIELD_COLOR_Ru8);
+      pts.registerField_uint8(P::POINT_FIELD_COLOR_Gu8);
+      pts.registerField_uint8(P::POINT_FIELD_COLOR_Bu8);
+      o.unprojectInto(pts, pp);
+
+      if (organized)
+      {
+        EXPECT_EQ(pts.size(), TEST_RANGEIMG_WIDTH * TEST_RANGEIMG_HEIGHT) << " i=" << i;
+        continue;
+      }
+      ASSERT_EQ(pts.size(), 3U) << " i=" << i;
+      ASSERT_EQ(o.points3D_idxs_x.size(), pts.size());
+      ASSERT_EQ(o.points3D_idxs_y.size(), pts.size());
+      for (size_t k = 0; k < pts.size(); k++)
+      {
+        // In front of the sensor, with the color of the image:
+        mrpt::math::TPoint3D pt;
+        pts.getPoint(k, pt);
+        EXPECT_GT(pt.x, 9.0) << " i=" << i << " k=" << k;
+        EXPECT_LT(o.points3D_idxs_y[k], 12U);
+        EXPECT_LT(o.points3D_idxs_x[k], 16U);
+        EXPECT_EQ(pts.getPointField_uint8(k, P::POINT_FIELD_COLOR_Gu8), 20);
+      }
+    }
+  }
+}
+
 // mark_invalid_ranges must clear all filtered-out pixels, with or without SSE2.
 TEST(CObservation3DRangeScan, Project3D_markInvalidRanges)
 {

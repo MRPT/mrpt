@@ -43,6 +43,14 @@ TEST(CConfigFileMemory, commentAfterAnEmptyValueIsNotTheValue)
   EXPECT_EQ(cfg3.read_string("s", "key", "def"), "");
 }
 
+TEST(CConfigFileMemory, defaultValueOfMissingKeyIsReturnedAsIs)
+{
+  const mrpt::config::CConfigFileMemory cfg("[s]\nkey = 1\n");
+  EXPECT_EQ(cfg.read_string("s", "path", "//server/share"), "//server/share");
+  EXPECT_EQ(cfg.read_string("s", "path", "a // b"), "a // b");
+  EXPECT_EQ(cfg.read_string("other", "key", "//x"), "//x");
+}
+
 TEST(CConfigFileMemory, Sections)
 {
   mrpt::config::CConfigFileMemory second;

@@ -78,6 +78,14 @@ DECLARE_OP_FUNCTION(op_deexternalize)
         }
         else
           entries_skipped++;
+
+        if (obsSt->hasImageDisparity && obsSt->imageDisparity.isExternallyStored())
+        {
+          bool loadOk = obsSt->imageDisparity.loadFromFile(
+              obsSt->imageDisparity.getExternalStorageFileAbsolutePath());
+          ASSERT_(loadOk);
+          entries_converted++;
+        }
       }
       else if (IS_CLASS(*obs, CObservationImage))
       {
