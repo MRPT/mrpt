@@ -1,61 +1,32 @@
 .. _tutorial-icp-rawlogviewer:
 
 ===================================================================
-Using the ScanMatching (ICP) module in RawLogViewer
+Experimenting with ICP (formerly in RawLogViewer)
 ===================================================================
 
-.. note::
-    The ScanMatching (ICP) module was removed from RawLogViewer. This page is
-    kept for reference only: use `mp2p_icp <https://github.com/MOLAorg/mp2p_icp>`_
-    and the MOLA framework for ICP experiments.
+Older versions of `RawLogViewer <app_RawLogViewer.html>`_ had a "ScanMatching"
+module, to run `mrpt::slam::CICP <class_mrpt_slam_CICP.html>`_ between the
+point clouds of two observations of a dataset while changing the ICP
+parameters, with a step-by-step animation of the iterations. **This module does
+not exist in MRPT 3**, whose RawLogViewer focuses on inspecting datasets.
 
+Alternatives to experiment with ICP and its parameters:
 
-The "ScanMatching" module within `RawLogViewer <app_RawLogViewer.html>`_
-can be used to try the performance of the ICP algorithms as the parameters
-are changed, which is interesting to parameter tuning or just for
-didactic and teaching purposes.
+- :ref:`tutorial-icp-alignment`: the algorithms and all the parameters of
+  ``CICP``, with videos of the old module showing the effect of the threshold
+  distance on convergence, and the two kinds of 2D reference maps (point maps
+  and occupancy grids).
+- The examples `slam_icp_simple_example <page_slam_icp_simple_example.html>`_
+  (2D) and `slam_icp3d_simple_example <page_slam_icp3d_simple_example.html>`_
+  (3D), easy to modify to try other parameters or input data.
+- `icp-slam <page_app_icp-slam.html>`_, to build maps from a whole dataset
+  with ICP, with all the parameters in a configuration file.
+- The `mp2p_icp <https://github.com/MOLAorg/mp2p_icp>`_ library, for 3D ICP:
+  its ``icp-run`` tool aligns two point clouds with a given ICP pipeline, and
+  ``icp-log-viewer`` inspects the result and the correspondences of each
+  iteration.
 
-Basically, this module takes two sensory frames `mrpt::obs::CSensoryFrame <class_mrpt_obs_CSensoryFrame.html>`_
-or two single observations `mrpt::obs::CObservation <class_mrpt_obs_CObservation.html>`_,
-builds a pointcloud from each of them, and then run `mrpt::slam::CICP <class_mrpt_slam_CICP.html>`__
-on them.
-
-Experiments with videos
-~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Note that in the "animate" mode the execution of ICP is intentionally carried
-out more slowly to ease the step-by-step visualization, though the normal
-operation usually takes just a few milliseconds.
-
-In this first experiment we can see how the threshold value for the maximum
-distance for establishing a correspondence between the two maps strongly limits
-the attainable adjustment that the ICP algorithm can perform from the initial
-position: in a first trial, a threshold of 0.75m is not enough to lead the
-algorithm to convergence, but it does quickly by changing the threshold to 2.5m.
-
-.. raw:: html
-
-    <div style="position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; max-width: 100%; height: auto;">
-        <iframe src="https://www.youtube.com/embed/B_OAlxjDhEM" frameborder="0" allowfullscreen style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></iframe>
-    </div>
-
-|
-
-This second video demonstrates the two reference maps that our ICP
-implementation can handle: a map of points, or a grid map.
-In this later case, correspondences are established by matching laser
-points to occupied cells in the grid.
-
-.. raw:: html
-
-    <div style="position: relative; padding-bottom: 56.25%; height: 0; overflow: hidden; max-width: 100%; height: auto;">
-        <iframe src="https://www.youtube.com/embed/WbM8ri7Jk_w" frameborder="0" allowfullscreen style="position: absolute; top: 0; left: 0; width: 100%; height: 100%;"></iframe>
-    </div>
-
-    |
-
-
-Finally, this video shows ICP for two Velodyne VLP16 scans:
+This video shows the old module aligning two Velodyne VLP-16 3D scans:
 
 .. raw:: html
 

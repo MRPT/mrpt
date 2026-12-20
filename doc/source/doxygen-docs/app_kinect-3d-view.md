@@ -24,7 +24,8 @@ are used. The file has these sections (see mrpt::hwdrivers::CKinect):
 - `[KINECT_LEFT]`: calibration of the depth camera.
 - `[KINECT_RIGHT]`: calibration of the RGB camera.
 - `[KINECT_LEFT2RIGHT_POSE]`: pose of the RGB camera relative to the depth
-  camera, as `pose_quaternion = [x y z qr qx qy qz]`.
+  camera, as `pose_quaternion = [x y z qr qx qy qz]`, with the optical axes
+  convention for both cameras (+Z forward, +X right, +Y down).
 
 If the file exists, `[KINECT_LEFT]` and `[KINECT_RIGHT]` are required, each with
 at least `resolution`, `fx`, `fy`, `cx`, `cy` and `dist`. If a section is
@@ -61,6 +62,8 @@ A video of an older version of the program:
 
 - [Supported sensors](supported-sensors.html)
 - [Grabbing your own RGB-D datasets](tutorial-grabbing-3dcamera-dataset.html)
+- [3D point clouds from RGB-D observations](tutorial-rgbd-point-clouds.html):
+  the meaning of the calibration parameters, and how point clouds are built.
 - [rawlog-grabber](page_app_rawlog-grabber.html), to record Kinect data
   together with other sensors.
 - mrpt::hwdrivers::CKinect, mrpt::obs::CObservation3DRangeScan

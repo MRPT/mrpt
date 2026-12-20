@@ -52,18 +52,28 @@ recommend the following online resources:
 Papers and books
 ====================
 
-- The current must-read SLAM survey paper (2020-2021):
+- A must-read SLAM survey paper:
   Cadena, C., Carlone, L., Carrillo, H., Latif, Y., Scaramuzza, D., Neira, J., ... & Leonard, J. J. (2016).
   Past, present, and future of simultaneous localization and mapping: Toward the robust-perception age.
-  IEEE Transactions on robotics, 32(6), 1309-1332. (`PDF <https://marinerobotics.mit.edu/sites/default/files/slam%20survey.pdf>`__)
+  IEEE Transactions on Robotics, 32(6), 1309-1332. (`PDF <https://marinerobotics.mit.edu/sites/default/files/slam%20survey.pdf>`__)
 
 - Our SLAM book, for those who want a rigorous treatment of all probabilistic equations in modern mobile robotics (~2012):
   `“Simultaneous Localization and Mapping for Mobile Robots: Introduction and Methods” <https://www.mrpt.org/slam_book_2012/>`_ (Fernández-Madrigal, J.A. and Blanco, J.L., 2012).
 
 - About EKF-based SLAM with landmark maps (the trend between 1999 and ~2010, outdated nowadays):
 
-  - Hugh Durrant-Whyte & Tim Bailey. “Simultaneous Localisation and Mapping (SLAM): Part I The Essential Algorithms“, (2006) (`PDF <http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.128.4195&rep=rep1&type=pdf>`__)
+  - Hugh Durrant-Whyte & Tim Bailey. “Simultaneous localization and mapping: part I”,
+    IEEE Robotics & Automation Magazine, 13(2), 99-110, 2006
+    (`DOI <https://doi.org/10.1109/MRA.2006.1638022>`__)
 
-  - Tim Bailey & Hugh Durrant-Whyte and . “Simultaneous Localisation and Mapping (SLAM): Part II State of the Art“, (2006) (`PDF <http://citeseerx.ist.psu.edu/viewdoc/download?doi=10.1.1.108.4153&rep=rep1&type=pdf>`__)
+  - Tim Bailey & Hugh Durrant-Whyte. “Simultaneous localization and mapping (SLAM): part II”,
+    IEEE Robotics & Automation Magazine, 13(3), 108-117, 2006
+    (`DOI <https://doi.org/10.1109/MRA.2006.1678144>`__)
 
 - An excellent introductory/advanced book (for everything up to ~2005): `Probabilistic Robotics <https://mitpress.mit.edu/books/probabilistic-robotics>`_, by Sebastian Thrun, Wolfram Burgard and Dieter Fox.
+
+SLAM in MRPT
+====================
+
+For the SLAM and localization methods implemented in MRPT, and which one suits
+each sensor, see :ref:`tutorial-slam-algorithms`.

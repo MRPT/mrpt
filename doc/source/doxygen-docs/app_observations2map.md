@@ -73,6 +73,8 @@ with `::` replaced by `__`.
 
 # See also
 
-- \ref app_carmen2simplemap: creates simple maps from CARMEN logs.
-- \ref app_icp-slam, \ref app_rbpf-slam: SLAM apps that save simple maps.
+- \ref app_carmen2simplemap "carmen2simplemap": creates simple maps from CARMEN logs.
+- \ref app_icp-slam, \ref app_rbpf-slam "rbpf-slam": SLAM apps that save simple maps.
 - mrpt::maps::CMultiMetricMap, mrpt::maps::CSimpleMap.
+- [Occupancy grid maps](tutorial-occupancy-grids.html): the insertion options
+  of grid maps.

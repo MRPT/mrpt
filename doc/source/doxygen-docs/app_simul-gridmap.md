@@ -60,6 +60,7 @@ The output rawlog is in the "actions-sensory frames" format (see the
 
 # See also
 
-- \ref app_image2gridmap, \ref app_ros-map-yaml2mrpt: create grid maps.
-- \ref app_simul-beacons, \ref app_simul-landmarks: other dataset simulators.
-- mrpt::maps::COccupancyGridMap2D::laserScanSimulator().
+- \ref app_image2gridmap, \ref app_ros-map-yaml2mrpt "ros-map-yaml2mrpt": create grid maps.
+- \ref app_simul-beacons, \ref app_simul-landmarks "simul-landmarks": other dataset simulators.
+- mrpt::maps::COccupancyGridMap2D::laserScanSimulator(), and the
+  [Occupancy grid maps](tutorial-occupancy-grids.html) tutorial.

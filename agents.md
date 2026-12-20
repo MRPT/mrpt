@@ -55,7 +55,9 @@ mrpt_add_library(
   the first paragraph of `mrpt_examples_cpp/<name>/README.md` or the first
   docstring line of `mrpt_examples_py/<name>.py`; the optional thumbnail is
   `doc/source/images/<name>_screenshot.webp`; an optional `mrpt-example:` line
-  declares `requires=gui,hardware,dataset`, tags or a video.
+  declares `requires=gui,hardware,dataset`, tags or a video. READMEs are also
+  read on GitHub: link docs pages with absolute
+  `https://docs.mrpt.org/reference/latest/...` URLs.
 
 ## 2. C++ guidelines
 

@@ -1,136 +1,130 @@
 .. _tutorial_lib_layout:
 
 ############################
-MRPT libraries tree layout
+MRPT source tree layout
 ############################
 
 .. note::
-    This page describes the internal structure of MRPT sources, which is
-    intended for MRPT developers/contributors. More often, users will be
-    interested in writing their own programs that use MRPT, as described here:
+    This page describes how the MRPT sources are organized, for MRPT
+    contributors. To use MRPT from your own programs, see :ref:`mrpt_from_cmake`.
 
-    :ref:`mrpt_from_cmake`
 .. contents:: :local:
 
 
-1. Tree overview
-----------------
+1. Top-level directories
+-------------------------
 
-The MRPT source tree looks like this:
+- ``modules/``: the C++ libraries, one directory per module, named ``mrpt_<name>``
+  (for example, ``mrpt_poses``). Each one is an independent CMake project and
+  ROS 2 package (with its own ``package.xml``), built with
+  `colcon <https://colcon.readthedocs.io/>`_. Two of them are special:
 
--  MRPT
+  - ``mrpt_common``: the CMake functions shared by all modules
+    (``mrpt_add_library()``, ``mrpt_add_executable()``, ``mrpt_add_test()``...),
+    and the common sources of the unit tests.
+  - ``mrpt_data``: configuration files, small datasets and test data.
 
-   -  apps: \ *Applications*
-   -  libs: \ *C++ libraries*
+- ``apps/``: the applications, in two packages: ``mrpt_apps_cli`` (command-line
+  tools) and ``mrpt_apps_gui``, with one subdirectory per application.
+- ``mrpt_examples_cpp/`` and ``mrpt_examples_py/``: the C++ and Python examples.
+  They also generate the docs galleries (:ref:`examples`, :ref:`python_examples`).
+- ``doc/``: this documentation (Sphinx, with the C++ API extracted by Doxygen).
+- ``3rdparty/``: embedded third-party code (googletest, libfreenect, RPLidar SDK...).
+- ``packaging/``: release and Python wheel scripts. ``share/``: desktop
+  integration files (application launchers, MIME types, icons).
+- ``scripts/``: maintenance scripts.
 
-      -  ...
+To build only some modules and their dependencies, from the repository root:
 
-The part of interest here is the "libs" directory, where there are a
-number of **libraries** or **modules**, all with a common structure, which is
-described here.
+.. code-block:: bash
 
-2. Name
--------
+  colcon build --packages-up-to mrpt_<name>
+  source install/setup.bash
 
-The name of all the libraries must be \ **"mrpt-<name>"**, where <name>
-is a lowercase word describing the module. Examples are "slam", "math",
-or "vision". Note that the directories under "MRPT/libs/" are named
-"<name>", \ **not** "mrpt-<name>", while the library itself to be
-generated after building will be mrpt-<name>.dll (or .so for UNIX
-systems).
 
-3. Tree outline
----------------
+2. Layout of a module
+----------------------
 
-Each "module" mrpt-<name> must have, at least, these files and
-directories:
+All modules follow the same structure; ``mrpt_topography`` is one of the simplest:
 
--  MRPT
+.. code-block:: text
 
-   -  libs: \ *C++ libraries*
+  modules/mrpt_<name>/
+  ├── CMakeLists.txt
+  ├── package.xml                  # ROS 2 / colcon package manifest
+  ├── CHANGELOG.rst                # generated from git commits at release time
+  ├── LICENSE
+  ├── include/mrpt/
+  │   ├── <name>.h                 # convenience header including the main public headers
+  │   └── <name>/                  # public headers: #include <mrpt/<name>/Foo.h>
+  │       └── registerAllClasses.h
+  ├── src/                         # implementation
+  │   └── registerAllClasses.cpp
+  ├── tests/                       # unit tests: *_unittest.cpp (C++), *_test.py (Python)
+  ├── python_bindings/             # pybind11 bindings, if the module has them
+  │   └── mrpt_<name>_py.cpp
+  └── python/mrpt/<name>/          # the Python package: __init__.py, type stubs (.pyi)
 
-      -  **name**
+Conventions:
 
-         -  src
+- The contents of a module live in the ``mrpt::<name>`` namespace.
+- ``registerAllClasses.cpp`` registers the module's serializable classes when the library is
+  loaded, so that objects can be read from a file without knowing their type in advance
+  (see :ref:`mrpt::serialization <doxid-group__mrpt__serialization__grp>`).
+- Source files named ``*_LIN.cpp`` are only built on Linux and macOS, and ``*_WIN.cpp``
+  ones only on Windows.
 
-            -  ``precomp_hdr.cpp``\ (*This file must only contain
-               a:* ``#include <mrpt/name.h>``)
-            -  registerAllClasses.cpp \ *(optional: used to register all
-               ```CSerializable`` <group_mrpt_serialization_grp.html>`__\ objects
-               so they can be de-serialized without knowing their type
-               in advance)*
-            -  *(the rest of source files)*
 
-         -  include
+3. The module ``CMakeLists.txt``
+---------------------------------
 
-            -  mrpt
-
-               -  **name**
-
-                  -  **link\_pragmas.h**
-                  -  *(the rest of include files)*
-
-               -  ``name.h`` (*this will be the precompiled
-                  header:* ``#include <mrpt/name.h>``)
-
-         -  CMakeLists.txt
-
-For template contents for each of the required files, please take a look
-at some of the simplest libraries, like ``mrpt-topography``
-under ``MRPT/libs/topography``. Note that this structure keeps the
-header files of each library separately, so the user of MRPT must
-specify the dependencies in his/her CMake configuration file, as
-described here: :ref:`mrpt_from_cmake`
-
-4. The *CMakeLists.txt* file
-------------------------------
-
-If there are no complex conditional compiling options or any other
-complications, declaring an MRPT library is as simple as writing just
-the following in its ``CMakeListst.txt`` file:
+Modules are declared with ``mrpt_add_library()``, which sets the C++ standard,
+compiler flags, exports, installation and the shared library version, and
+creates the unit test target. A typical file, simplified from ``mrpt_topography``:
 
 .. code-block:: cmake
 
-  #---------------------------------------------
-  # Macro declared in "DeclareMRPTLib.cmake":
-  #---------------------------------------------
-  define_mrpt_lib(
-  # Lib name
-  name
-  # Dependencies
-  mrpt-math
-  ....
+  cmake_minimum_required(VERSION 3.16)
+  project(mrpt_topography LANGUAGES C CXX)
+
+  find_package(mrpt_common REQUIRED)
+  find_package(mrpt_math REQUIRED)
+
+  mrpt_add_library(
+    TARGET ${PROJECT_NAME}
+    SOURCES
+      src/conversions.cpp
+      src/registerAllClasses.cpp
+      include/mrpt/topography/conversions.h
+      # ... the rest of the sources and public headers
+    UNIT_TEST_SOURCES
+      tests/conversions_unittest.cpp
+    PUBLIC_LINK_LIBRARIES
+      mrpt::mrpt_math
+    CMAKE_DEPENDENCIES
+      mrpt_math
   )
 
-Notice that files matching the patterns ``*_LIN.cpp`` and ``*_WIN.cpp`` are
-automatically ignored when building under Windows or Linux/MacOS, respectively.
-For the usage of more advanced features, please refer to DeclareMRPTLib.cmake or
-the scripts for the existing libraries.
+  # Python bindings and their test (only in modules with bindings):
+  mrpt_add_python_module(topography python_bindings/${PROJECT_NAME}_py.cpp)
+  mrpt_add_python_binding_test(topography
+    SCRIPT ${CMAKE_CURRENT_SOURCE_DIR}/tests/python_topography_test.py
+  )
 
-5. Unit testing
-------------------------------
-The MRPT CMake scripts automatically recognize those files under the src
-directory with the pattern ``*_unittest.cpp`` as files for unit testing.
-MRPT uses the Google’s gtest library to perform these tests.
+- ``PUBLIC_LINK_LIBRARIES`` lists the MRPT modules (or other targets) used in the public headers;
+  ``PRIVATE_LINK_LIBRARIES``, those used only in ``src/``.
+- ``CMAKE_DEPENDENCIES`` lists the packages that the module's exported CMake config file finds
+  for its users (usually, those of ``PUBLIC_LINK_LIBRARIES``), so that a single
+  ``find_package(mrpt_<name>)`` is enough in user code.
+- Do not hardcode compiler flags (such as ``-std=c++17`` or ``-fPIC``), shared library versions,
+  or ``install()`` rules for headers and libraries: ``mrpt_add_library()`` handles them.
 
-To see how to invoke the regular unit tests, or how to run them automatically
-under ``gdb`` or ``valgrind``, see: :ref:`unit_testing`.
-
-Note that the ``*_unittest.cpp`` files are not included in the "mrpt-<name>”
-library, but a new target ``test-<name>`` is automatically created which is
-invoked when doing ``make test`` or ``make test_legacy``.
-A typical content of a unit testing file is (see existing tests for more examples):
+For more options, see ``modules/mrpt_common/cmake/mrpt_cmake_functions.cmake`` or the
+``CMakeLists.txt`` of other modules.
 
 
-.. code-block:: cpp
+4. Unit tests
+--------------
 
-  #include <mrpt/slam.h>
-  #include <gtest/gtest.h>
-
-
-  TEST(MyTestCaseName, ThisTestName)
-  {
-  double err;
-  // Do whatever...
-  EXPECT_EQ(0, err ) << "Differences were found when checking ...\n";
-  }
+The files listed in ``UNIT_TEST_SOURCES`` are compiled into a separate executable,
+``test_mrpt_<name>``, using GoogleTest. See :ref:`unit_testing` for how to build and run them.

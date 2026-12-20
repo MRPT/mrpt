@@ -5,25 +5,28 @@
 If you prefer directly jumping to example code, see:
 
 - \ref opengl_objects_demo
-- \ref opengl_skybox_example
-- \ref opengl_normal_maps
 - \ref gui_display3D_example
+- \ref opengl_ssao_demo
+- \ref opengl_normal_maps
+- \ref opengl_skybox_example
+- \ref opengl_custom_shaders_demo
+- \ref opengl_offscreen_render_example
 - \ref gui_nanogui_demo
 
 # 2. MRPT Rendering Architecture
 
 ## 2.1 Two-module design: `mrpt_viz` and `mrpt_opengl`
 
-In MRPT 3.0, the 3D scene graph and the OpenGL rendering code live in two
+In MRPT 3, the 3D scene graph and the OpenGL rendering code live in two
 separate modules:
 
-- **mrpt_viz** (namespace `mrpt::viz`): Abstract scene graph. No OpenGL/GPU dependencies.
+- **mrpt_viz** (namespace `mrpt::viz`): abstract scene graph. No OpenGL/GPU dependencies.
 - **mrpt_opengl** (namespace `mrpt::opengl`): GPU rendering, shaders, textures, OpenGL calls.
 
 **mrpt_viz** defines all the visual primitives (CBox, CSphere, CGridPlaneXY,
 CPointCloud, etc.), the scene container (Scene), viewports (Viewport), and
-camera (CCamera). It has virtually no external dependencies beyond MRPT core
-libraries, making it usable on systems without GPU or OpenGL.
+camera (CCamera). It only depends on other MRPT libraries, so scenes can be
+built, saved and loaded on systems without a GPU or OpenGL.
 
 **mrpt_opengl** takes a `mrpt::viz::Scene` and renders it using OpenGL.
 It uses a "compiled scene" approach where abstract viz objects are translated
@@ -32,39 +35,43 @@ into GPU-side proxies that own the actual OpenGL buffers (VBOs, VAOs, textures).
 ## 2.2 Key class hierarchy (mrpt_viz)
 
 ```
-mrpt::viz::CVisualObject(base: pose, color, name, visibility, dirty flag)
- ├── VisualObjectParams_Triangles  (mixin: triangle buffer, lighting, cull face)
- ├── VisualObjectParams_TexturedTriangles (mixin: textured triangle buffer + texture image + normal and emissive maps)
- ├── VisualObjectParams_Lines (mixin: line buffer, line width, anti-aliasing)
- └── VisualObjectParams_Points(mixin: point buffer, point size)
+mrpt::viz::CVisualObject  (base: pose, color, name, visibility, change counters)
+ ├── VisualObjectParams_Triangles          (mixin: triangle buffer, lighting, cull face)
+ ├── VisualObjectParams_TexturedTriangles  (mixin: textured triangle buffer, texture image,
+ │                                          normal, emissive and detail maps)
+ ├── VisualObjectParams_Lines              (mixin: line buffer, line width, anti-aliasing)
+ └── VisualObjectParams_Points             (mixin: point buffer, point size)
 ```
 
 Concrete primitives inherit from CVisualObject and one or more of the
-`VisualObjectParams_*` mixins to declare which shader types they need.
+`VisualObjectParams_*` mixins to declare which kind of geometry they produce.
 For example:
-- `CGridPlaneXY` inherits `CVisualObject` + `VisualObjectParams_Lines` (lines only)
-- `CSphere` inherits `CVisualObject` + `VisualObjectParams_Triangles` (triangles only)
-- `CBox` inherits `CVisualObject` + `VisualObjectParams_Triangles` + `VisualObjectParams_Lines` (both: solid faces + wireframe edges)
+- `CGridPlaneXY` inherits `CVisualObject` + `VisualObjectParams_Lines` (lines only).
+- `CArrow` and `CCylinder` inherit `CVisualObject` + `VisualObjectParams_Triangles` (triangles only).
+- `CBox` and `CSphere` inherit `CVisualObject` + `VisualObjectParams_Triangles` +
+  `VisualObjectParams_Lines` (solid faces or wireframe).
+- `CMesh` and `CSetOfTexturedTriangles` inherit `VisualObjectParams_TexturedTriangles`.
 
 The scene graph is:
 ```
 Scene
- └── Viewport[]  ("main" always exists)
- ├── CCamera
- ├── TLightParameters
- └── CVisualObject[]  (the objects to render)
- └── CSetOfObjects  (recursive container)
+ └── Viewport[]              ("main" always exists)
+      ├── CCamera            (the viewport camera)
+      ├── TLightParameters   (lights, shadows, SSAO, fog)
+      └── CVisualObject[]    (the objects to render)
+           └── CSetOfObjects (recursive container)
 ```
 
 ## 2.3 Key class hierarchy (mrpt_opengl) and the Proxy pattern
 
 ```
-mrpt::opengl::RenderableProxy(base: compile, updateBuffers, render, requiredShaders)
- ├── PointsProxyBase→ renders VisualObjectParams_Points data
- ├── LinesProxyBase → renders VisualObjectParams_Lines data
- ├── TrianglesProxyBase  → renders VisualObjectParams_Triangles data
- │└── TexturedTrianglesProxyBase → adds texture support
- └── (Text3DProxy)  → internal: generates triangle geometry from CText3D
+mrpt::opengl::RenderableProxy  (base: compile, updateBuffers, render, requiredShaders)
+ ├── PointsProxyBase      → PointsProxy: renders VisualObjectParams_Points data
+ ├── LinesProxyBase       → LinesProxy: renders VisualObjectParams_Lines data
+ ├── TrianglesProxyBase   → TrianglesProxy: renders VisualObjectParams_Triangles data
+ │    ├── TexturedTrianglesProxyBase → TexturedTrianglesProxy: adds texture support
+ │    └── (Text3DProxy, Text2DLabelProxy): internal, triangle geometry of CText3D / CText
+ └── SkyBoxProxy          renders CSkyBox
 ```
 
 Each `RenderableProxy` owns the GPU resources (buffers, VAO) for one rendering
@@ -74,9 +81,9 @@ The overall rendering pipeline classes are:
 
 ```
 CompiledScene              manages all proxies, performs incremental updates
- ├── ShaderProgramManager   owns loaded shader programs
+ ├── ShaderProgramManager   owns the shader programs (shared by all viewports)
  └── CompiledViewport[]     one per viz::Viewport
-      ├── RenderableProxy[] organized by shader ID for batched rendering
+      ├── RenderableProxy[] the proxies of the viewport objects
       ├── TRenderMatrices   projection/view/model matrix state
       └── shadow maps       (optional) cascaded depth array of the sun, and
                             cube depth maps of point/spot lights
@@ -84,78 +91,113 @@ CompiledScene              manages all proxies, performs incremental updates
 
 ## 2.4 Rendering data flow
 
-The rendering pipeline has three phases:
+### Compilation and incremental updates
 
-### Phase 1: Scene compilation (`CompiledScene::compile()`)
-For each `CVisualObject` in the scene:
-1. Call `obj->updateBuffers()` - the viz object populates its internal CPU-side
-   data buffers (triangles, lines, points) from its geometric parameters.
-2. Create a `RenderableProxy` of the appropriate type based on the object's
-   `VisualObjectParams_*` mixin(s).
-3. Call `proxy->compile(obj)` - the proxy reads the viz object's CPU-side
-   buffers and uploads them to GPU (creates VBOs, VAOs).
-4. Store `proxy->m_modelMatrix` computed from the object's pose and parent
-   transforms.
+`CompiledScene::compile(scene)` keeps a reference to the scene and calls
+`CompiledScene::updateIfNeeded()`, which is also called before each frame by
+`CompiledScene::render()` (unless disabled with `setAutoUpdate(false)`):
 
-### Phase 2: Incremental updates (`CompiledScene::updateIfNeeded()`)
-Each frame, before rendering:
-1. **Cleanup**: Remove proxies whose source objects were deleted (detected via
-   `weak_ptr` expiration).
-2. **New objects**: Scan the source scene for objects not yet compiled;
-   compile them.
-3. **Dirty objects**: For each tracked object where `hasToUpdateBuffers()==true`:
-   - Call `obj->updateBuffers()` (viz side: regenerate CPU buffers)
-   - Call `proxy->updateBuffers(obj)` (opengl side: re-upload to GPU)
-   - Call `obj->clearChangedFlag()`
+1. The compiled viewports are synchronized with those of the scene (added or
+   removed viewports, camera, lights, clone and image-view modes). This is
+   always done, since it is cheap.
+2. If no viewport changed and `mrpt::viz::sceneChangeCount()` (a global
+   counter of changes to any object of any scene) is the same as in the last
+   update, nothing else is done: the scene graph is not traversed.
+3. Otherwise, the scene graph of each viewport is traversed. Each position of
+   an object in the graph has a node, which holds a `weak_ptr` to the object,
+   so objects removed from the scene are not kept alive by the renderer:
+   - Nodes of objects no longer in the scene release their proxies, and new
+     objects get new nodes.
+   - If the `transformVersion()` of the object (or the transform of a
+     parent) changed, the world (model) matrix, visibility and shadow casting
+     of the node are recomputed. No buffer is regenerated.
+   - Containers (`CSetOfObjects`) recurse into their children. Visible
+     `CLight` objects are collected as lights, in world coordinates.
+   - Other objects are compiled the first time they are visible:
+     `createProxiesByType()` creates one proxy per `VisualObjectParams_*`
+     mixin (see section 2.8), `obj->updateBuffersIfNeeded()` fills the
+     viz-side CPU buffers (triangles, lines, points) from the geometric
+     parameters, and `proxy->compile(obj)` uploads them to the GPU.
+   - If the `dataVersion()` of an object changed, its CPU buffers are
+     regenerated (`obj->updateBuffersIfNeeded()`) and uploaded again
+     (`proxy->updateBuffers(obj)`).
 
-### Phase 3: Rendering (`CompiledViewport::render()`)
+   Compiling and updating buffers is done once per object, however many times
+   it appears in the scene graph (see "Shared objects and instancing" in
+   section 2.8).
+
+### Change tracking
+
+- Setters of the geometry or appearance of an object (e.g.
+  `box.setBoxCorners(...)`, `setColor()`) call `notifyChange()`, which
+  increments its `dataVersion()`.
+- Setters of the pose, scale, visibility or shadow casting call
+  `notifyTransformChange()`, which only increments its `transformVersion()`,
+  so renderers update where and whether the object is drawn without
+  regenerating its buffers.
+- Both increment `mrpt::viz::sceneChangeCount()`. Inserting or removing
+  objects also increments `mrpt::viz::sceneStructureChangeCount()`.
+- Each `CompiledScene` remembers the versions it uploaded, so several
+  renderers (e.g. a GUI window and off-screen sensor cameras) can render the
+  same scene. `updateBuffersIfNeeded()` makes sure the CPU buffers of an object
+  are regenerated only once per change, whatever the number of renderers.
+
+### Rendering (`CompiledViewport::render()`)
+
 For each viewport:
-1. Compute pixel viewport from normalized coordinates.
-2. Update projection/view matrices from camera. If shadows are enabled,
-   also compute the projection-view matrix of each shadow cascade of the
-   primary directional light (`cascade_light_pv[]`).
-3. Optionally render the shadow maps (1st pass into depth textures):
-   `buildRenderQueue()` overrides all triangle proxy shaders to
-   `TRIANGLES_SHADOW_1ST`, which only writes depth from the light's
-   perspective, with the `light_pv_matrix` uniform of each cascade (and of
-   each cube face of point/spot lights casting shadows, see section 2.7).
-4. Build a `RenderQueue` for the normal scene pass: group proxies by shader ID,
-   then by geometry (see "Shared objects and instancing" in section 2.8),
-   with depth sorting. When shadows are enabled, `buildRenderQueue()` replaces
-   lit shaders with their shadow 2nd-pass variants (`TRIANGLES_LIGHT` →
-   `TRIANGLES_SHADOW_2ND`, `TEXTURED_TRIANGLES_LIGHT` →
+1. Compute the pixel viewport from its normalized coordinates, and clear it
+   (unless it is transparent).
+2. Update the projection/view matrices from the camera. If shadows are
+   enabled, also compute the projection-view matrix of each shadow cascade of
+   the primary directional light (`cascade_light_pv[]`, see section 2.7).
+3. If shadows are enabled, render the shadow maps (1st pass, depth only): one
+   pass per cascade, and one per cube face of each point/spot light casting
+   shadows (section 2.7). Each triangle proxy is drawn with its
+   `shadowMapShader()` (`TRIANGLES_SHADOW_1ST`, or
+   `TEXTURED_TRIANGLES_SHADOW_1ST` for textures with alpha cutout).
+4. If SSAO is enabled, run its geometry, AO and blur passes (section 2.10).
+5. Build a `RenderQueue` for the normal scene pass, skipping proxies outside
+   the view frustum, in three layers drawn in this order: opaque objects
+   (grouped by shader, then by geometry to draw copies of an object
+   together, see section 2.8, then front to back), background objects (sky
+   boxes), and transparent objects (back to front). When shadows are enabled,
+   lit shaders are replaced with their shadow 2nd-pass variants
+   (`TRIANGLES_LIGHT` → `TRIANGLES_SHADOW_2ND`, `TEXTURED_TRIANGLES_LIGHT` →
    `TEXTURED_TRIANGLES_SHADOW_2ND`).
-5. Process the queue: for each shader, bind it once, upload per-shader
-   uniforms (`p_matrix`, `v_matrix`, `light_pv_matrix`), bind the shadow
-   depth textures (`SHADOW_MAP_TEXTURE_UNIT`, `POINT_SHADOW_MAP_TEXTURE_UNIT`)
-   for 2nd-pass shadow shaders, then render all objects using that shader
-   (uploading per-object model matrix uniforms and lighting/material
-   parameters). Consecutive opaque copies of the same geometry are drawn
-   with a single instanced draw call.
-
-### Dirty flag mechanism
-- User modifies a viz object (e.g., `box.setBoxCorners(...)`)
-- The setter calls `notifyChange()`, which sets a per-thread dirty flag
-  (`PerThreadDataHolder<OutdatedState>`) to `true` for all threads.
-- Before rendering, the GL thread checks `hasToUpdateBuffers()` which reads the
-  GL thread's slot - returns `true`.
-- After update, `clearChangedFlag()` resets all per-thread slots.
+6. Process the queue: for each shader, bind it once, upload the per-shader
+   uniforms (`p_matrix`, `v_matrix`, lights, shadow cascades, SSAO) and bind
+   the shadow depth textures (`SHADOW_MAP_TEXTURE_UNIT`,
+   `POINT_SHADOW_MAP_TEXTURE_UNIT`) for 2nd-pass shadow shaders, then render
+   all objects using that shader (uploading per-object model matrix uniforms
+   and material parameters). Consecutive opaque copies of the same geometry
+   are drawn with a single instanced draw call.
+7. Draw the 2D text messages and the viewport border on top.
 
 ## 2.5 Off-screen rendering with CFBORender
 
 `mrpt::opengl::CFBORender` provides off-screen rendering without a GUI window:
-- Creates its own EGL context (headless rendering, works without a display).
-- Maintains a `CompiledScene` internally (lazy-initialized on first render).
-- Supports RGB and RGB+D output.
-- Camera can be overridden via `setCamera()`.
+- Creates its own EGL context by default (headless rendering, works without a
+  display, and from any thread: each instance has its own context).
+- Maintains a `CompiledScene` internally (created on the first render, and
+  recreated if a different scene is rendered).
+- Renders RGB images (`render_RGB()`), RGB and depth (`render_RGBD()`), or
+  depth only (`render_depth()`).
+- The camera is that of the `"main"` viewport, or can be overridden with
+  `setCamera()`.
+- RGB images can simulate a real camera with lens distortion
+  (`setLensDistortion()`) and pixel noise (`setRGBNoise()`), applied on the
+  GPU in a second pass (`FBO_RGB_POSTPROCESS` shader).
+
+See \ref opengl_offscreen_render_example and \ref opengl_multithread_rendering.
 
 ## 2.6 Shader system
 
 The rendering pipeline uses a set of built-in GLSL shader programs, each
 identified by a numeric ID defined in mrpt::opengl::DefaultShaderID.
-Shaders are a property of viewports (each mrpt::viz::Viewport can have its
-own shader set), and users can override individual shaders for custom effects
-(see the example \ref opengl_custom_shaders_demo).
+Shader programs are owned by the `ShaderProgramManager` of each
+`CompiledScene` (i.e. of each GUI window or CFBORender), shared by all its
+viewports, and compiled the first time they are used. Users can override
+individual built-in shaders for custom effects (see below).
 
 ### Built-in shaders
 
@@ -168,15 +210,16 @@ OpenGL ES 3.0 and WebGL2; source files live in `modules/mrpt_opengl/shaders/`):
 - **WIREFRAME** (ID 1): Renders line primitives (wireframe edges, grids,
   CSetOfLines, CSimpleLine) as `GL_LINES`, 1 pixel wide. Supports per-vertex
   color.
-- **WIREFRAME_THICK** (ID 4): Renders lines wider than 1 pixel as
-  screen-aligned quads, without a geometry shader (see section 2.13).
-- **TEXT** (ID 2): Renders 2D text overlays (addTextMessage). Uses an
-  orthographic projection so text is always screen-aligned.
+- **TEXT** (ID 2): A legacy text shader, not used by the current renderer:
+  text (CText, CText3D, and the 2D text messages of viewports) is converted
+  into triangles and drawn with the triangle shaders.
 - **POINTS_HIDE_BACK_FACING** (ID 3): Like POINTS, plus a per-vertex
   direction attribute; points whose direction faces away from the camera are
   moved out of the clip volume. Selected by `PointsProxy` only when the object
   has `enableHideBackFacingPoints()` and a direction per point
-  (`setPointDirections()`).
+  (`setPointDirections()`), see section 2.12.
+- **WIREFRAME_THICK** (ID 4): Renders lines wider than 1 pixel as
+  screen-aligned quads, without a geometry shader (see section 2.13).
 - **SKYBOX** (ID 5): Renders a cube-mapped skybox behind the scene.
 - **TRIANGLES_LIGHT** (ID 10): Renders lit, non-textured triangles with
   Blinn-Phong lighting from all the light sources in TLightParameters
@@ -187,19 +230,23 @@ OpenGL ES 3.0 and WebGL2; source files live in `modules/mrpt_opengl/shaders/`):
   supports normal mapping via a tangent-space normal map (texture unit 2). The vertex shader passes
   per-vertex tangent vectors (attribute location 4) to the fragment
   shader, which builds a TBN matrix and perturbs the surface normal
-  before lighting. Used by CSetOfTexturedTriangles, CMesh with textures,
-  CAssimpModel textured meshes, etc.
+  before lighting. Used by CSetOfTexturedTriangles, CMesh, CTexturedPlane,
+  the textured meshes of CAssimpModel, etc.
 - **TRIANGLES_NO_LIGHT** (ID 12): Renders unlit, non-textured triangles
-  (flat color from vertex attributes). Used when lighting is disabled.
+  (flat color from vertex attributes). Used when lighting is disabled, and for
+  text.
 - **TEXTURED_TRIANGLES_NO_LIGHT** (ID 13): Unlit textured triangles
   (with the optional detail color map).
 - **TRIANGLES_SHADOW_1ST** (ID 20): First pass of shadow mapping.
   Renders the scene from the light's point of view into a depth-only FBO.
-  Used for both textured and non-textured triangles.
+  Used for non-textured triangles, and for textured ones without alpha cutout.
 - **TRIANGLES_SHADOW_2ND** (ID 21): Second pass of shadow mapping.
   Renders lit triangles while sampling the shadow depth maps (directional
   light cascades and point/spot light cube maps) to determine whether each
-  fragment is in shadow. Includes PCF soft-shadow filtering (see below).
+  fragment is in shadow. Includes PCF soft-shadow filtering (see section 2.7).
+- **TEXTURED_TRIANGLES_SHADOW_1ST** (ID 22): First pass of shadow mapping
+  for textured triangles with alpha cutout (`TAlphaMode::Mask`): it samples
+  the texture alpha, so the cut-out parts (e.g. foliage) cast no shadows.
 - **TEXTURED_TRIANGLES_SHADOW_2ND** (ID 23): Same as TRIANGLES_SHADOW_2ND
   but with diffuse texture sampling, normal mapping and detail maps.
 - **DEBUG_TEXTURE_TO_SCREEN** (ID 30): Debug helper that renders a texture
@@ -211,20 +258,47 @@ OpenGL ES 3.0 and WebGL2; source files live in `modules/mrpt_opengl/shaders/`):
   Full-screen triangle shader that reads the G-buffer and accumulates
   ambient occlusion using a random hemisphere kernel rotated by a tiling
   noise texture.
-- **SSAO_BLUR** (ID 42): SSAO blur pass. Simple box-blur of the raw
-  per-pixel AO result to suppress noise before the final composite.
+- **SSAO_BLUR** (ID 42): SSAO blur pass. A 5x5 box blur of the raw
+  per-pixel AO result, to suppress noise before it is used by lit shaders.
+- **FBO_RGB_POSTPROCESS** (ID 50): Lens distortion and pixel noise of the
+  RGB images of CFBORender.
 
 ### Custom shaders
 
-To install a custom shader on a viewport:
+A built-in shader can be replaced with a custom program, compiled with
+`ShaderProgramManager::loadCustomProgram()` and installed with
+`ShaderProgramManager::overrideBuiltinProgram()`. Both must run on the
+OpenGL thread: for a `mrpt::gui::CDisplayWindow3D`, use
+`sendFunctionWithShaderManager()` once the window is open:
 
-auto vp = scene.getViewport();
-vp->loadDefaultShaders();
-const auto id = mrpt::viz::DefaultShaderID::TRIANGLES_NO_LIGHT;
-vp->shaders()[id] = myCustomShader;
+```cpp
+win.wait_for_GL_context();
+win.sendFunctionWithShaderManager(
+    [vertexSrc, fragmentSrc](mrpt::opengl::ShaderProgramManager& mgr)
+    {
+      std::string errMsg;
+      auto prog = mgr.loadCustomProgram("my_shader", vertexSrc, fragmentSrc, "", &errMsg);
+      if (prog)
+      {
+        mgr.overrideBuiltinProgram(mrpt::opengl::DefaultShaderID::TRIANGLES_NO_LIGHT, prog);
+      }
+    });
+```
 
-The custom shader must declare the same uniforms and attributes as the
-built-in shader it replaces.
+Each object is drawn with the shader given by its proxy (section 2.4): e.g.
+`TRIANGLES_NO_LIGHT` is only used by triangles with lighting disabled
+(`VisualObjectParams_Triangles::enableLight(false)`) and by text, while lit
+objects use `TRIANGLES_LIGHT`, or `TRIANGLES_SHADOW_2ND` if shadows are
+enabled. The custom program must use the same vertex attribute locations as
+the built-in shader it replaces (see the shader sources). The renderer only sets
+the uniforms a program declares, so it may use a subset of them; common ones
+(`pmv_matrix`, `mv_matrix`, `p_matrix`, `v_matrix`, `m_matrix`, ...) are
+registered automatically. Triangle shaders must also apply the per-instance
+model matrix attribute `instanceMatrix` (location 5,
+`INSTANCE_MATRIX_ATTRIB_LOCATION`) as the built-in ones do
+(`gl_Position = pmv_matrix * (instanceMatrix * vec4(position, 1.0))`), or
+copies of a shared object drawn instanced would all appear at the same place
+(section 2.8). See the example \ref opengl_custom_shaders_demo.
 
 ## 2.7 Shadow mapping
 
@@ -235,61 +309,87 @@ directional light, and cube shadow maps for point and spot lights with
 
 ### Enabling shadows
 
-Shadows are controlled per-viewport via mrpt::viz::Viewport. To enable
-shadows, call `viewport->enableShadowCasting(true)` and optionally configure
-the shadow map resolution. The light direction used for shadows is taken from
-the first directional light in `viewport->lightParameters().lights`.
+Shadows are enabled per viewport (mrpt::viz::Viewport), and are disabled by
+default. The cascaded shadows are those of the "primary" directional light,
+which must be the first light in `viewport->lightParameters().lights` (as the
+default one is): the shaders apply them to `lights[0]`, if it is directional.
+
+```cpp
+auto vp = scene.getViewport();  // the "main" viewport
+vp->enableShadowCasting(true);  // optionally: (true, 4096, 4096)
+
+// Shadows of a point light (in addition to the default directional light):
+auto& lp = vp->lightParameters();
+auto lamp = mrpt::viz::TLight::PointLight({0.0f, 0.0f, 3.0f});
+lamp.range = 10.0f;
+lamp.cast_shadows = true;
+lp.lights.push_back(lamp);
+```
+
+Objects that should not cast shadows: `CVisualObject::castShadows(false)`.
 
 ### How it works
 
 **Pass 1 (depth from light):**
-The scene is rendered from the light's viewpoint into a depth-only
-framebuffer (the "shadow map"). The light uses an orthographic projection
-whose extent is automatically computed from the scene's bounding box and the
-camera's distance to the origin. The shadow map resolution defaults to
-2048 x 2048 pixels and can be configured.
-Shaders used: TRIANGLES_SHADOW_1ST (ID 20).
+The scene is rendered from the light's viewpoint into depth-only
+framebuffers (the "shadow maps"). The view frustum of the camera is split
+into up to 4 depth ranges (cascades); for each one, the light uses an
+orthographic projection fitted to the bounding sphere of that slice of the
+camera frustum, rendered into one layer of a 2D array depth texture. The
+shadow map resolution defaults to 2048 x 2048 pixels per cascade.
+Shader used: TRIANGLES_SHADOW_1ST (ID 20), or TEXTURED_TRIANGLES_SHADOW_1ST
+(ID 22) for textures with alpha cutout.
 
 **Pass 2 (render with shadows):**
 The scene is rendered normally from the camera's viewpoint. For each
-fragment, the shadow shader transforms the fragment position into the
-light's clip space and samples the shadow map to determine if the fragment
-is occluded. If the depth stored in the shadow map is less than the
-fragment's depth from the light, the fragment is in shadow and its lighting
-contribution is reduced to ambient only.
+fragment, the shadow shader selects the cascade from its view-space depth,
+transforms the fragment position into that cascade's light clip space and
+samples the shadow map to determine if the fragment is occluded. If the depth
+stored in the shadow map is less than the fragment's depth from the light,
+the fragment is in shadow, and the diffuse and specular contributions of the
+primary light are removed (ambient and other lights remain).
 Shaders used: TRIANGLES_SHADOW_2ND (ID 21) and
 TEXTURED_TRIANGLES_SHADOW_2ND (ID 23).
 
 ### PCF soft shadows
 
 The shadow fragment shader (`shadow-calculation.f.glsl`) uses a 3 x 3 PCF
-kernel: it samples 9 neighboring texels in the shadow map and averages the
-results, producing soft shadow edges instead of hard aliased boundaries.
+kernel: it takes 9 samples around the fragment position, each one a
+hardware-filtered 2x2 depth comparison, and averages the results, producing
+soft shadow edges instead of hard aliased boundaries.
 
-Three bias parameters prevent shadow acne (self-shadowing artifacts):
+Three bias parameters (in `TLightParameters`) prevent shadow acne
+(self-shadowing artifacts):
 - `shadow_bias`: constant depth bias.
-- `shadow_bias_cam2frag`: bias proportional to distance from camera.
-- `shadow_bias_normal`: bias proportional to surface angle relative to the
-  light direction (`1 - dot(normal, light_direction)`).
+- `shadow_bias_cam2frag`: bias proportional to the distance from the camera.
+- `shadow_bias_normal`: bias proportional to the surface angle relative to the
+  light direction (`1 - dot(normal, -light_direction)`).
 
 ### Light configuration
 
 Shadow-related API:
 - `Viewport::enableShadowCasting(bool, sizeX, sizeY)`: Enable/disable
   shadow mapping and optionally set the shadow map resolution.
-- `Viewport::setLightShadowClipDistances(near, far)`: Sets the depth range
-  used for cascade sizing. The effective far plane is
-  `min(far, camera_clip_far)` so cascades never extend beyond what the
-  camera can see, keeping shadow-map texel density high. The default
-  `far = 1000 m` is intentionally large; the clamp to `camera_clip_far`
-  is the mechanism that keeps shadows sharp.
+- `Viewport::setLightShadowClipDistances(near, far)`: depth range of the
+  camera covered by the cascades (default: 0.01 to 1000 m). The effective far
+  plane is `min(far, camera_clip_far)` (see
+  `Viewport::setViewportClipDistances()`), so cascades never extend beyond
+  what the camera can see.
+- `TLightParameters::shadow_max_distance`: maximum distance from the camera
+  at which shadows are drawn, which further limits the far plane above. 0
+  (default) means automatic: 4 times the orbit distance for orbit cameras, or
+  40 m for cameras with a free pose (6DOF mode, e.g. simulated sensors).
+- `TLightParameters::shadow_cascades` and `shadow_cascade_lambda`: see below.
 - `TLightParameters::primaryDirectionalDirection()`: Returns the direction
   of the first directional light in the `lights` array (used for the shadow
-  map light-view matrix).
-- `TLightParameters::eyeDistance2lightShadowExtension`: Controls the light
-  frustum size relative to the eye-to-origin distance.
-- `TLightParameters::minimum_shadow_map_extension_ratio`: Ensures a minimum
-  frustum coverage.
+  map light-view matrices).
+- `TLightParameters::point_shadow_map_size`: size of each cube face of the
+  point/spot light shadow maps.
+
+`TLightParameters::eyeDistance2lightShadowExtension` and
+`minimum_shadow_map_extension_ratio` only affect the single (non-cascaded)
+light projection of `TRenderMatrices::computeLightProjectionMatrix()`, which
+the renderer does not use.
 
 ### Shadow resolution and cascade sizing
 
@@ -297,33 +397,28 @@ Shadow quality (texel density in world space) is determined by:
 
     texel_size = cascade_frustum_diameter / shadow_map_size_px
 
-With the default 2048 x 2048 map and 4 cascades, each cascade's frustum
-diameter is derived from the bounding sphere of the 8 camera sub-frustum
-corners. If the cascade depth range is large (e.g. 0–167 m with a 1000 m
-shadow clip), that sphere is enormous and shadows become pixelated.
+Each cascade's frustum diameter is that of the bounding sphere of the 8
+corners of its slice of the camera frustum. If the depth range covered by the
+cascades is too large, the cascades are large too and shadows become
+pixelated: that is why the far plane is limited by the camera far plane and
+by `shadow_max_distance`.
 
-The renderer automatically clamps the shadow far plane to the camera's
-`clip_far` distance (set via `Viewport::setViewportClipDistances()`), so
-the cascades only span the visible scene depth.
+Cascade split distances follow the PSSM scheme: the far plane of cascade
+`i` (of `N`) is `lambda * c_log + (1 - lambda) * c_uni`, with
+`c_log = near * (far/near)^(i/N)` and `c_uni = near + (far - near) * i/N`.
 
 Default cascade parameters (tuned for robot-scale scenes):
 
 | Parameter | Default | Notes |
 |-----------|---------|-------|
-| `shadow_cascades` | 4 | More cascades → finer near-camera shadows |
-| `shadow_cascade_lambda` | 0.75 | 0=uniform, 1=log; 0.75 concentrates near |
-
-With these defaults and a 50 m camera far plane on a 4096-px shadow map,
-the four cascade texel densities are approximately 1.5 mm, 2.8 mm, 5.8 mm,
-and 21.8 mm — the near cascade (~0–3 m) is more than 2× finer than MRPT
-2.x's single-cascade shadow map.
+| `shadow_cascades` | 4 | 1 to 4. More cascades → finer near-camera shadows |
+| `shadow_cascade_lambda` | 0.75 | 0=uniform, 1=logarithmic; 0.75 concentrates resolution near the camera |
 
 ### Point and spot light shadows
 
 Point and spot lights with `TLight::cast_shadows = true` also cast shadows,
-in viewports with shadow casting enabled. All the lights can cast shadows
-(`MAX_SHADOW_POINT_LIGHTS` = `MAX_LIGHTS` = 8, including the directional
-one).
+in viewports with shadow casting enabled. All of them can cast shadows
+(`MAX_SHADOW_POINT_LIGHTS` = `MAX_LIGHTS` = 8).
 
 **Pass 1:** each light renders the scene into a cube shadow map: six depth
 passes with a 90 degree perspective projection, one per cube face, into six
@@ -338,12 +433,13 @@ To keep its cost low:
   its attenuation drops below 1/256, or the farthest shadow caster for lights
   with unlimited reach. Only the objects within the frustum of each face are
   drawn.
-- Spot lights only render the cube faces their cone reaches (one face for a
-  downwards spot light with a cone narrower than 70 degrees).
-- Each cube map is reused in later frames while neither the light nor any
-  shadow caster within its reach changes (a signature of the light parameters
-  and of the `RenderableProxy::m_changeCount` of those objects). In a scene
-  with static lamps, only the lamps near moving objects render again.
+- Spot lights only render the cube faces their cone reaches (e.g. a single
+  face for a spot light pointing straight down, with an outer cutoff angle
+  below 35 degrees, i.e. a cone narrower than 70 degrees).
+- Each cube face is reused in later frames while neither the light nor any
+  shadow caster within its frustum changes (a signature of the light
+  parameters and of the `RenderableProxy::m_changeCount` of those objects). In
+  a scene with static lamps, only the lamps near moving objects render again.
 
 **Pass 2:** the shadow 2nd-pass shaders (`PointShadowCalculation()` in
 `shadow-calculation.f.glsl`) select the cube face from the major axis of the
@@ -374,27 +470,31 @@ maps.
 ## 2.8 Proxy system details
 
 Each CVisualObject in the scene can produce **multiple** rendering proxies
-(one per shader type it requires). For example, a CBox with both solid faces
+(one per kind of geometry). For example, a CBox with both solid faces
 and wireframe edges gets two proxies: a TrianglesProxy and a LinesProxy.
-The function `createProxiesByType()` inspects the object's
-`VisualObjectParams_*` mixins and creates one proxy for each.
+The function `CompiledScene::createProxiesByType()` inspects the object's
+`VisualObjectParams_*` mixins and creates one proxy for each:
+`TexturedTrianglesProxy` (or else `TrianglesProxy`), `PointsProxy` and
+`LinesProxy`. `CSkyBox`, `CText` and `CText3D` get their own special proxies.
 
-When an object is marked dirty (via `notifyChange()`), the incremental
-update path (`updateDirtyObjectRecursive()`) recomputes the model matrix
-and re-uploads geometry buffers for all of the object's proxies.
+When the `dataVersion()` of an object changes (via `notifyChange()`), the
+next update re-uploads the geometry buffers of all of its proxies; when only
+its `transformVersion()` changes, only their model matrices and visibility are
+updated (section 2.4).
 
 Frustum culling is performed in the render queue builder: each proxy's
-bounding box is tested against the view frustum using a conservative
-8-corner intersection test, and invisible proxies are skipped.
+bounding box is tested against the clip volume of the camera (or of the light,
+in shadow passes) with a conservative 8-corner test
+(`mrpt::opengl::boxIntersectsClipVolume()`), and invisible proxies are skipped.
 
 ### Shared objects and instancing
 
 The same object may be inserted at several places of the scene graph (e.g. a
 3D model loaded once and inserted into many `CSetOfObjects` with different
 poses). `CompiledScene` compiles such an object once: its GPU proxies are
-shared by all its positions, and each position adds to the viewport a light
-proxy with its own model matrix, visibility and shadow casting, whose
-`geometry()` is the shared proxy.
+shared by all its positions, and each position adds to the viewport a
+lightweight proxy with its own model matrix, visibility and shadow casting,
+whose `geometry()` is the shared proxy.
 
 In each render pass, opaque queue elements with the same shader and geometry
 are drawn with one `glDrawArraysInstanced()` call. Their model matrices are
@@ -418,8 +518,8 @@ in the fragment shader using a tangent-space normal map.
 ### Assigning a normal map
 
 Any object that inherits from `VisualObjectParams_TexturedTriangles`
-(CSetOfTexturedTriangles, CMesh, CAssimpModel textured meshes, etc.) can
-have a normal map:
+(CSetOfTexturedTriangles, CMesh, CTexturedPlane, the textured meshes of
+CAssimpModel, etc.) can have a normal map:
 
 ```cpp
 auto mesh = mrpt::viz::CSetOfTexturedTriangles::Create();
@@ -461,9 +561,8 @@ The fragment shader:
 
 **Default texture**: When no normal map is assigned, a 1x1 flat-blue
 texture (RGB = 128,128,255) is bound, encoding the identity
-tangent-space normal (0,0,1). After the TBN transform this reproduces
-the original geometric normal exactly — zero branching in the shader,
-identical cost to the pre-normal-mapping path.
+tangent-space normal (0,0,1). After the TBN transform this practically
+reproduces the original geometric normal, with no branching in the shader.
 
 **sRGB handling**: Normal maps are uploaded with `isColorData = false`
 (`GL_RGB8` instead of `GL_SRGB8`) so the GPU does not apply the
@@ -508,7 +607,8 @@ the ABI of textured objects with respect to 3.7.x):
 terrain->assignDetailMap(detailImg, {100.0f, 100.0f});
 terrain->assignDetailNormalMap(detailNormalImg);  // optional
 // A detail normal map can also be used alone:
-// other->assignDetailNormalMap(img); other->setDetailMapUVScale({50, 50});
+other->assignDetailNormalMap(img);
+other->setDetailMapUVScale({50.0f, 50.0f});
 ```
 
 - The detail maps are sampled at the main texture coordinates times
@@ -550,54 +650,60 @@ It is disabled by default and is applied only to lit triangle shaders.
 ### Enabling SSAO
 
 SSAO is controlled through `TLightParameters`, which is accessed via
-`viewport->lightParameters()`:
+`viewport->lightParameters()` (the values below are the defaults):
 
 ```cpp
 auto vp = scene.getViewport();
-vp->lightParameters().ssao_enabled = true;
-vp->lightParameters().ssao_radius   = 0.5f;   // world-space sampling radius
-vp->lightParameters().ssao_bias     = 0.025f;  // depth bias to avoid self-occlusion
-vp->lightParameters().ssao_power    = 2.0f;    // AO contrast exponent (not used in shader yet)
-vp->lightParameters().ssao_kernel_size = 32;   // number of hemisphere samples [1..64]
+vp->enableSSAO();  // same as: vp->lightParameters().ssao_enabled = true;
+auto& lp = vp->lightParameters();
+lp.ssao_radius = 0.5f;          // world-space sampling radius
+lp.ssao_bias = 0.025f;          // depth bias against self-occlusion
+lp.ssao_power = 1.0f;           // exponent of the AO factor: >1 darkens
+lp.ssao_ambient_floor = 0.3f;   // ambient kept in fully occluded areas
+lp.ssao_kernel_size = 32;       // hemisphere samples (up to 64)
 ```
 
 ### How it works (three-pass algorithm)
 
-**Pass 1 — Geometry pre-pass (G-buffer):**
+**Pass 1: Geometry pre-pass (G-buffer):**
 All visible lit triangle objects are re-rendered using the `SSAO_GEOMETRY`
 shader into a pair of floating-point textures (MRT):
-- Attachment 0 (`GL_RGB16F`): view-space position (`gPosition`).
-- Attachment 1 (`GL_RGB16F`): view-space normal (`gNormal`).
+- Attachment 0 (`GL_RGBA32F`): view-space position (`gPosition`; its alpha
+  marks the pixels with geometry).
+- Attachment 1 (`GL_RGBA16F`): view-space normal (`gNormal`).
 
 A shared depth renderbuffer is attached so that only the closest surface
 at each pixel is written.
 
-**Pass 2 — AO compute:**
+**Pass 2: AO compute:**
 A full-screen triangle is drawn using the `SSAO_COMPUTE` shader. For each
 screen pixel it:
 1. Reads the fragment's view-space position and normal from the G-buffer.
 2. Builds a TBN matrix from the normal and a random rotation vector sampled
-   from a tiling 4×4 noise texture (`SSAO_NOISE_TEXTURE_UNIT = 3`).
-3. Generates up to 64 hemisphere samples (configured at startup), transforms
-   each into view space, and projects it onto the screen to look up the
-   stored depth.
-4. A fragment is considered occluded when the stored depth is closer to the
-   camera than the sample point. A `smoothstep` range-check avoids false
+   from a tiling 4x4 noise texture (`SSAO_NOISE_TEXTURE_UNIT = 3`).
+3. Takes `ssao_kernel_size` samples of a fixed 64-sample hemisphere kernel
+   (generated once per context), transforms each into view space, and
+   projects it onto the screen to look up the stored position.
+4. A sample is considered occluded when the stored surface is closer to the
+   camera than the sample point. A `smoothstep` range check avoids false
    occlusion from distant geometry.
-5. The average occlusion is inverted (1 − occlusion) to give an AO factor in
+5. The average occlusion is inverted (1 - occlusion) to give an AO factor in
    [0, 1] where 1 = fully lit.
 
 The result is stored in a single-channel `GL_R16F` render target.
 
-**Pass 3 — Blur:**
-A simple box blur (`SSAO_BLUR` shader) smooths the raw noisy AO result into
-the final `m_ssaoBlurTex` texture. Lit shaders read this texture at
-`SSAO_TEXTURE_UNIT = 4` and multiply it into the ambient term:
+**Pass 3: Blur:**
+A 5x5 box blur (`SSAO_BLUR` shader) smooths the raw noisy AO result into
+the final AO texture. Lit shaders read this texture at
+`SSAO_TEXTURE_UNIT = 4`, apply `ssao_power`, remap it to
+`[ssao_ambient_floor, 1]` (so fully occluded surfaces facing away from all
+lights do not become pitch black), and multiply it into the ambient term:
 
 ```glsl
-mediump float ao = ssao_enabled
-    ? texture(ssaoTexture, gl_FragCoord.xy / vec2(textureSize(ssaoTexture, 0))).r
+mediump float ao_raw = ssao_enabled
+    ? pow(texture(ssaoTexture, gl_FragCoord.xy / vec2(textureSize(ssaoTexture, 0))).r, ssao_power)
     : 1.0;
+mediump float ao = mix(ssao_ambient_floor, 1.0, ao_raw);
 mediump vec3 totalDiffuse = ao * light_ambient * ambientColor;
 ```
 
@@ -610,9 +716,9 @@ sampling.
 SSAO adds three full extra passes per frame:
 - G-buffer pass: re-renders all triangle objects (no lighting math).
 - Compute pass: one full-screen draw with up to 64 texture lookups per pixel.
-- Blur pass: one full-screen box-blur draw.
+- Blur pass: one full-screen 5x5 box-blur draw.
 
-For performance, reduce `ssao_kernel_size` (default 32; values of 8–16 are
+For performance, reduce `ssao_kernel_size` (default 32; values of 8 to 16 are
 acceptable for preview quality).
 
 ## 2.11 Lights and emission
@@ -623,7 +729,7 @@ acceptable for preview quality).
 three types, all used by the four lit shaders:
 - **Directional** (`TLight::Directional()`): parallel rays, like the sun. The
   first one is the "primary" directional light, the one casting cascaded
-  shadows.
+  shadows. By default, `lights` holds one directional light.
 - **Point** (`TLight::PointLight()`): emits in all directions from a position.
 - **Spot** (`TLight::SpotLight()`): a point light restricted to a cone, with
   smooth edges between `spot_inner_cutoff_deg` and `spot_outer_cutoff_deg`.
@@ -637,7 +743,10 @@ to keep e.g. a lamp in its room. It also bounds the cost of its shadows.
 
 Both the diffuse and the Blinn-Phong specular terms of each light are weighted
 by N·L, so a light at a grazing angle (e.g. a headlight close to the floor)
-leaves no bright highlight on a surface it barely lights.
+leaves no bright highlight on a surface it barely lights. The specular
+intensity and exponent of each object are `CVisualObject::materialShininess()`
+(default 0.2) and `CVisualObject::materialSpecularExponent()` (default 16;
+typical values: 8 for rough, 128 for metal).
 
 Surfaces are lit on the side facing the camera: when the geometric normal of a
 fragment points away from the camera, the opposite normal is used, so the
@@ -646,8 +755,14 @@ it, not by the sun above. This is decided per fragment from the normals, not
 from the triangle winding (`gl_FrontFacing`), which is not consistent in all
 meshes.
 
-Besides the lights, the ambient term uses hemisphere ambient lighting
-(`ambientSkyColor`, `ambientGroundColor`), optionally attenuated by SSAO.
+Besides the lights, the ambient term (`TLightParameters::ambient`) uses
+hemisphere ambient lighting: the color blends from `ambientGroundColor`
+(surfaces facing down) to `ambientSkyColor` (facing up); both default to
+white (flat ambient). It is optionally attenuated by SSAO.
+
+Lit shaders also implement distance fog (`TLightParameters::fog_enabled`,
+`fog_color`, and `fog_mode`: linear between `fog_near` and `fog_far`, or
+exponential / squared exponential with `fog_density`).
 
 ### Lights in the scene graph
 
@@ -691,6 +806,16 @@ and `aiTextureType_EMISSIVE`, e.g. glTF `emissiveFactor` and
 `emissiveTexture`). Model parts sharing a diffuse texture but with different
 material properties (emissive color or map, normal map, specular) go into
 separate meshes, since these properties are per mesh.
+
+### Gamma correction
+
+Lighting is computed in linear color space. Color textures are stored as
+`GL_SRGB8` / `GL_SRGB8_ALPHA8`, so the GPU decodes them to linear values when
+sampling, and `GL_FRAMEBUFFER_SRGB` is enabled while rendering, so it encodes
+the output back to sRGB. This is controlled by
+`TLightParameters::gamma_correction` (default: `true`). The color attachment
+of `CFBORender` is `GL_SRGB8` too, so off-screen images match on-screen ones.
+Data textures (normal maps, detail maps) are uploaded as linear data.
 
 ## 2.12 Hiding back-facing points
 
@@ -803,41 +928,64 @@ Users will never normally need to invoke rendering manually, but use instead:
 - the 3D standalone viewer: \ref app_SceneViewer3D
 - the basic runtime 3D display windows mrpt::gui::CDisplayWindow3D
 - the advanced GUI-controls capable display mrpt::gui::CDisplayWindowGUI
+- scene views inside Dear ImGui user interfaces: mrpt::imgui::CImGuiSceneView
 
 An object mrpt::viz::Scene can be saved to a `.3Dscene` file using
 mrpt::viz::Scene::saveToFile(), for posterior visualization from
-the standalone application [SceneViewer3D](app_SceneViewer3D.html).
+the standalone application \ref app_SceneViewer3D.
 
 # 4. Creating, populating and updating a Scene
 
-Since 3D rendering is performed in a detached thread, special care must be
-taken when updating the 3D scene to be rendered. Updating here means either
-(i) inserting/removing new primitives to the Scene object associated with a
-CDisplayWindow3D, or (ii) modifying the pose, color, contents, etc. of any
-of the primitives previously inserted into such Scene object.
+The 3D scene of a mrpt::gui::CDisplayWindow3D is rendered in a separate (GUI)
+thread, so special care must be taken when updating it. Updating here means
+either (i) inserting/removing new primitives to the Scene object associated
+with the window, or (ii) modifying the pose, color, contents, etc. of any of
+the primitives previously inserted into such Scene object.
 
-To avoid race conditions (rendering always happens on a standalone thread),
-the process of updating a 3D scene must make use of a mechanism that
-locks/unlocks an internal critical section, and it comprises these steps:
+The common properties of each object, set through the mrpt::viz::CVisualObject
+API (pose, color, name, visibility, etc.), are protected by its own mutex, so
+changing them is safe from any thread. Class-specific properties (e.g.
+mrpt::viz::CSphere::setRadius()) are not necessarily protected: unless their
+API states otherwise, change them while holding the window lock below. If
+several windows share a scene or objects, their locks are different: all the
+code that uses those objects must coordinate (for example, by acquiring the
+locks of all the windows involved, always in the same order). The
+structure of the scene graph (case (i)) must not change while it is being
+rendered, so the window provides a lock, held while rendering, which must be
+used as follows:
 
-// Create the GUI window object.
+```cpp
 mrpt::gui::CDisplayWindow3D win("My window", 1024, 800);
 
-// Lock the 3D scene (**Enter critical section**)
-mrpt::viz::Scene::Ptr &ptrScene = win.get3DSceneAndLock();
+// Lock the scene (enter the critical section):
+mrpt::viz::Scene::Ptr& ptrScene = win.get3DSceneAndLock();
 
-// Modify the scene or the primitives therein:
-ptrScene->...
+// Modify the scene or its objects:
+ptrScene->insert(mrpt::viz::CBox::Create());
 
-// Unlock the 3D scene (**Exit critical section**).
+// Unlock it (exit the critical section):
 win.unlockAccess3DScene();
 
-// Force a window update, if required:
+// Redraw the window:
 win.forceRepaint();
+```
+
+`mrpt::gui::CDisplayWindow3DLocker` does the same in a RAII way, which is
+safer against exceptions:
+
+```cpp
+{
+  mrpt::viz::Scene::Ptr scene;
+  mrpt::gui::CDisplayWindow3DLocker locker(win, scene);
+  scene->insert(mrpt::viz::CBox::Create());
+}  // unlocked here, also if an exception is thrown
+```
 
 An alternative way of updating the scene is by creating,
 before locking the 3D window, a new object of class Scene, then locking
-the window only for replacing the smart pointer. This may be advantageous
+the window only for replacing the smart pointer (`ptrScene = otherScene;`
+with get3DSceneAndLock(), or `*scene = *otherScene;` with the locker, which
+holds a copy of the pointer). This may be advantageous
 if generating the 3D scene takes a long time, since while the window is locked
 it will not be responsive to the user input or window redraw.
 
@@ -855,14 +1003,16 @@ GUI windows offer the possibility of displaying any number of text labels on
 top of the rendered scene. Refer to:
 
 - \ref gui_display3D_example
-- API: mrpt::gui::CDisplayWindow3D::addTextMessage()
+- API: mrpt::gui::CDisplayWindow3D::addTextMessage(), or
+  mrpt::viz::Viewport::addTextMessage() for each viewport
+  (see mrpt::viz::CTextMessageCapable).
 
 # 7. Advanced UI controls
 
 For more advanced UI controls, including subwindows that can be dragged,
 minimized and restored, etc. see:
-- mrpt::gui::CDisplayWindowGUI
-- \ref gui_nanogui_demo
+- mrpt::gui::CDisplayWindowGUI and \ref gui_nanogui_demo
+- mrpt::imgui::CImGuiSceneView and \ref imgui_mrpt_example
 
 # 8. What's new in MRPT 3
 
@@ -873,137 +1023,46 @@ minimized and restored, etc. see:
   on systems with no GPU.
 - **Proxy pattern**: Each visual object is compiled into one or more
   `RenderableProxy` objects that own all GPU resources. Incremental updates
-  only re-upload data for dirty objects.
-- **Shader-based pipeline**: All rendering now goes through GLSL shaders.
-  The fixed-function OpenGL pipeline is gone. Custom shaders can be installed
-  per-viewport via `ShaderProgramManager`.
-- **Shadow mapping**: Real-time PCF soft shadows: cascaded shadow maps for
-  the primary directional light, and cube shadow maps for point and spot
+  only re-upload data for changed objects, and only update the model matrix of
+  objects whose pose changed.
+- **Shared objects and instancing**: an object inserted at several places of
+  the scene graph is uploaded to the GPU once, and its copies are drawn with
+  instanced draw calls.
+- **OpenGL ES 3.0 / WebGL2 compatible shaders** (GLSL ES 3.00), including the
+  lines wider than 1 pixel (`WIREFRAME_THICK`).
+- **Shadow mapping**: cascaded shadow maps for the primary directional light
+  (MRPT 2.x had a single shadow map), and cube shadow maps for point and spot
   lights.
-- **Sky box**: `mrpt::viz::CSkyBox` renders a cube-mapped background at
-  "infinity" via the dedicated `SKYBOX` shader and `SkyBoxProxy`.
-- **Off-screen rendering**: `CFBORender` uses EGL for true headless rendering
-  without a display server.
 
 ## 8.2 Rendering quality improvements
 
-- **Blinn-Phong specular lighting** (MRPT 2.14): All four lighting shaders
-  switched from Phong (`reflect()`) to Blinn-Phong (half-vector). Per-object
-  specular exponent exposed via `CVisualObject::materialSpecularExponent()`
-  (default 32; typical range 8–128). Also fixed: specular intensity was never
-  uploaded for textured objects due to a uniform name mismatch.
-
-- **Gamma-correct rendering** (MRPT 2.14): All color textures are stored
-  internally as `GL_SRGB8` / `GL_SRGB8_ALPHA8`; `GL_FRAMEBUFFER_SRGB` is
-  enabled during rendering so the GPU handles the full sRGB pipeline for free
-  (decode at sampling, encode at output). Controlled by
-  `TLightParameters::gamma_correction` (default: `true`). `CFBORender`'s
-  framebuffer attachment also uses `GL_SRGB8` so off-screen output is
-  equally correct.
-
-- **Normal mapping**: Tangent-space normal maps can be assigned to any
-  textured object via `assignNormalMap(CImage)`. The textured lighting
-  shaders build a per-fragment TBN matrix from the interpolated vertex
-  normal and tangent, sample the normal map (texture unit 2), and use
-  the perturbed normal for all lighting calculations. When no normal map
-  is assigned a 1x1 flat-blue default texture preserves the original
-  geometric normal at zero extra cost. CAssimpModel loads normal maps
-  from model materials automatically. See section 2.9 for details.
-
+- **Blinn-Phong specular lighting**: the lit shaders use the half-vector
+  (Blinn-Phong) instead of `reflect()` (Phong), with a per-object specular
+  exponent, `CVisualObject::materialSpecularExponent()` (section 2.11).
+- **Gamma-correct rendering**: lighting in linear space, with sRGB textures
+  and framebuffers (section 2.11).
+- **Normal mapping**: tangent-space normal maps on any textured object, also
+  loaded by CAssimpModel from model materials (section 2.9).
 - **Multiple lights**: up to 8 directional, point and spot lights, with
   distance attenuation and an optional `range` where they fade to zero, and
-  hemisphere ambient lighting. Any of them can cast shadows. See sections 2.7
-  and 2.11.
-
+  lights attached to objects of the scene graph (`CLight`). Any of them can
+  cast shadows. See sections 2.7 and 2.11.
+- **Hemisphere ambient lighting and distance fog** (section 2.11).
+- **Screen-space ambient occlusion** (SSAO, section 2.10).
 - **Emission**: per-object emissive color and emissive maps (also loaded by
   CAssimpModel). See section 2.11.
-
 - **Detail maps** (MRPT 3.8.0): small color and normal textures tiled over
   large textured surfaces (e.g. terrains), for fine grain up close. See
   section 2.9.
-
 - **Hiding back-facing points**: point clouds with per-point normals or view
   directions can skip points seen from behind, on the GPU. See section 2.12.
 
-# 9. TO-DO list
+# 9. Possible future improvements
 
-Proposed improvements:
-
-Tier 1 - Low effort, high visual impact 
-
-
-5. ~~Normal mapping~~ **DONE**
-
-~~Normal maps add dramatic surface detail (brick walls, terrain, metal panels) without extra geometry. This is the single biggest visual quality improvement per GPU cycle.~~
-
-Implemented:
-- Added texture unit 2 (`NORMAL_MAP_TEXTURE_UNIT`) for normal maps.
-- Added `assignNormalMap(CImage)` to `VisualObjectParams_TexturedTriangles` (applies
-  to CSetOfTexturedTriangles, CMesh, CAssimpModel, etc.).
-- Tangent vectors are computed per-vertex: Assimp provides them via
-  `aiProcess_CalcTangentSpace`; for other objects, tangents are computed from
-  UV deltas as a fallback in the proxy compilation step.
-- Added `tangent` field to `TTriangle::Vertex` and tangent buffer at vertex
-  attribute location 4.
-- All four textured lighting shaders (textured-triangles-light and
-  textured-triangles-shadow-2nd, vertex + fragment) build a TBN matrix in the
-  fragment shader from the interpolated normal and tangent, sample the normal
-  map, and transform the perturbed normal to world space for lighting.
-- When no normal map is assigned, a 1x1 flat-blue default texture (128,128,255)
-  is bound, producing the identity tangent-space normal (0,0,1) — zero
-  branching, identical to pre-normal-mapping rendering.
-- CAssimpModel automatically loads normal map textures from Assimp materials
-  (`aiTextureType_NORMALS` and `aiTextureType_HEIGHT`).
-- Normal map textures are uploaded as linear data (`isColorData = false`) to
-  bypass sRGB decoding.
-- Serialization version bumped to 4 with backwards compatibility.
-
-GPU cost: one extra texture sample + one 3×3 matrix multiply per fragment.
-
-6. Specular/gloss map support 
-
-Allows per-texel variation of shininess (e.g. wet vs dry areas, metallic highlights on a robot chassis).
-  
-Proposal:
-- Add texture unit 3 for a specular/gloss map (R = specular intensity, G = exponent or roughness). 
-- When not assigned, use a 1x1 default matching the per-object material values. 
-- Minimal shader cost: one extra texture sample.
-
-7. ~~Simple distance fog~~ **DONE** (`TLightParameters::fog_*`)   
-
-Useful for outdoor robotics scenes, large point clouds, depth cueing.   
-  
-Proposal:
-- Add to Viewport or TLightParameters: fogEnabled, fogColor, fogNear, fogFar, fogDensity, fogMode (linear/exponential). 
-- In the fragment shader: float fogFactor = clamp((fogFar - dist) / (fogFar - fogNear), 0, 1); color = mix(fogColor, color, fogFactor);
-- One subtract, one divide, one mix per fragment.  
-
-GPU cost: essentially zero.   
-
-8. ~~Hemisphere ambient lighting~~ **DONE** (`ambientSkyColor`, `ambientGroundColor`)
-  
-Replace the flat ambient scalar with a sky/ground color pair. Surfaces facing up get sky ambient, surfaces facing down get ground ambient, with smooth interpolation. Much more  
-natural outdoor look.  
-
-Proposal:   
-- Add ambientSkyColor and ambientGroundColor to TLightParameters (default both to current ambient * color).
-- In shader: vec3 ambientColor = mix(groundColor, skyColor, 0.5 + 0.5 * normal.z); 
-- One mix per fragment, no extra textures. 
-
-Tier 3 - Higher effort, nice-to-have  
-
-9. ~~Screen-Space Ambient Occlusion (SSAO)~~ — **implemented** (see section 2.10)
-
-10. ~~Cascaded Shadow Maps (CSM)~~ — **implemented** (see section 2.7)
-
-11. ~~Point and spot light shadows~~ **DONE** (see section 2.7). Possible
-    follow-up: share the cube shadow maps between the viewports rendering the
-    same scene (they do not depend on the camera).
-
-
----
-
-Suggested implementation order to maximize visual improvement per commit:
-
-8. ~~SSAO (Tier 3.9)~~ — **done**
-
+- **Specular/gloss maps**: per-texel variation of the specular intensity and
+  exponent (e.g. wet vs dry areas, metallic parts of a robot), with a 1x1
+  default texture matching the per-object material values when none is
+  assigned. It would need a new texture unit.
+- **Sharing cube shadow maps between viewports**: the cube shadow maps of
+  point and spot lights do not depend on the camera, so viewports rendering
+  the same scene could share them instead of rendering their own.

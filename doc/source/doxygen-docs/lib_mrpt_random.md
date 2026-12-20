@@ -58,7 +58,7 @@ const auto shuffled = rng.permuteVector(ids);
 
 ## Examples
 
-- \ref random_examples: histograms of samples from several distributions.
+- \ref random_examples "random_examples": histograms of samples from several distributions.
 - Python: [mrpt_random_example.py](pymrpt_example_mrpt_random_example.html).
 
 # Library contents

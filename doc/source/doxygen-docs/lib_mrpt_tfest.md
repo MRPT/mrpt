@@ -26,21 +26,40 @@ See list of all functions: mrpt::tfest
 
 ## Overview
 
-Given pairs of corresponding points (stored in
-mrpt::tfest::TMatchingPairList), these functions find the pose `q` such that
-`global = q (+) local`. Typical uses are each iteration of ICP, aligning
-landmark maps, or registering points measured in two reference frames.
+Given pairs of corresponding points \f$ (\mathbf{g}_k, \mathbf{l}_k) \f$,
+"global" and "local" (stored in mrpt::tfest::TMatchingPairList, or
+mrpt::tfest::TMatchingPairList_d for `double` coordinates), these functions find
+the pose \f$ \mathbf{q} \f$ of the local frame with respect to the global one
+that minimizes the squared errors:
+
+\f[
+\mathbf{q}^\star = \arg \min_{\mathbf{q}} \sum_k \| \mathbf{g}_k - \mathbf{q} \oplus \mathbf{l}_k \|^2
+\f]
+
+Typical uses are each iteration of ICP, aligning landmark maps, or
+registering points measured in two reference frames. The closed-form solutions
+are explained in the [ICP tutorial](tutorial-icp-alignment.html).
 
 ## Key functions
 
 - mrpt::tfest::se2_l2(): closed-form least-squares SE(2) (x, y, yaw), with
-  optional covariance of the estimate.
-- mrpt::tfest::se3_l2(): closed-form least-squares SE(3) (Horn's method),
-  optionally also estimating a scale factor.
+  optional covariance of the estimate (to be multiplied by the variance of the
+  point coordinates).
+- mrpt::tfest::se3_l2(): closed-form least-squares SE(3), with Horn's method
+  \cite horn1987closed. By default, it estimates a scaled transformation
+  \f$ \mathbf{g}_k \approx s \mathbf{R} \mathbf{l}_k + \mathbf{t} \f$, returning
+  \f$ s \f$ apart and a pose with \f$ \mathbf{R} \f$ and \f$ \mathbf{t} \f$,
+  which does not minimize the rigid cost above unless \f$ s = 1 \f$. Set its
+  argument `forceScaleToUnity` to true for a rigid alignment.
 - mrpt::tfest::se2_l2_robust(): RANSAC-based SE(2) estimation for sets with
-  outliers, returning a sum of Gaussians with all the hypotheses.
+  outliers, returning a sum of Gaussians with all the hypotheses
+  \cite blanco2013robust (parameters in mrpt::tfest::TSE2RobustParams).
 - mrpt::tfest::se3_l2_robust(): RANSAC-based SE(3) estimation, returning the
-  best transformation and the indices of the inliers.
+  best transformation, its scale and the indices of the inliers (parameters in
+  mrpt::tfest::TSE3RobustParams; rigid by default).
+
+mrpt::tfest::TMatchingPairList also has methods to evaluate a candidate
+transformation, e.g. `overallSquareError()` and `squareErrorVector()`.
 
 ## Example
 

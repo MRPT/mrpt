@@ -1,261 +1,387 @@
 .. _compiling:
 
-#########
-Compiling
-#########
+######################
+Building from sources
+######################
 
-This page describes how to build MRPT from sources. If you want instead to
-install the binaries and getting quickly into developing your MRPT-based
-applications, go to the `download page <download-mrpt.html>`_ and grab the
-binaries for your system or install via ``apt`` in Ubuntu.
+MRPT 3 is a set of independent CMake packages, built together with
+`colcon <https://colcon.readthedocs.io/>`_:
+
+- ``modules/mrpt_*``: the :ref:`libraries <modules>`, with their Python bindings and unit tests,
+- ``apps/mrpt_apps_cli`` and ``apps/mrpt_apps_gui``: the :ref:`applications`,
+- ``mrpt_examples_cpp``: the C++ examples.
+
+There is no top-level ``CMakeLists.txt``. If you only want to use MRPT, installing the binary
+packages is faster: see :ref:`downloadmrpt`.
 
 .. contents:: :local:
 
 
-1. Dependencies
------------------
+1. Requirements and sources
+===========================
 
-Minimum compiler requisites:
+- A C++17 compiler, CMake 3.16 or newer, git, and colcon. One source file of ``mrpt_maps`` is
+  built as C++20, unless ``-DMRPT_WITH_CLOUDINI=OFF``; code using MRPT only needs C++17.
+- Continuous integration builds and tests every package on Ubuntu 24.04 (GCC), macOS 15
+  (Apple Clang, Xcode 16) and Windows Server 2025 (MSVC, 64-bit). The ROS 2 build farm also
+  builds them for Ubuntu 22.04 to 26.04 (amd64, arm64), RHEL and Fedora
+  (`build status <https://github.com/MRPT/mrpt/blob/develop/packaging/ROS_BUILD_STATUS.md>`_).
 
-- A modern C++17 compiler: gcc (>=7) or clang (>=4).
-- Windows: Visual Studio 2017 version 15.3 or newer.
-- cmake (>=3.8)
-- Eigen (>=3.3) required.
-- Other libraries: See :ref:`doxid-dependencies`
-- On SIMD optimizations (run-time CPU feature detection), see :ref:`mrpt::cpu <doxid-namespacemrpt_1_1cpu>`
-
-.. dropdown:: Debian/Ubuntu
-    :open:
-
-    **Minimum recommended** requisites:
-
-    .. code-block:: bash
-    
-       # All Ubuntu versions:
-       sudo apt install build-essential pkg-config cmake \
-         libeigen3-dev zlib1g-dev \
-         libwxgtk3.2-dev \
-         libicu-dev libsimpleini-dev \
-         libzstd-dev
-
-    **Recommended additional** packages to enable most MRPT features:
-
-    .. code-block:: bash
-
-       # Build OpenGL graphics, Qt, nanogui and Dear ImGui GUIs:
-       sudo apt install libassimp-dev libglfw3-dev \
-            libglu1-mesa-dev libqt5opengl5-dev qtbase5-dev \
-            libxrandr-dev libxxf86vm-dev
-
-       # Faster JPEG decoding (libjpeg-turbo instead of the embedded stb_image):
-       sudo apt install libturbojpeg0-dev
-
-       # Support most common sensors:
-       sudo apt install libftdi-dev libusb-1.0-0-dev libudev-dev libfreenect-dev \
-            libdc1394-dev libavformat-dev libswscale-dev libpcap-dev \
-            liboctomap-dev libopenni2-dev
-
-       # Support showing debug information in call stacks upon exceptions:
-       sudo apt install binutils-dev libiberty-dev
-
-    If your Ubuntu distribution is old and does not have any of the packages
-    above, do not worry and ignore it, MRPT CMake scripts will handle it.
-
-    The Dear ImGui GUI stack (``mrpt_imgui_vendor``, ``mrpt_imgui``, and apps
-    such as RawLogViewer or SceneViewer3D) needs GLFW 3.3 or newer
-    (``libglfw3-dev``). Without it, ``mrpt_imgui_vendor`` stops with an error
-    unless it is configured with ``-DMRPT_IMGUI_VENDOR_ENABLE=OFF``, in which
-    case everything that needs it is skipped.
-
-.. dropdown:: Windows
-
-    **CMake (Mandatory)**
-
-    Install the CMake build system from `here <https://cmake.org/download/>`_.
-
-    **wxWidgets (Optional, but recommended)**
-
-    In addition to the following notes, read the
-    `wxWidgets wiki <https://wiki.wxwidgets.org/Microsoft_Visual_C%2B%2B_Guide>`_.
-
-    From the `latest wxWidgets release <https://github.com/wxWidgets/wxWidgets/releases/latest>`_, download
-    either:
-
-    - precompiled binaries: the ``wxWidgets-3.x.x_Headers.7z`` file, and one
-      of ``wxMSW-3.x.x-vcXXX_Dev.7z`` or ``wxMSW-3.x.x_gccXXX_Dev.7z`` files
-      depending on your compiler, its version and the target architecture
-      (x86 if not specified or x64). Unpack both files into the same directory so
-      that include and lib directories are at the same level after unpacking.
-      and (as ``.zip`` or ``.7z``) from its download page. Decompress it in a directory
-      where CMake can easily find it (e.g. ``C:\wxWidgets``); or
-
-    - the source code file ``wxWidgets-3.x.x.7z`` (more work to do, but
-      compatibility is ensured with all compilers).
-
-    .. dropdown:: Compile wxWidgets from sources
-
-        Build for 32bit:
-
-        Open the MSVC 32bit command-line prompt (from the start menu -> MSVC -> Visual Studio Tools), do ``cd`` to the ``WXWIDGETS/build/msw`` directory and run:
-
-        .. code-block:: bash
-
-           nmake -f makefile.vc BUILD=release SHARED=1 RUNTIME_LIBS=dynamic DEBUG_INFO=0 VENDOR=mrpt USE_OPENGL=1
-           nmake -f makefile.vc BUILD=debug SHARED=1 RUNTIME_LIBS=dynamic DEBUG_INFO=1 VENDOR=mrpt USE_OPENGL=1
-
-        Build for 64bit:
-
-        Open the MSVC 64bit command-line prompt (from the start menu -> MSVC -> Visual Studio Tools), do ``cd`` to the ``WXWIDGETS/build/msw`` directory and run:
-
-        .. code-block:: bash
-
-           nmake -f makefile.vc BUILD=release SHARED=1 RUNTIME_LIBS=dynamic DEBUG_INFO=0 VENDOR=mrpt USE_OPENGL=1 TARGET_CPU=amd64
-           nmake -f makefile.vc BUILD=debug SHARED=1 RUNTIME_LIBS=dynamic DEBUG_INFO=1 VENDOR=mrpt USE_OPENGL=1 TARGET_CPU=amd64
-
-    **FFmpeg for Win32 (Optional)**
-
-    These libraries are optional, you will need them only if you plan to read
-    from video files or IP cameras using `mrpt::hwdrivers::CFFMPEG_InputStream <class_mrpt_hwdrivers_CFFMPEG_InputStream.html>`_.
-
-    Directly download and decompress anywhere in your disk the latest Win32 builds
-    `from here <https://www.ffmpeg.org/download.html#build-windows>`_.
-    Then, when running CMake (cmake-gui) for MRPT, enable ``MRPT_HAS_FFMPEG_WIN32``,
-    press “Configure” and then set ``FFMPEG_WIN32_ROOT_DIR`` to the directory where
-    FFmpeg binaries have been uncompressed (e.g. ``c:\ffmpeg-r16537-gpl-lshared-win32``).
-
-    The FFmpeg DLLs will be required at runtime by programs compiled with MRPT under Windows,
-    so make sure the directory ``FFMPEG/bin`` is in the system PATH.
-
-    **PCL, the Point Cloud Library (Optional)**
-
-    Download, build and install PCL as explained `in the official web <https://pointclouds.org/>`_.
-
-    At present, only a little functionality is provided for interaction of MRPT with PCL (check out the changelogs for details).
-
-    **WinPCap (libpcap for Windows)**
-
-    Used to read/write PCAP files in the Velodyne sensor classes.
-    Download and install the WinPCap development packages and set the
-    (advanced CMake variables) ``PCAP_INCLUDE_DIR`` and ``PCAP_LIBRARY`` to
-    ``WpdPacl/Include`` and ``wpcap.lib``, respectivaly.
-
-
-2. Build using colcon
-----------------------
-
-MRPT 3.0 uses a modular `colcon <https://colcon.readthedocs.io/>`_ workspace.
-Install colcon first:
+Get the sources, with their git submodules:
 
 .. code-block:: bash
 
-  pip3 install colcon-common-extensions
+   git clone --recursive https://github.com/MRPT/mrpt.git
+   cd mrpt
+   # For a clone made without --recursive, or after pulling submodule changes:
+   git submodule update --init --recursive
 
-Then build and test:
+Some libraries are downloaded during the CMake configuration: Assimp (except with MSVC) and
+OctoMap, if they are not installed, and, on Windows, Eigen and tinyxml2 (see the
+:ref:`CMake options <compiling_cmake_options>`). That needs Internet access.
+
+
+2. Ubuntu and Debian
+====================
+
+Dependencies
+------------
+
+The simplest way is ``rosdep``, which installs the dependencies listed in the ``package.xml``
+file of every package, with the right names for each distribution. It works without ROS:
 
 .. code-block:: bash
 
-  cd mrpt
-  colcon build
-  colcon test
+   sudo apt install python3-rosdep
+   sudo rosdep init   # only once per machine
+   rosdep update
+   rosdep install --from-paths . --ignore-src -r -y
 
-You can also build only specific modules, e.g.:
+.. dropdown:: Or install them with apt
 
-.. code-block:: bash
-
-  colcon build --packages-up-to mrpt_obs
-
-Using cmake-gui (advanced)
-~~~~~~~~~~~~~~~~~~~~~~~~~~~
-
-Individual modules can still be configured with cmake-gui for IDE integration.
-Point cmake-gui at a module subdirectory (e.g. ``modules/mrpt_core``) and set
-the binary directory to a separate build folder.
-
-3. CMake build options
-------------------------
-For all platforms/compilers:
-
-- ``MRPT_BUILD_APPLICATIONS`` : By default ON, if unchecked the applications won’t be built. Useful if you only want to build MRPT libraries. Notice that you can also always use the MRPT_BUILD_DIR/libs/MRPT_ALL_LIB.* solution (or Makefile) to achieve the same.
-- ``BUILD_xSENS``: Whether to use the CMT library for interfacing xSens inertial sensors. Default is ON.
-- ``MRPT_BUILD_EXAMPLES``: Whether you want to compile all the examples in the “/samples” directory. Default is OFF.
-- ``MRPT_WITH_KINECT``: By default ON. Uncheck if you don’t have the required dependencies (read above for your OS).
-- ``BUILD_SHARED_LIBS``: Build static libraries if set to OFF, or dynamic libraries (.so/.dll) otherwise. Default is ON, and it’s strongly recommended to always use shared libs unless you have special need for static ones.
-- ``MRPT_EIGEN_USE_EMBEDDED_VERSION``: By default O, instructs MRPT to use the Eigen headers in MRPT/otherlibs/eigen3/. Uncheck if you have Eigen installed in the system and it’s visible through pkg-config. It’s recommended to uncheck this option if you have eigen3 installed in your system (today, eigen3 it’s not yet in any distro repository, that’s why it’s ON by default).
-- ``MRPT_ALWAYS_CHECKS_DEBUG``: If set to ON, additional security checks will be performed at run-time in many classes. Default is OFF.
-- ``MRPT_ALWAYS_CHECKS_DEBUG_MATRICES``: If set to ON, additional security checks will be performed at run-time in several Matrix operations. Default is ON.
-- ``MRPT_ENABLE_EMBEDDED_ENABLED_PROFILER``: If enabled, all code blocks within macros "MRPT_BEGIN/MRPT_END" will be profiled and the statistics dumped to the console at the end of execution of any program. Default is OFF.
-- ``MRPT_HAS_ASIAN_FONTS``: Enables Asian fonts in mrpt::img::CCanvas (see this page), but increases library size by 1.5Mb. Default is ON.
-- ``MRPT_HAS_SVS``: To enable integration of the Videre SVS libraries to interface their stereo cameras. You’ll need the vendor libraries installed in the system before to enable this option. After setting this option to “ON”, the new configuration fields “SVS_ROOT_DIR” will appear and will be tried to be set pointing to the directory where the library is (As of Aug/2010, this option only works in GNU/Linux).
-- ``MRPT_OCCUPANCY_GRID_CELLSIZE``: Can be either 8 or 16 (bits). The size of each cell in the class mrpt::slam::COccupancyGridMap2D. Default is 8 bits. More on this here.
-
-For Windows only:
-
-- ``MRPT_HAS_FFMPEG_WIN32``: Enable this and (after running “Configure”) then
-  set FFMPEG_WIN32_ROOT_DIR to the directory where FFmpeg binaries have been
-  uncompressed (e.g. “c:\ffmpeg-r16537-gpl-lshared-win32”).
-- ``MRPT_HAS_BUMBLEBEE``: To enable integration of the Bumblebee stereo camera SDK. You’ll need the vendor provided “Triclops” and “Digiclops” libraries. After setting this option to “ON”, the new configuration fields “BUMBLEBEE_DIGICLOPS_ROOT_DIR” and “BUMBLEBEE_TRICLOPS_ROOT_DIR” will appear where the correct corresponding paths must be entered.
-
-For GNU GCC compiler only:
-
-- ``MRPT_ENABLE_LIBSTD_PARALLEL_MODE``: Enables the GNU libstdc++ parallel mode (See http://gcc.gnu.org/onlinedocs/libstdc++/manual/parallel_mode.html. Default is OFF.
-- ``MRPT_ENABLE_PROFILING``: Enables generation of information required for profiling. Default is OFF.
-- ``MRPT_OPTIMIZE_NATIVE``: Enables optimization for the current architecture (-mtune=native). Default is OFF for old GCC versions, ON for 4.2+. If you have an old version of GCC (<4.2), this option cannot be set since it’s not recognized by the compiler. Instead, set USER_EXTRA_CPP_FLAGS to the optimization flags for your platform, for example: -march=pentium4.
-
-4. Special instructions for other compilers
---------------------------------------------
-
-.. dropdown:: MinGW in Windows
-
-    - Install MinGW: Recommended: https://jmeubank.github.io/tdm-gcc/
-
-    - Before compiling MRPT with MinGW, it is strongly recommended to compile
-      wxWidgets and OpenCV from sources with MinGW:
-
-      - Build wxWidgets. Open a command prompt and go to the directory ``wxWidgets/build/msw``.
-        Then execute the following commands to rebuild the Release and Debug
-        configurations (as shared libs), so CMake can correctly detect wxWidgets:
-
-        .. code-block:: bash
-
-           mingw32-make -f makefile.gcc SHARED=1 USE_OPENGL=1 BUILD=release DEBUG_INFO=0 VENDOR=mrpt
-           mingw32-make -f makefile.gcc SHARED=1 USE_OPENGL=1 BUILD=debug   DEBUG_INFO=1 VENDOR=mrpt
-           mingw32-make -f makefile.gcc SHARED=1 USE_OPENGL=1 BUILD=release DEBUG_INFO=0 VENDOR=mrpt
-           mingw32-make -f makefile.gcc SHARED=1 USE_OPENGL=1 BUILD=debug   DEBUG_INFO=1 VENDOR=mrpt
-
-        As usual with make, add a ``-j4`` or any higher number to exploit parallelization.
-        For building wxWidgets with MinGW **for 64bit** you will need to add ``TARGET_CPU=amd64`` to the parameters above. Otherwise, even with MinGW64 you will obtain 32bit builds.
-
-    - Open cmake-gui and select MRPT source directory and an empty target (binary) directory.
-      Press configure and in the compilers dialog pick MinGW Makefiles. If you obtain an error like:
-
-      .. code-block::
-
-        CMake Error: CMake was unable to find a build program corresponding to "MinGW Makefiles".
-        CMAKE_MAKE_PROGRAM is not set.  You probably need to select a different build tool.
-
-      it means MinGW is not correctly installed in the system. Review the
-      installation process described above. If everything goes fine, you will
-      see the new CMake variables remarked in red. Go through the normal
-      configuration process for MRPT, and when you are satisfied, press Generate.
-
-    - Open a console and in the newly created binary directory, invoke:
-
-    .. code-block::
-
-        mingw32-make
-
-    either by writing the full path (e.g. ``c:\MinGW\bin\mingw32-make``) or by
-    adding the “bin” directory of your MinGW installation to the system ``PATH``.
-    This should start the normal build process.
-
-.. dropdown:: clang
-
-    - Install clang. In Debian/Ubuntu: ``sudo apt-get install clang``
-
-    - Create an empty build directory and invoke CMake with:
+    Ubuntu 24.04 package names, from the CI workflow:
 
     .. code-block:: bash
 
-       mkdir build && cd build
-       CC=/usr/bin/clang CXX=/usr/bin/clang++ cmake ..
-       make
+       # Required to build all packages:
+       sudo apt install build-essential cmake git python3-pip \
+         libeigen3-dev zlib1g-dev libzstd-dev libcli11-dev \
+         libglfw3-dev libglu1-mesa-dev
+
+       # Python bindings:
+       sudo apt install pybind11-dev python3-dev python3-numpy
+
+       # GUIs: wxWidgets windows and apps, Qt (robot-map-gui), nanogui windows:
+       sudo apt install libwxgtk3.2-dev qtbase5-dev libqt5opengl5-dev \
+         libxrandr-dev libxxf86vm-dev
+
+       # Parallel particle filters, 3D models, OctoMap, Velodyne calibration files,
+       # faster JPEG decoding, and the system SimpleIni:
+       sudo apt install libtbb-dev libassimp-dev liboctomap-dev libtinyxml2-dev \
+         libturbojpeg0-dev libsimpleini-dev libicu-dev
+
+       # Sensors and hardware drivers:
+       sudo apt install libftdi1-dev libusb-1.0-0-dev libfreenect-dev libdc1394-dev \
+         libavformat-dev libswscale-dev libpcap-dev libopenni2-dev
+
+       # Unit tests (libzmq3-dev only adds the ZeroMQ serialization tests):
+       sudo apt install libgtest-dev libzmq3-dev xvfb libgl1-mesa-dri
+
+Missing optional libraries just disable the features that need them. GLFW can be left out too:
+without ``libglfw3-dev``, the configuration of ``mrpt_imgui_vendor`` stops with an error, unless
+it is given ``-DMRPT_IMGUI_VENDOR_ENABLE=OFF``; then ``mrpt_imgui`` and the ImGui apps (such as
+RawLogViewer or SceneViewer3D) are skipped.
+
+Build
+-----
+
+Install colcon, if you do not have it already (it comes with ROS 2):
+
+.. code-block:: bash
+
+   # In Ubuntu 24.04 and newer, add --break-system-packages (as CI does), or use a virtual environment:
+   pip3 install colcon-common-extensions
+
+Then, from the root of the MRPT sources:
+
+.. code-block:: bash
+
+   colcon build
+   source install/setup.bash
+
+``install/setup.bash`` (to be sourced in every new terminal) makes the apps, libraries and Python
+modules available, and lets CMake find MRPT from your own projects (see :ref:`mrpt_from_cmake`).
+
+From the root of the sources, colcon also reads ``colcon_defaults.yaml``, which enables
+``--symlink-install``, ``CMAKE_BUILD_TYPE=RelWithDebInfo`` and ``CMAKE_EXPORT_COMPILE_COMMANDS``
+(a ``compile_commands.json`` in each ``build/<package>/``, for clangd and IDEs). Arguments
+passed with ``--cmake-args`` replace those of ``colcon_defaults.yaml``, so repeat the build
+type:
+
+.. code-block:: bash
+
+   colcon build --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON
+
+To build with clang, use separate build and install directories:
+
+.. code-block:: bash
+
+   CC=clang CXX=clang++ colcon build --build-base build-clang --install-base install-clang
+
+
+3. macOS
+========
+
+As in CI (Apple Clang, Homebrew):
+
+.. code-block:: bash
+
+   brew install cmake ninja eigen assimp tinyxml2 zstd glfw googletest cli11
+
+   python3 -m venv ~/colcon-venv
+   source ~/colcon-venv/bin/activate
+   pip install colcon-common-extensions numpy
+
+   colcon build --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release \
+     -DDISABLE_WXWIDGETS=ON -DMRPT_WITH_QT=OFF
+   source install/setup.bash
+
+CI builds without wxWidgets and Qt; nanogui is disabled by default on macOS
+(``MRPT_WITH_NANOGUI``). The ImGui apps are built. The Python bindings are neither built nor
+tested on macOS in CI (pybind11 is not installed there).
+
+
+4. Windows
+==========
+
+As in CI: 64-bit MSVC, dependencies from `vcpkg <https://vcpkg.io/>`_, and Ninja. From an
+"x64 Native Tools Command Prompt" of Visual Studio, with git, Python and vcpkg installed (adjust
+the path to your vcpkg):
+
+.. code-block:: bat
+
+   vcpkg install eigen3 zlib zstd tinyxml2 gtest cli11 pybind11 glfw3 --triplet x64-windows
+   pip install colcon-common-extensions numpy
+
+   colcon build --cmake-args -G Ninja -DCMAKE_BUILD_TYPE=Release ^
+     -DCMAKE_TOOLCHAIN_FILE=C:/vcpkg/scripts/buildsystems/vcpkg.cmake ^
+     -DVCPKG_TARGET_TRIPLET=x64-windows ^
+     -DDISABLE_WXWIDGETS=ON -DMRPT_WITH_QT=OFF -DDISABLE_ASSIMP=ON -DMRPT_WITH_NANOGUI=OFF ^
+     -DCMAKE_JOB_POOLS=link_pool=1 -DCMAKE_JOB_POOL_LINK=link_pool
+   call install\setup.bat
+
+- The last two arguments run one link step at a time: each one copies the vcpkg DLLs next to
+  its executable, and parallel link steps fail when they write the same DLLs at once.
+- wxWidgets, Qt, Assimp and nanogui are disabled, as in CI. The ImGui apps are built.
+- The Python bindings are built for the Python interpreter that vcpkg installs along with
+  pybind11, so NumPy must be installed for it too
+  (``<vcpkg>\installed\x64-windows\tools\python3\python.exe -m pip install numpy``). To run their
+  tests, see the ``PYTHONPATH`` set in
+  `build-windows.yml <https://github.com/MRPT/mrpt/blob/develop/.github/workflows/build-windows.yml>`_.
+
+
+5. Building a subset of the packages
+====================================
+
+Each module is a package named like its directory (``mrpt_poses``, ``mrpt_maps``...); the apps
+are in ``mrpt_apps_cli`` and ``mrpt_apps_gui``:
+
+.. code-block:: bash
+
+   # A package and all its dependencies:
+   colcon build --packages-up-to mrpt_maps
+   # Only these packages (their dependencies must be built already):
+   colcon build --packages-select mrpt_maps mrpt_slam
+   # Libraries and apps, but not the C++ examples:
+   colcon build --base-paths modules apps
+
+Some tips:
+
+- Headers are installed as copies, even with ``--symlink-install``: after editing a header,
+  rebuild its package before building or testing the packages that include it
+  (``--packages-up-to`` does it).
+- If the build runs out of memory, build fewer packages at once (``--parallel-workers 1``) and
+  limit the jobs of each one (e.g. ``MAKEFLAGS=-j4``).
+- ccache is used automatically if installed (``MRPT_BUILD_WITH_CCACHE``).
+- Without colcon, build and install each package with CMake in dependency order, into a prefix
+  listed in ``CMAKE_PREFIX_PATH``; this is what the pip wheel build in ``packaging/pip`` does.
+
+
+.. _compiling_cmake_options:
+
+6. CMake options
+================
+
+Pass them with ``--cmake-args -D<OPTION>=<VALUE>``. They are kept in the CMake cache of each
+package (``build/<package>/CMakeCache.txt``) until changed, or until ``--cmake-clean-cache``.
+CMake warns about options passed to packages that do not use them: that is harmless.
+
+General
+-------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 16 50
+
+   * - Option
+     - Default
+     - Effect
+   * - ``CMAKE_BUILD_TYPE``
+     - ``RelWithDebInfo``
+       (``colcon_defaults.yaml``)
+     - ``Release``, ``RelWithDebInfo`` or ``Debug``; with GCC, also ``SanitizeAddress`` and
+       ``SanitizeThread``. ``Debug`` adds a ``-dbg`` suffix to the library names and also renames
+       the Python modules.
+   * - ``BUILD_TESTING``
+     - ``OFF``
+     - Build the unit tests (see :ref:`unit_testing`). On the ROS build farm it is forced to
+       ``OFF``, unless ``MRPT_FORCE_TESTS_ON_ROS_BUILDFARM=ON``.
+   * - ``BUILD_SHARED_LIBS``
+     - ``ON``
+     - ``OFF`` builds static libraries.
+   * - ``DISABLE_MRPT_AUTO_CLASS_REGISTRATION``
+     - ``OFF``
+     - Smaller statically linked programs; every class to be deserialized must then be
+       registered by hand.
+   * - ``MRPT_BUILD_MARCH_NATIVE``
+     - ``OFF``
+     - GCC and Clang: build with ``-march=native``. The flag is public, so code using MRPT is
+       built with it too. SIMD code does not need it: on x86, the SSE2 to AVX2 kernels are always
+       built and selected at run time (see :ref:`mrpt::cpu <doxid-namespacemrpt_1_1cpu>`).
+   * - ``MRPT_BUILD_WITH_CCACHE``
+     - ``ON``
+     - Use ccache, if installed (not with MSVC or the Xcode generator).
+   * - ``MRPT_EXCEPTIONS_WITH_CALL_STACK``
+     - ``ON``
+     - MRPT exceptions report the call stack, up to ``MRPT_EXCEPTIONS_CALL_STACK_MAX_DEPTH``
+       (``50``) levels.
+   * - ``ENABLE_COVERAGE``
+     - ``OFF``
+     - GCC and Clang: instrument the code for coverage reports (``--coverage``).
+   * - ``MRPT_PYTHON_INSTALL_DIR``
+     - ``lib/pythonX.Y/site-packages``
+     - Install directory of the Python modules, relative to the install prefix.
+   * - ``MRPT_NO_SOVERSION``
+     - ``OFF``
+     - Shared libraries without version numbers in their file names (used by the pip wheel).
+
+Optional libraries
+------------------
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 16 50
+
+   * - Option
+     - Default
+     - Effect
+   * - ``DISABLE_<LIB>``
+     - ``OFF``
+     - Do not use an optional library, even if installed. ``<LIB>`` is one of ``ASSIMP``,
+       ``FFMPEG``, ``FTDI``, ``LIBDC1394``, ``LIBUSB``, ``OPENGL``, ``OPENNI2``, ``PCAP``,
+       ``TBB``, ``TINYXML2`` (and ``WXWIDGETS``, below).
+   * - ``MRPT_EIGEN_USE_EMBEDDED_VERSION``
+     - ``OFF`` (``ON`` on Windows)
+     - Download Eigen 3.3.7 instead of using the installed Eigen.
+   * - ``TINYXML2_USE_EMBEDDED_VERSION``
+     - ``OFF`` (``ON`` on Windows)
+     - Download tinyxml2 instead of using the installed one.
+   * - ``MRPT_BUILD_ASSIMP``
+     - ``ON``
+     - If Assimp (3D model loading) is not installed, download and build it into ``mrpt_viz``.
+       Not with MSVC.
+   * - ``MRPT_BUILD_OCTOMAP``
+     - ``ON``
+     - If OctoMap is not installed, download and build it.
+   * - ``MRPT_WITH_CLOUDINI``
+     - ``ON``
+     - Compress large point clouds with Cloudini when serializing them (the installed
+       ``cloudini_lib``, or the git submodule). Not in static builds.
+   * - ``MRPT_WITH_LIBJPEG_TURBO``
+     - ``ON``
+     - Decode JPEG images with libjpeg-turbo if installed, instead of stb_image.
+   * - ``MRPT_HAS_ASIAN_FONTS``
+     - ``ON``
+     - Asian fonts in ``mrpt::img::CCanvas`` (a larger library).
+   * - ``MRPT_WITH_KINECT``
+     - ``ON`` if libusb-1.0 is found (not on Windows)
+     - Support for Kinect sensors, through libfreenect (the installed one, or an embedded copy).
+   * - ``MRPT_HAS_FFMPEG_WIN32``
+     - ``OFF``
+     - MSVC: use the FFmpeg binaries in ``FFMPEG_WIN32_ROOT_DIR`` (with ``include/libavcodec``,
+       ...). Not tested in CI.
+
+GUIs
+----
+
+.. list-table::
+   :header-rows: 1
+   :widths: 34 16 50
+
+   * - Option
+     - Default
+     - Effect
+   * - ``DISABLE_WXWIDGETS``
+     - ``OFF``
+     - Build without wxWidgets: no wxWidgets windows (such as ``CDisplayWindow3D``), and the
+       apps ptg-configurator, ReactiveNavigationDemo and robotic-arm-kinematics are skipped.
+   * - ``MRPT_WITH_QT``
+     - ``ON``
+     - Use Qt 5 in ``mrpt_gui``, if installed.
+   * - ``MRPT_WITH_NANOGUI``
+     - ``ON`` (``OFF`` on macOS)
+     - Build the embedded nanogui, for the GLFW windows (``CDisplayWindowGUI``).
+   * - ``MRPT_IMGUI_VENDOR_ENABLE``
+     - ``ON``
+     - Build the Dear ImGui stack (needs GLFW 3.3 or newer). With ``OFF``, ``mrpt_imgui`` and
+       the ImGui apps are skipped.
+   * - ``MRPT_IMGUI_VENDOR_WITH_DEMO``
+     - ``OFF``
+     - Include the ImGui and ImPlot demo windows (``ImGui::ShowDemoWindow()``), handy as a
+       widget reference while writing GUIs.
+
+
+7. Python bindings
+==================
+
+The bindings of each module are built automatically when pybind11 and the Python development
+files are found (``pybind11-dev`` and ``python3-dev`` in Ubuntu), and skipped silently
+otherwise. After ``source install/setup.bash``:
+
+.. code-block:: bash
+
+   python3 -c "from mrpt.poses import CPose3D; print(CPose3D(1.0, 2.0, 0.0, 0.5, 0.0, 0.0))"
+
+- Bindings built with pybind11 older than 2.12 crash with NumPy 2 arrays (``mrpt.rtti`` warns
+  at import): use them with NumPy 1.x, such as the system ``python3-numpy``. A NumPy 2 installed
+  with pip in ``~/.local`` takes precedence over it; ``python3 -s`` ignores it.
+- Do not mix these bindings with the pip wheel (``mrpt3``) in the same Python environment.
+- After changing bindings, regenerate the committed ``.pyi`` stubs with
+  ``scripts/generate_python_stubs.py`` (CI checks them).
+- To build the pip wheel locally, in a virtual environment: ``pip install build``, then
+  ``python -m build --wheel packaging/pip``. See
+  `packaging/pip/README-dev.md <https://github.com/MRPT/mrpt/blob/develop/packaging/pip/README-dev.md>`_,
+  also for portable (manylinux) wheels.
+
+
+8. Unit tests
+=============
+
+Tests are not built by default. See :ref:`unit_testing` for how to build and run them.
+
+
+9. Documentation
+================
+
+These pages and the API reference are built by ``doc/Makefile``, with Doxygen, doxyrest and
+Sphinx. Build `doxyrest_b <https://github.com/vovkos/doxyrest_b>`_ first (it needs
+``liblua5.2-dev libexpat-dev ragel``), then:
+
+.. code-block:: bash
+
+   sudo apt install doxygen graphviz virtualenv
+   make -C doc DOXYREST_DIR=$HOME/code/doxyrest_b   # that is the default DOXYREST_DIR
+
+The first run creates a Python virtual environment in ``doc/venv`` with the packages of
+``doc/requirements.txt``. The output goes to ``doc/html/``. To check changes to these pages
+quickly, add ``MRPT_DOCS_FAST_TEST=1``: it only processes the API of ``mrpt_gui``.
