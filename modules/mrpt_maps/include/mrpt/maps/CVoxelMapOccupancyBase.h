@@ -631,37 +631,39 @@ void CVoxelMapOccupancyBase<voxel_node_t, occupancy_t>::insertPointCloudAsRays(
     uint32_t Acy_ = static_cast<uint32_t>(std::abs(Ac.y));
     uint32_t Acz_ = static_cast<uint32_t>(std::abs(Ac.z));
 
+    // (Zero if the end point is in the sensor voxel: only that one is updated)
     const auto nStepsRay = std::max(Acx_, std::max(Acy_, Acz_));
-    if (!nStepsRay) continue;  // May be...
-
-    // Integers store "float values * 128"
-    float N_1 = 1.0f / static_cast<float>(nStepsRay);  // Avoid division twice.
-
-    // Increments at each raytracing step:
-    int frAcx =
-        (Ac.x < 0 ? -1 : +1) * static_cast<int>(round(static_cast<double>(Acx_ << FRBITS) * N_1));
-    int frAcy =
-        (Ac.y < 0 ? -1 : +1) * static_cast<int>(round(static_cast<double>(Acy_ << FRBITS) * N_1));
-    int frAcz =
-        (Ac.z < 0 ? -1 : +1) * static_cast<int>(round(static_cast<double>(Acz_ << FRBITS) * N_1));
-
-    int frCX = sensorCoord.x << FRBITS;
-    int frCY = sensorCoord.y << FRBITS;
-    int frCZ = sensorCoord.z << FRBITS;
-
-    // free space ray:
-    for (unsigned int nStep = 0; nStep < nStepsRay; nStep++)
+    if (nStepsRay != 0)
     {
-      if (voxel_node_t* cell = base_t::m_impl->accessor.value(
-              {frCX >> FRBITS, frCY >> FRBITS, frCZ >> FRBITS}, true /*create*/);
-          cell)
-      {
-        updateCell_fast_free(cell, logodd_observation_free, logodd_thres_free);
-      }
+      // Integers store "float values * 128"
+      float N_1 = 1.0f / static_cast<float>(nStepsRay);  // Avoid division twice.
 
-      frCX += frAcx;
-      frCY += frAcy;
-      frCZ += frAcz;
+      // Increments at each raytracing step:
+      int frAcx =
+          (Ac.x < 0 ? -1 : +1) * static_cast<int>(round(static_cast<double>(Acx_ << FRBITS) * N_1));
+      int frAcy =
+          (Ac.y < 0 ? -1 : +1) * static_cast<int>(round(static_cast<double>(Acy_ << FRBITS) * N_1));
+      int frAcz =
+          (Ac.z < 0 ? -1 : +1) * static_cast<int>(round(static_cast<double>(Acz_ << FRBITS) * N_1));
+
+      int frCX = sensorCoord.x << FRBITS;
+      int frCY = sensorCoord.y << FRBITS;
+      int frCZ = sensorCoord.z << FRBITS;
+
+      // free space ray:
+      for (unsigned int nStep = 0; nStep < nStepsRay; nStep++)
+      {
+        if (voxel_node_t* cell = base_t::m_impl->accessor.value(
+                {frCX >> FRBITS, frCY >> FRBITS, frCZ >> FRBITS}, true /*create*/);
+            cell)
+        {
+          updateCell_fast_free(cell, logodd_observation_free, logodd_thres_free);
+        }
+
+        frCX += frAcx;
+        frCY += frAcy;
+        frCZ += frAcz;
+      }
     }
 
     // and occupied end point:

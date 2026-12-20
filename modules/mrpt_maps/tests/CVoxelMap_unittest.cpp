@@ -141,6 +141,26 @@ TEST(CVoxelMap, RayMissMatchesSensorModel)
   }
 }
 
+// A ray ending in the voxel of the sensor has no free voxels, but its end is
+// still an obstacle.
+TEST(CVoxelMap, RayEndingInTheSensorVoxelMarksItOccupied)
+{
+  CVoxelMap m(0.1);
+  m.insertionOptions.ray_trace_free_space = true;
+
+  auto pc = mrpt::maps::CSimplePointsMap::Create();
+  pc->insertPoint(0.05f, 0.05f, 0.05f);
+
+  mrpt::obs::CObservationPointCloud obs;
+  obs.pointcloud = pc;
+  obs.sensorPose = mrpt::poses::CPose3D::Identity();
+  ASSERT_TRUE(m.insertObservation(obs));
+
+  double prob = 0.0;
+  ASSERT_TRUE(m.getPointOccupancy(0.05, 0.05, 0.05, prob));
+  EXPECT_GT(prob, 0.5);
+}
+
 // Repeated observations must saturate at [clamp_min, clamp_max].
 TEST(CVoxelMap, RepeatedUpdatesSaturateAtClamps)
 {

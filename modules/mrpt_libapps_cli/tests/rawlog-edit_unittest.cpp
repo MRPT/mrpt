@@ -21,7 +21,9 @@
 #include <mrpt/img/CImage.h>
 #include <mrpt/io/CCompressedInputStream.h>
 #include <mrpt/io/CCompressedOutputStream.h>
+#include <mrpt/math/CMatrixF.h>
 #include <mrpt/obs/CActionCollection.h>
+#include <mrpt/obs/CObservation3DRangeScan.h>
 #include <mrpt/obs/CObservationImage.h>
 #include <mrpt/obs/CObservationStereoImages.h>
 #include <mrpt/obs/CSensoryFrame.h>
@@ -864,6 +866,78 @@ TEST_F(RawlogEditCLITest, Externalize_CopiesExternalStereoImages)
   {
     EXPECT_TRUE(mrpt::system::fileExists(m_tempDir + "/ext_out_Images/" + f)) << f;
   }
+}
+
+namespace
+{
+// A 3D scan, whose 4x8 range image (and an optional layer) is stored in
+// external files:
+mrpt::obs::CObservation3DRangeScan::Ptr externalRangeScanObs(
+    const std::string& label, const std::string& imgDir, const std::string& file, bool withLayer)
+{
+  auto obs = mrpt::obs::CObservation3DRangeScan::Create();
+  obs->sensorLabel = label;
+  obs->timestamp = mrpt::Clock::now();
+  obs->hasRangeImage = true;
+  obs->rangeImage_setSize(4, 8);
+  obs->rangeImage.fill(2500);
+  if (withLayer)
+  {
+    obs->rangeImageOtherLayers["SECOND"].resize(4, 8);
+    obs->rangeImageOtherLayers["SECOND"].fill(1000);
+  }
+  obs->rangeImage_convertToExternalStorage(file, imgDir);
+  return obs;
+}
+}  // namespace
+
+TEST_F(RawlogEditCLITest, Externalize_CopiesRangeImageLayersAndLegacyFiles)
+{
+  const auto imgDir = m_tempDir + "/ext_in_Images";
+  ASSERT_TRUE(mrpt::system::createDirectory(imgDir));
+  const auto withLayer = externalRangeScanObs("LAYERS", imgDir, "layers", true);
+  const auto legacy = externalRangeScanObs("LEGACY", imgDir, "legacy", false);
+  {
+    // Range files of observations older than v9: a serialized CMatrixF, in meters.
+    mrpt::math::CMatrixF ri(4, 8);
+    ri.fill(1.25f);
+    mrpt::io::CCompressedOutputStream fo(imgDir + "/legacy.bin");
+    auto f = mrpt::serialization::archiveFrom(fo);
+    f << ri;
+  }
+  const auto in = m_tempDir + "/ext_in.rawlog";
+  writeRawlog(in, {withLayer, legacy});
+
+  const auto out = m_tempDir + "/ext_out.rawlog";
+  const auto r = run({"--externalize", "-i", in, "-o", out, "-q"});
+  ASSERT_EQ(r.exitCode, 0) << r.output;
+  const auto outImgDir = m_tempDir + "/ext_out_Images";
+  for (const auto* f : {"layers.bin", "layers.layer_SECOND.bin", "legacy.bin"})
+  {
+    EXPECT_TRUE(mrpt::system::fileExists(outImgDir + "/" + f)) << f;
+  }
+
+  const auto objs = readRawlog(out);
+  ASSERT_EQ(objs.size(), 2U);
+  const auto outLayer = std::dynamic_pointer_cast<mrpt::obs::CObservation3DRangeScan>(objs.at(0));
+  const auto outLegacy = std::dynamic_pointer_cast<mrpt::obs::CObservation3DRangeScan>(objs.at(1));
+  ASSERT_TRUE(outLayer && outLegacy);
+
+  const std::string savedDir = mrpt::img::CImage::getImagesPathBase();
+  mrpt::img::CImage::setImagesPathBase(outImgDir);
+  outLayer->rangeImageOtherLayers.at("SECOND").resize(0, 0);  // To load it from its file
+  outLayer->load();
+  outLegacy->load();
+  mrpt::img::CImage::setImagesPathBase(savedDir);
+
+  ASSERT_EQ(outLayer->rangeImage.rows(), 4);
+  EXPECT_EQ(outLayer->rangeImage(3, 7), 2500);
+  const auto& layer = outLayer->rangeImageOtherLayers.at("SECOND");
+  ASSERT_EQ(layer.rows(), 4);
+  ASSERT_EQ(layer.cols(), 8);
+  EXPECT_EQ(layer(3, 7), 1000);
+  ASSERT_EQ(outLegacy->rangeImage.rows(), 4);
+  EXPECT_EQ(outLegacy->rangeImage(3, 7), 1250);
 }
 
 TEST_F(RawlogEditCLITest, DeExternalize_LoadsStereoImages)

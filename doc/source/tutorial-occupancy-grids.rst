@@ -365,9 +365,10 @@ Particle filters for localization and SLAM need the likelihood
 **log-likelihood**. Likelihoods are implemented for
 ``CObservation2DRangeScan`` (except for non-horizontal scans, and scans at a
 different height if ``useMapAltitude`` is set). Observations that a method
-cannot evaluate get a neutral log-likelihood of 0. The model
-is selected with ``likelihoodOptions.likelihoodMethod``, of type
-`COccupancyGridMap2D::TLikelihoodMethod <enum_mrpt_maps_COccupancyGridMap2D_TLikelihoodMethod.html>`_:
+cannot evaluate get a neutral log-likelihood of 0, but ``lmConsensusOWA`` throws
+an exception for horizontal scans with fewer points than its weights (see
+below). The model is selected with ``likelihoodOptions.likelihoodMethod``, of
+type `COccupancyGridMap2D::TLikelihoodMethod <enum_mrpt_maps_COccupancyGridMap2D_TLikelihoodMethod.html>`_:
 
 .. list-table::
    :header-rows: 1
@@ -926,11 +927,13 @@ Its insertion options
 are ``maxDistanceInsertion``, ``maxOccupancyUpdateCertainty``,
 ``maxFreenessUpdateCertainty`` and ``decimation``, with the same meaning as in
 2D, plus ``decimation_3d_range`` (1 to 255) and ``raytraceEmptyCells`` (if
-false, only the end voxel of each ray is updated). Rays longer than
-``maxDistanceInsertion`` (default: 15 m) are truncated, without an occupied
-voxel at their end: raise it to insert long-range LiDAR scans.
-``insertPointCloud()`` also takes a ``maxValidRange``: points farther than it
-from the sensor are not echoes, and leave no occupied voxel either. In
+false, only the end voxel of each ray is updated). When inserting observations
+or with ``insertPointCloud()``, rays longer than ``maxDistanceInsertion``
+(default: 15 m) are truncated, without an occupied voxel at their end: raise it
+to insert long-range LiDAR scans. ``insertPointCloud()`` also takes a
+``maxValidRange``: points farther than it from the sensor are not echoes, and
+leave no occupied voxel either. ``insertRay()`` inserts the given ray as is,
+without these limits. In
 configuration files, its map type name is ``COccupancyGridMap3D``, and its
 ``creationOpts`` section also has ``min_z`` and ``max_z``.
 

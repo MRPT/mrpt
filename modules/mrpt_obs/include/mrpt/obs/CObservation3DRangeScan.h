@@ -424,7 +424,11 @@ class CObservation3DRangeScan : public CObservation
   /** \name Range Matrix external storage functions
    * @{ */
   [[nodiscard]] bool rangeImage_isExternallyStored() const { return m_rangeImage_external_stored; }
-  std::string rangeImage_getExternalStorageFile(const std::string& rangeImageLayer) const;
+  /** rangeImageLayer: Empty for the main rangeImage matrix, otherwise, a key
+   * of rangeImageOtherLayers, stored as "<name>.layer_<layer>.<ext>" next to
+   * the file of the main matrix "<name>.<ext>" */
+  [[nodiscard]] std::string rangeImage_getExternalStorageFile(
+      const std::string& rangeImageLayer) const;
 
   /** rangeImageLayer: Empty for the main rangeImage matrix, otherwise, a key
    * of rangeImageOtherLayers */
@@ -598,7 +602,6 @@ class CObservation3DRangeScan : public CObservation
  private:
   /** Used to import from old serialized versions */
   void internal_setRangeImageFromMatrixF(const mrpt::math::CMatrixF& ri);
-  bool m_deserializedFromVersionOlder_v9 = false;
 
 };  // End of class def.
 }  // namespace mrpt::obs

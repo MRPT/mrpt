@@ -33,6 +33,7 @@
 #include <cstring>
 #include <limits>
 #include <mutex>
+#include <set>
 #include <unordered_map>
 
 using namespace std;
@@ -41,6 +42,31 @@ using namespace mrpt::poses;
 using namespace mrpt::math;
 using namespace mrpt::img;
 using mrpt::config::CConfigFileMemory;
+
+namespace
+{
+// External range image files of observations older than v9 hold a serialized
+// CMatrixF, in meters, which starts with an object header (the length of the
+// class name with its MSB set, then the name), instead of the matrix size and
+// its raw samples. Tell them apart by their contents, since that version is
+// lost once the observation is saved again:
+bool isLegacyRangeImageFile(const std::string& fil)
+{
+  mrpt::io::CCompressedInputStream fi(fil);
+  uint8_t nameLen = 0;
+  if (fi.Read(&nameLen, 1) != 1 || (nameLen & 0x80) == 0)
+  {
+    return false;
+  }
+  std::string name(nameLen & 0x7F, '\0');
+  if (fi.Read(name.data(), name.size()) != name.size())
+  {
+    return false;
+  }
+  return name == "CMatrix" || name == "CMatrixF" || name == "mrpt::math::CMatrix" ||
+         name == "mrpt::math::CMatrixF";
+}
+}  // namespace
 
 // This must be added to any CSerializable class implementation file.
 IMPLEMENTS_SERIALIZABLE(CObservation3DRangeScan, CObservation, mrpt::obs)
@@ -403,8 +429,6 @@ void CObservation3DRangeScan::internal_setRangeImageFromMatrixF(const mrpt::math
 
 void CObservation3DRangeScan::serializeFrom(mrpt::serialization::CArchive& in, uint8_t version)
 {
-  m_deserializedFromVersionOlder_v9 = false;
-
   switch (version)
   {
     case 0:
@@ -472,7 +496,6 @@ void CObservation3DRangeScan::serializeFrom(mrpt::serialization::CArchive& in, u
             mrpt::math::CMatrixF ri;
             in >> ri;
             internal_setRangeImageFromMatrixF(ri);
-            m_deserializedFromVersionOlder_v9 = true;
           }
           else
           {
@@ -567,8 +590,9 @@ void CObservation3DRangeScan::serializeFrom(mrpt::serialization::CArchive& in, u
           in >> name;
           auto& ri = rangeImageOtherLayers[name];
 
-          const uint32_t rows = in.ReadAs<uint32_t>();
+          // (written as columns, then rows)
           const uint32_t cols = in.ReadAs<uint32_t>();
+          const uint32_t rows = in.ReadAs<uint32_t>();
           ri.resize(rows, cols);
           if (ri.size() != 0) in.ReadBufferFixEndianness<uint16_t>(ri.data(), ri.size());
         }
@@ -671,6 +695,17 @@ void CObservation3DRangeScan::load_impl() const
 
   if (hasRangeImage && m_rangeImage_external_stored)
   {
+    // Loading the main image resizes the layers too: find out first which
+    // layers are not loaded yet.
+    std::set<std::string> layersToLoad;
+    for (const auto& [name, layer] : rangeImageOtherLayers)
+    {
+      if (layer.rows() == 0)
+      {
+        layersToLoad.insert(name);
+      }
+    }
+
     for (size_t idx = 0; idx < 1 + rangeImageOtherLayers.size(); idx++)
     {
       std::string layerName;
@@ -686,7 +721,11 @@ void CObservation3DRangeScan::load_impl() const
       }
 
       // Already loaded? skip:
-      if (ri->rows() != 0) continue;
+      const bool loaded = idx == 0 ? ri->rows() != 0 : layersToLoad.count(layerName) == 0;
+      if (loaded)
+      {
+        continue;
+      }
 
       const string fil = rangeImage_getExternalStorageFileAbsolutePath(layerName);
       if (mrpt::system::strCmpI("txt", mrpt::system::extractFileExtension(fil, true)))
@@ -697,15 +736,25 @@ void CObservation3DRangeScan::load_impl() const
       {
         auto& me = const_cast<CObservation3DRangeScan&>(*this);
 
+        // (Layers are newer than the legacy format)
+        const bool legacyFormat = idx == 0 && isLegacyRangeImageFile(fil);
+
         mrpt::io::CCompressedInputStream fi(fil);
         auto f = mrpt::serialization::archiveFrom(fi);
 
-        if (!m_deserializedFromVersionOlder_v9)
+        if (!legacyFormat)
         {
           // Normal case: deserialize matrix:
           const uint32_t rows = f.ReadAs<uint32_t>();
           const uint32_t cols = f.ReadAs<uint32_t>();
-          me.rangeImage_setSize(rows, cols);
+          if (idx == 0)
+          {
+            me.rangeImage_setSize(rows, cols);  // (uses the mempool)
+          }
+          else
+          {
+            ri->resize(rows, cols);
+          }
           if (ri->size() != 0) f.ReadBufferFixEndianness<uint16_t>(ri->data(), ri->size());
         }
         else
@@ -755,14 +804,18 @@ void CObservation3DRangeScan::unload() const
 std::string CObservation3DRangeScan::rangeImage_getExternalStorageFile(
     const std::string& rangeImageLayer) const
 {
-  std::string filName = m_rangeImage_external_file;
-  if (!rangeImageLayer.empty())
+  if (rangeImageLayer.empty())
   {
-    const auto curExt = mrpt::system::extractFileExtension(filName);
-    mrpt::system::fileNameChangeExtension(
-        filName, std::string("layer_") + rangeImageLayer + curExt);
+    return m_rangeImage_external_file;
   }
-  return filName;
+  // "<name>.<ext>" => "<name>.layer_<layer>.<ext>", in the same directory:
+  const auto curExt = mrpt::system::extractFileExtension(m_rangeImage_external_file);
+  std::string newExt = "layer_" + mrpt::system::fileNameStripInvalidChars(rangeImageLayer);
+  if (!curExt.empty())
+  {
+    newExt += "." + curExt;
+  }
+  return mrpt::system::fileNameChangeExtension(m_rangeImage_external_file, newExt);
 }
 
 void CObservation3DRangeScan::rangeImage_getExternalStorageFileAbsolutePath(

@@ -87,7 +87,8 @@ DECLARE_OP_FUNCTION(op_externalize)
     // directory, with the same relative name, so the output keeps a valid
     // reference to it. The names come from the input rawlog, which may not be
     // trusted: they must stay inside the images directories.
-    void copyExternalFile(const std::string& storedName)
+    // Optional files are only copied if they exist.
+    void copyExternalFile(const std::string& storedName, bool optional = false)
     {
       if (storedName.empty() || isAbsoluteExternalName(storedName))
       {
@@ -123,6 +124,10 @@ DECLARE_OP_FUNCTION(op_externalize)
       }
       if (!fs::is_regular_file(src))
       {
+        if (optional)
+        {
+          return;
+        }
         throw runtime_error(
             "*ABORTING*: Cannot copy the external file '" + src.string() +
             "', referenced by the input rawlog, into the output directory: it does not exist.");
@@ -380,9 +385,11 @@ DECLARE_OP_FUNCTION(op_externalize)
         if (obs3D->hasRangeImage && obs3D->rangeImage_isExternallyStored())
         {
           copyExternalFile(obs3D->rangeImage_getExternalStorageFile(""));
+          // Layers are also stored in the rawlog, and older versions did not
+          // write their files:
           for (const auto& layer : obs3D->rangeImageOtherLayers)
           {
-            copyExternalFile(obs3D->rangeImage_getExternalStorageFile(layer.first));
+            copyExternalFile(obs3D->rangeImage_getExternalStorageFile(layer.first), true);
           }
         }
         else if (obs3D->hasRangeImage)
