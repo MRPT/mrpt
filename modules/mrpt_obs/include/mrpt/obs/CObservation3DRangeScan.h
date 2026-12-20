@@ -373,7 +373,8 @@ class CObservation3DRangeScan : public CObservation
   mrpt::math::CMatrix_u16 rangeImage;
 
   /** Additional layer range/depth images. Text labels are arbitrary and
-   * sensor-dependent, e.g. "LAST", "SECOND", "3rd", etc. */
+   * sensor-dependent, e.g. "LAST", "SECOND", "3rd", etc., but not empty: an
+   * empty label means the main rangeImage. */
   std::map<std::string, mrpt::math::CMatrix_u16> rangeImageOtherLayers;
 
   /** The conversion factor from integer units in rangeImage and actual

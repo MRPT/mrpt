@@ -13,6 +13,7 @@
 */
 
 #include <gtest/gtest.h>
+#include <mrpt/img/CImage.h>
 #include <mrpt/io/CCompressedOutputStream.h>
 #include <mrpt/io/CMemoryStream.h>
 #include <mrpt/math/CMatrixF.h>
@@ -628,7 +629,8 @@ TEST(CObservation3DRangeScan, LayersSharingAnExternalFileAreRejected)
 {
   const std::vector<std::pair<std::string, std::string>> names = {
       {  "A/B",   "A_B"},
-      {"layer", "LAYER"}
+      {"layer", "LAYER"},
+      {     "", "other"}
   };
   for (const auto& [a, b] : names)
   {
@@ -645,6 +647,19 @@ TEST(CObservation3DRangeScan, LayersSharingAnExternalFileAreRejected)
 
     mrpt::system::deleteFilesInDirectory(tmpDir, true /*delete dir too*/);
   }
+}
+
+TEST(CObservation3DRangeScan, FailedExternalStorageRestoresImagesPathBase)
+{
+  const std::string savedBase = mrpt::img::CImage::getImagesPathBase();
+  const std::string missingDir = mrpt::system::getTempFileName() + "_missingdir";
+  ASSERT_FALSE(mrpt::system::directoryExists(missingDir));
+
+  CObservation3DRangeScan o;
+  fillSyntheticScan(o, 8, 4);
+  EXPECT_ANY_THROW(o.rangeImage_convertToExternalStorage("ri", missingDir));
+  EXPECT_EQ(mrpt::img::CImage::getImagesPathBase(), savedBase);
+  EXPECT_FALSE(o.rangeImage_isExternallyStored());
 }
 
 TEST(CObservation3DRangeScan, RecoverCameraCalibrationParameters)

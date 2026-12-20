@@ -356,6 +356,22 @@ void setSizeFromMemPool(mrpt::math::CMatrix_u16& m, const int H, const int W)
 #endif
   m.setSize(H, W);
 }
+
+// Changes the images path base while in scope:
+class ScopedImagesPathBase
+{
+ public:
+  explicit ScopedImagesPathBase(const std::string& base) : m_saved(CImage::getImagesPathBase())
+  {
+    CImage::setImagesPathBase(base);
+  }
+  ~ScopedImagesPathBase() { CImage::setImagesPathBase(m_saved); }
+  ScopedImagesPathBase(const ScopedImagesPathBase&) = delete;
+  ScopedImagesPathBase& operator=(const ScopedImagesPathBase&) = delete;
+
+ private:
+  std::string m_saved;
+};
 }  // namespace
 
 CObservation3DRangeScan::~CObservation3DRangeScan()
@@ -865,10 +881,11 @@ void CObservation3DRangeScan::points3D_convertToExternalStorage(
 
   // Use "use_this_base_dir" in "*_getExternalStorageFileAbsolutePath()"
   // instead of CImage::getImagesPathBase()
-  const string savedDir = CImage::getImagesPathBase();
-  CImage::setImagesPathBase(use_this_base_dir);
-  const string real_absolute_path = points3D_getExternalStorageFileAbsolutePath();
-  CImage::setImagesPathBase(savedDir);
+  string real_absolute_path;
+  {
+    const ScopedImagesPathBase base(use_this_base_dir);
+    real_absolute_path = points3D_getExternalStorageFileAbsolutePath();
+  }
 
   if (EXTERNALS_AS_TEXT_value)
   {
@@ -904,11 +921,15 @@ void CObservation3DRangeScan::rangeImage_convertToExternalStorage(
   const std::string mainFile =
       mrpt::system::fileNameChangeExtension(fileName_, EXTERNALS_AS_TEXT_value ? "txt" : "bin");
 
-  // Different layer names must not share a file (also in file systems that
-  // ignore case):
+  // Layers need a name, and different names must not share a file (also in
+  // file systems that ignore case):
   std::set<std::string> layerFiles;
   for (const auto& kv : rangeImageOtherLayers)
   {
+    if (kv.first.empty())
+    {
+      THROW_EXCEPTION("Range image layers must have a non-empty name");
+    }
     if (!layerFiles.insert(mrpt::system::lowerCase(rangeImage_layerFileName(mainFile, kv.first)))
              .second)
     {
@@ -921,8 +942,7 @@ void CObservation3DRangeScan::rangeImage_convertToExternalStorage(
 
   // Use "use_this_base_dir" in "*_getExternalStorageFileAbsolutePath()"
   // instead of CImage::getImagesPathBase()
-  const string savedDir = CImage::getImagesPathBase();
-  CImage::setImagesPathBase(use_this_base_dir);
+  const ScopedImagesPathBase base(use_this_base_dir);
 
   for (size_t idx = 0; idx < 1 + rangeImageOtherLayers.size(); idx++)
   {
@@ -956,8 +976,6 @@ void CObservation3DRangeScan::rangeImage_convertToExternalStorage(
 
   m_rangeImage_external_stored = true;
   rangeImage.setSize(0, 0);
-
-  CImage::setImagesPathBase(savedDir);
 }
 
 // Auxiliary function for "recoverCameraCalibrationParameters"
