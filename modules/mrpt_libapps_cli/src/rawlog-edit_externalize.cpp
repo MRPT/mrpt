@@ -398,6 +398,11 @@ DECLARE_OP_FUNCTION(op_externalize)
           const string fileName =
               "3DCAM_"s + label_time + (m_external_txt ? "_RANGES.txt"s : "_RANGES.bin"s);
           checkNewOutputFile(fileName);
+          for (const auto& layer : obs3D->rangeImageOtherLayers)
+          {
+            checkNewOutputFile(
+                CObservation3DRangeScan::rangeImage_layerFileName(fileName, layer.first));
+          }
           obs3D->rangeImage_convertToExternalStorage(fileName, outDir);
           entries_converted++;
         }

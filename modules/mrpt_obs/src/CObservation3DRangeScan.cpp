@@ -331,6 +331,33 @@ void mempool_donate_range_matrix(CObservation3DRangeScan& obs)
 }
 #endif
 
+namespace
+{
+// Like m.setSize(H, W), with memory pooling to speed-up the memory allocation:
+void setSizeFromMemPool(mrpt::math::CMatrix_u16& m, const int H, const int W)
+{
+  if (m.rows() == H && m.cols() == W)
+  {
+    return;
+  }
+#ifdef COBS3DRANGE_USE_MEMPOOL
+  if (TMyRangesMemPool* pool = TMyRangesMemPool::getInstance(); pool)
+  {
+    CObservation3DRangeScan_Ranges_MemPoolParams mem_params;
+    mem_params.H = H;
+    mem_params.W = W;
+    if (auto* mem_block = pool->request_memory(mem_params); mem_block)
+    {  // Take the memory via swaps:
+      m.swap(mem_block->rangeImage);
+      delete mem_block;
+      return;
+    }
+  }
+#endif
+  m.setSize(H, W);
+}
+}  // namespace
+
 CObservation3DRangeScan::~CObservation3DRangeScan()
 {
 #ifdef COBS3DRANGE_USE_MEMPOOL
@@ -416,10 +443,10 @@ void CObservation3DRangeScan::internal_setRangeImageFromMatrixF(const mrpt::math
 {
   const uint32_t rows = static_cast<uint32_t>(ri.rows()), cols = static_cast<uint32_t>(ri.cols());
 
-  // Call "rangeImage_setSize()" to exploit the mempool:
+  // (Only the main image: layers keep their own size)
   if (rows > 0 && cols > 0)
   {
-    rangeImage_setSize(rows, cols);
+    setSizeFromMemPool(rangeImage, static_cast<int>(rows), static_cast<int>(cols));
 
     for (uint32_t r = 0; r < rows; r++)
       for (uint32_t c = 0; c < cols; c++)
@@ -695,17 +722,6 @@ void CObservation3DRangeScan::load_impl() const
 
   if (hasRangeImage && m_rangeImage_external_stored)
   {
-    // Loading the main image resizes the layers too: find out first which
-    // layers are not loaded yet.
-    std::set<std::string> layersToLoad;
-    for (const auto& [name, layer] : rangeImageOtherLayers)
-    {
-      if (layer.rows() == 0)
-      {
-        layersToLoad.insert(name);
-      }
-    }
-
     for (size_t idx = 0; idx < 1 + rangeImageOtherLayers.size(); idx++)
     {
       std::string layerName;
@@ -721,21 +737,21 @@ void CObservation3DRangeScan::load_impl() const
       }
 
       // Already loaded? skip:
-      const bool loaded = idx == 0 ? ri->rows() != 0 : layersToLoad.count(layerName) == 0;
-      if (loaded)
+      if (ri->rows() != 0)
       {
         continue;
       }
 
+      // (Matrices are read into a temporary one, so a failed load can be retried)
       const string fil = rangeImage_getExternalStorageFileAbsolutePath(layerName);
       if (mrpt::system::strCmpI("txt", mrpt::system::extractFileExtension(fil, true)))
       {
-        ri->loadFromTextFile(fil);
+        mrpt::math::CMatrix_u16 m;
+        m.loadFromTextFile(fil);
+        ri->swap(m);
       }
       else
       {
-        auto& me = const_cast<CObservation3DRangeScan&>(*this);
-
         // (Layers are newer than the legacy format)
         const bool legacyFormat = idx == 0 && isLegacyRangeImageFile(fil);
 
@@ -747,15 +763,14 @@ void CObservation3DRangeScan::load_impl() const
           // Normal case: deserialize matrix:
           const uint32_t rows = f.ReadAs<uint32_t>();
           const uint32_t cols = f.ReadAs<uint32_t>();
-          if (idx == 0)
+          mrpt::math::CMatrix_u16 m;
+          setSizeFromMemPool(m, static_cast<int>(rows), static_cast<int>(cols));
+          const size_t nBytes = m.size() * sizeof(uint16_t);
+          if (nBytes != 0 && f.ReadBufferFixEndianness<uint16_t>(m.data(), m.size()) != nBytes)
           {
-            me.rangeImage_setSize(rows, cols);  // (uses the mempool)
+            THROW_EXCEPTION_FMT("Truncated range image file: '%s'", fil.c_str());
           }
-          else
-          {
-            ri->resize(rows, cols);
-          }
-          if (ri->size() != 0) f.ReadBufferFixEndianness<uint16_t>(ri->data(), ri->size());
+          ri->swap(m);
         }
         else
         {
@@ -808,14 +823,20 @@ std::string CObservation3DRangeScan::rangeImage_getExternalStorageFile(
   {
     return m_rangeImage_external_file;
   }
+  return rangeImage_layerFileName(m_rangeImage_external_file, rangeImageLayer);
+}
+
+std::string CObservation3DRangeScan::rangeImage_layerFileName(
+    const std::string& mainFile, const std::string& rangeImageLayer)
+{
   // "<name>.<ext>" => "<name>.layer_<layer>.<ext>", in the same directory:
-  const auto curExt = mrpt::system::extractFileExtension(m_rangeImage_external_file);
+  const auto curExt = mrpt::system::extractFileExtension(mainFile);
   std::string newExt = "layer_" + mrpt::system::fileNameStripInvalidChars(rangeImageLayer);
   if (!curExt.empty())
   {
     newExt += "." + curExt;
   }
-  return mrpt::system::fileNameChangeExtension(m_rangeImage_external_file, newExt);
+  return mrpt::system::fileNameChangeExtension(mainFile, newExt);
 }
 
 void CObservation3DRangeScan::rangeImage_getExternalStorageFileAbsolutePath(
@@ -880,10 +901,23 @@ void CObservation3DRangeScan::rangeImage_convertToExternalStorage(
     const std::string& fileName_, const std::string& use_this_base_dir)
 {
   ASSERT_(!rangeImage_isExternallyStored());
-  if (EXTERNALS_AS_TEXT_value)
-    m_rangeImage_external_file = mrpt::system::fileNameChangeExtension(fileName_, "txt");
-  else
-    m_rangeImage_external_file = mrpt::system::fileNameChangeExtension(fileName_, "bin");
+  const std::string mainFile =
+      mrpt::system::fileNameChangeExtension(fileName_, EXTERNALS_AS_TEXT_value ? "txt" : "bin");
+
+  // Different layer names must not share a file (also in file systems that
+  // ignore case):
+  std::set<std::string> layerFiles;
+  for (const auto& kv : rangeImageOtherLayers)
+  {
+    if (!layerFiles.insert(mrpt::system::lowerCase(rangeImage_layerFileName(mainFile, kv.first)))
+             .second)
+    {
+      THROW_EXCEPTION_FMT(
+          "The range image layer '%s' would share its external file with another layer",
+          kv.first.c_str());
+    }
+  }
+  m_rangeImage_external_file = mainFile;
 
   // Use "use_this_base_dir" in "*_getExternalStorageFileAbsolutePath()"
   // instead of CImage::getImagesPathBase()
@@ -1142,33 +1176,13 @@ size_t CObservation3DRangeScan::getScanSize() const
 // pooling to speed-up the memory allocation.
 void CObservation3DRangeScan::rangeImage_setSize(const int H, const int W)
 {
-  bool ri_done = rangeImage.cols() == W && rangeImage.rows() == H;
-
-#ifdef COBS3DRANGE_USE_MEMPOOL
-  // Request memory from the memory pool:
-  TMyRangesMemPool* pool = TMyRangesMemPool::getInstance();
-  if (pool && !ri_done)
-  {
-    CObservation3DRangeScan_Ranges_MemPoolParams mem_params;
-    mem_params.H = H;
-    mem_params.W = W;
-
-    CObservation3DRangeScan_Ranges_MemPoolData* mem_block = pool->request_memory(mem_params);
-
-    if (mem_block)
-    {  // Take the memory via swaps:
-      rangeImage.swap(mem_block->rangeImage);
-      delete mem_block;
-      ri_done = true;
-    }
-  }
-// otherwise, continue with the normal method:
-#endif
-  // Fall-back to normal method:
-  if (!ri_done) rangeImage.setSize(H, W);
+  setSizeFromMemPool(rangeImage, H, W);
 
   // and in all cases, do the resize for the other layers:
-  for (auto& layer : rangeImageOtherLayers) layer.second.setSize(H, W);
+  for (auto& layer : rangeImageOtherLayers)
+  {
+    layer.second.setSize(H, W);
+  }
 }
 
 // Return true if \a relativePoseIntensityWRTDepth equals the pure rotation

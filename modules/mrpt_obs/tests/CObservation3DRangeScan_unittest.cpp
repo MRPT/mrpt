@@ -23,6 +23,8 @@
 #include <mrpt/viz/CPointCloudColoured.h>
 
 #include <sstream>
+#include <utility>
+#include <vector>
 
 using namespace mrpt::obs;
 using namespace mrpt::img;
@@ -544,6 +546,105 @@ TEST(CObservation3DRangeScan, ExternalLegacyRangeImageAfterSavingAgain)
 
   CObservation3DRangeScan::EXTERNALS_AS_TEXT(origExternalsAsText);
   mrpt::system::deleteFilesInDirectory(tmpDir, true /*delete dir too*/);
+}
+
+// Loading the main range image does not resize the layers already loaded:
+TEST(CObservation3DRangeScan, ExternalStorageKeepsLoadedLayers)
+{
+  const std::string tmpDir = mrpt::system::getTempFileName() + "_dirkeeplayers";
+  mrpt::system::createDirectory(tmpDir);
+
+  CObservation3DRangeScan o;
+  fillSyntheticScan(o, 8, 4);
+  CMatrix_u16 layer(6, 10);
+  layer.fill(7);
+  o.rangeImageOtherLayers["SECOND"] = layer;
+  o.rangeImage_convertToExternalStorage("ri", tmpDir);
+  o.unload();
+
+  const std::string savedDir = CImage::getImagesPathBase();
+  CImage::setImagesPathBase(tmpDir);
+  o.load();
+  CImage::setImagesPathBase(savedDir);
+
+  EXPECT_EQ(o.rangeImage.rows(), 4);
+  const auto& l = o.rangeImageOtherLayers.at("SECOND");
+  ASSERT_EQ(l.rows(), 6);
+  ASSERT_EQ(l.cols(), 10);
+  EXPECT_EQ(l(5, 9), 7);
+
+  mrpt::system::deleteFilesInDirectory(tmpDir, true /*delete dir too*/);
+}
+
+// A truncated external file is an error, and the load can be retried once the
+// file is fixed:
+TEST(CObservation3DRangeScan, TruncatedExternalLayerCanBeLoadedAgain)
+{
+  const std::string tmpDir = mrpt::system::getTempFileName() + "_dirtruncated";
+  mrpt::system::createDirectory(tmpDir);
+  const bool origExternalsAsText = CObservation3DRangeScan::EXTERNALS_AS_TEXT();
+  CObservation3DRangeScan::EXTERNALS_AS_TEXT(false);
+
+  CObservation3DRangeScan o;
+  fillSyntheticScan(o, 8, 4);
+  o.rangeImageOtherLayers["SECOND"] = testLayer();
+  o.rangeImage_convertToExternalStorage("ri", tmpDir);
+  o.rangeImageOtherLayers.at("SECOND").resize(0, 0);  // To load it from its file
+
+  const std::string layerFile = tmpDir + "/ri.layer_SECOND.bin";
+  const std::string goodCopy = tmpDir + "/good.bin";
+  ASSERT_TRUE(mrpt::system::copyFile(layerFile, goodCopy));
+  {
+    // The size of the layer, but only some of its samples:
+    mrpt::io::CCompressedOutputStream fo(layerFile);
+    auto f = mrpt::serialization::archiveFrom(fo);
+    f.WriteAs<uint32_t>(4);
+    f.WriteAs<uint32_t>(8);
+    const std::vector<uint16_t> few(5, 1);
+    f.WriteBufferFixEndianness(few.data(), few.size());
+  }
+
+  const std::string savedDir = CImage::getImagesPathBase();
+  CImage::setImagesPathBase(tmpDir);
+  EXPECT_ANY_THROW(o.load());
+  EXPECT_EQ(o.rangeImageOtherLayers.at("SECOND").rows(), 0);
+
+  ASSERT_TRUE(mrpt::system::copyFile(goodCopy, layerFile));
+  o.load();
+  CImage::setImagesPathBase(savedDir);
+
+  const auto& layer = o.rangeImageOtherLayers.at("SECOND");
+  ASSERT_EQ(layer.rows(), 4);
+  ASSERT_EQ(layer.cols(), 8);
+  EXPECT_EQ(differencesFromTestLayer(layer), 0);
+
+  CObservation3DRangeScan::EXTERNALS_AS_TEXT(origExternalsAsText);
+  mrpt::system::deleteFilesInDirectory(tmpDir, true /*delete dir too*/);
+}
+
+// Layer names that give the same file name (also ignoring the case) cannot be
+// stored in external files:
+TEST(CObservation3DRangeScan, LayersSharingAnExternalFileAreRejected)
+{
+  const std::vector<std::pair<std::string, std::string>> names = {
+      {  "A/B",   "A_B"},
+      {"layer", "LAYER"}
+  };
+  for (const auto& [a, b] : names)
+  {
+    const std::string tmpDir = mrpt::system::getTempFileName() + "_dirsharedlayers";
+    mrpt::system::createDirectory(tmpDir);
+
+    CObservation3DRangeScan o;
+    fillSyntheticScan(o, 8, 4);
+    o.rangeImageOtherLayers[a] = testLayer();
+    o.rangeImageOtherLayers[b] = testLayer();
+    EXPECT_ANY_THROW(o.rangeImage_convertToExternalStorage("ri", tmpDir)) << a;
+    EXPECT_FALSE(o.rangeImage_isExternallyStored()) << a;
+    EXPECT_EQ(o.rangeImage.rows(), 4) << a;
+
+    mrpt::system::deleteFilesInDirectory(tmpDir, true /*delete dir too*/);
+  }
 }
 
 TEST(CObservation3DRangeScan, RecoverCameraCalibrationParameters)

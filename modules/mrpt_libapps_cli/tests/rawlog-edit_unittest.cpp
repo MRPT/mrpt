@@ -940,6 +940,37 @@ TEST_F(RawlogEditCLITest, Externalize_CopiesRangeImageLayersAndLegacyFiles)
   EXPECT_EQ(outLegacy->rangeImage(3, 7), 1250);
 }
 
+TEST_F(RawlogEditCLITest, Externalize_CopiedAndNewLayerNamesCollision_Fails)
+{
+  const auto t = mrpt::Clock::fromDouble(1.5);
+  // The name given to the range image layer of the second observation:
+  const std::string layerName =
+      mrpt::format("3DCAM_SCAN_%.09f_RANGES.layer_SECOND.bin", mrpt::Clock::toDouble(t));
+  ASSERT_TRUE(mrpt::system::createDirectory(m_tempDir + "/in_Images"));
+  {
+    std::ofstream f(m_tempDir + "/in_Images/" + layerName, std::ios::binary);
+    f << "Not a range image";
+  }
+
+  auto embedded = mrpt::obs::CObservation3DRangeScan::Create();
+  embedded->sensorLabel = "SCAN";
+  embedded->timestamp = t;
+  embedded->hasRangeImage = true;
+  embedded->rangeImage_setSize(4, 8);
+  embedded->rangeImage.fill(2500);
+  embedded->rangeImageOtherLayers["SECOND"].resize(4, 8);
+  embedded->rangeImageOtherLayers["SECOND"].fill(1000);
+  writeRawlog(m_tempDir + "/in.rawlog", {externalImageObs(layerName), embedded});
+
+  const auto r =
+      run({"--externalize", "-i", m_tempDir + "/in.rawlog", "-o", m_tempDir + "/out.rawlog", "-q"});
+  EXPECT_NE(r.exitCode, 0) << r.output;
+  // The copy was not overwritten:
+  EXPECT_EQ(
+      fileContents(m_tempDir + "/out_Images/" + layerName),
+      fileContents(m_tempDir + "/in_Images/" + layerName));
+}
+
 TEST_F(RawlogEditCLITest, DeExternalize_LoadsStereoImages)
 {
   const auto imgDir = m_tempDir + "/ext_in_Images";

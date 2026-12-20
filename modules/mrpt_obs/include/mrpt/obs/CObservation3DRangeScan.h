@@ -425,10 +425,15 @@ class CObservation3DRangeScan : public CObservation
    * @{ */
   [[nodiscard]] bool rangeImage_isExternallyStored() const { return m_rangeImage_external_stored; }
   /** rangeImageLayer: Empty for the main rangeImage matrix, otherwise, a key
-   * of rangeImageOtherLayers, stored as "<name>.layer_<layer>.<ext>" next to
-   * the file of the main matrix "<name>.<ext>" */
+   * of rangeImageOtherLayers (see rangeImage_layerFileName()) */
   [[nodiscard]] std::string rangeImage_getExternalStorageFile(
       const std::string& rangeImageLayer) const;
+
+  /** The external file of a layer of rangeImageOtherLayers, next to the file of
+   * the main matrix "<name>.<ext>": "<name>.layer_<layer>.<ext>", with the
+   * characters that are not valid in file names replaced. */
+  [[nodiscard]] static std::string rangeImage_layerFileName(
+      const std::string& mainFile, const std::string& rangeImageLayer);
 
   /** rangeImageLayer: Empty for the main rangeImage matrix, otherwise, a key
    * of rangeImageOtherLayers */
