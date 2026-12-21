@@ -148,7 +148,7 @@ PYBIND11_MODULE(_bindings, m)
                 light.data());
           },
           py::arg("scene"),
-          "Render the light that reaches each pixel, as linear values without an upper limit: a "
+          "Render the light that reaches each pixel, as linear values not clipped at 1: a "
           "float32 NumPy array (rows, cols, 3)")
       .def(
           "render_depth",

@@ -224,7 +224,7 @@ class CFBORender:
         """
     def render_RGB_linear(self, scene: mrpt.viz.Scene) -> numpy.ndarray:
         """
-        Render the light that reaches each pixel, as linear values without an upper limit: a float32 NumPy array (rows, cols, 3)
+        Render the light that reaches each pixel, as linear values not clipped at 1: a float32 NumPy array (rows, cols, 3)
         """
     def render_depth(self, scene: mrpt.viz.Scene) -> numpy.ndarray:
         """

@@ -57,7 +57,7 @@ const thread_local bool MRPT_FBORENDER_USE_LUT =
 /** Creates an RGB texture and attaches it as the color buffer of the currently
  * bound framebuffer. By default it is GL_SRGB8, so GL_FRAMEBUFFER_SRGB can
  * encode linear to sRGB on write. Floating point textures hold linear values
- * instead, without an upper limit. */
+ * instead, not clipped at 1. */
 unsigned int createColorTextureForFBO(
     unsigned int width, unsigned int height, bool floatingPoint = false)
 {
@@ -96,15 +96,12 @@ unsigned int createColorTextureForFBO(
   return tex;
 }
 
-/** (Re)creates a framebuffer with a floating point color texture, if it does
- * not exist yet with this size. */
-void ensureFloatFrameBuffer(
-    FrameBuffer& fb, unsigned int& tex, unsigned int width, unsigned int height)
+/** (Re)creates a framebuffer and its color texture. If it fails, `tex` is 0.
+ * The current framebuffer binding is kept. */
+void recreateFrameBuffer(
+    FrameBuffer& fb, unsigned int& tex, unsigned int width, unsigned int height, bool floatingPoint)
 {
-  if (tex != 0 && fb.initialized() && fb.width() == width && fb.height() == height)
-  {
-    return;
-  }
+  const auto oldFB = FrameBuffer::CurrentBinding();
   if (tex != 0)
   {
     glDeleteTextures(1, &tex);
@@ -112,10 +109,28 @@ void ensureFloatFrameBuffer(
   }
   fb.destroy();
   fb.create(width, height);
-
-  const auto oldFB = fb.bind();
-  tex = createColorTextureForFBO(width, height, true);
+  fb.bind();
+  try
+  {
+    tex = createColorTextureForFBO(width, height, floatingPoint);
+  }
+  catch (...)
+  {
+    FrameBuffer::Bind(oldFB);
+    throw;
+  }
   FrameBuffer::Bind(oldFB);
+}
+
+/** Creates a framebuffer with a floating point color texture, if it does not
+ * exist yet with this size. */
+void ensureFloatFrameBuffer(
+    FrameBuffer& fb, unsigned int& tex, unsigned int width, unsigned int height)
+{
+  if (tex == 0 || fb.width() != width || fb.height() != height)
+  {
+    recreateFrameBuffer(fb, tex, width, height, true);
+  }
 }
 
 /** Sets the OpenGL state to draw one triangle that covers a whole image, and
@@ -851,21 +866,11 @@ void CFBORender::preparePostProcessing([[maybe_unused]] bool floatScene)
   const unsigned int w = m_distortedCamera ? m_idealCamera.ncols : m_fb.width();
   const unsigned int h = m_distortedCamera ? m_idealCamera.nrows : m_fb.height();
 
-  if (!m_fbScene.initialized() || m_fbScene.width() != w || m_fbScene.height() != h ||
+  if (m_texScene == 0 || m_fbScene.width() != w || m_fbScene.height() != h ||
       m_texSceneIsFloat != floatScene)
   {
-    if (m_texScene != 0)
-    {
-      glDeleteTextures(1, &m_texScene);
-      m_texScene = 0;
-    }
-    m_fbScene.destroy();
-    m_fbScene.create(w, h);
-
-    const auto oldFB = m_fbScene.bind();
-    m_texScene = createColorTextureForFBO(w, h, floatScene);
+    recreateFrameBuffer(m_fbScene, m_texScene, w, h, floatScene);
     m_texSceneIsFloat = floatScene;
-    FrameBuffer::Bind(oldFB);
   }
 
   if (m_distortedCamera && m_distortionLUTChanged)
@@ -1041,7 +1046,10 @@ void CFBORender::renderPostProcessing([[maybe_unused]] bool linearLight)
   }
   if (develop)
   {
-    m_lastExposureEV = autoExposure ? m_measuredLight->exposureEV : m_hdr.exposureEV;
+    // The limits may have changed after the exposure was measured:
+    m_lastExposureEV =
+        autoExposure ? std::clamp(m_measuredLight->exposureEV, m_hdr.autoMinEV, m_hdr.autoMaxEV)
+                     : m_hdr.exposureEV;
     for (size_t ch = 0; ch < 3; ch++)
     {
       const float balanceEV =

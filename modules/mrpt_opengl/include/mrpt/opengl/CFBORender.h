@@ -314,8 +314,9 @@ class CFBORender
   void render_RGB(const mrpt::viz::Scene& scene, mrpt::img::CImage& outRGB);
 
   /** Like render_RGB(), but returns the light that reaches each pixel, as
-   * linear values without an upper limit, e.g. to simulate the sensor
-   * and exposure of a camera in user code.
+   * linear values that are not clipped at 1 (but at 65000, about the largest
+   * 16-bit float), e.g. to simulate the sensor and exposure of a camera in user
+   * code.
    *
    * Includes the lens effects: distortion, and glow if HDR is enabled. The
    * exposure, white balance, tone curve, and noise are not applied. HDR does

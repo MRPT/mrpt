@@ -17,6 +17,7 @@
 
 #include <gtest/gtest.h>
 #include <mrpt/opengl/CFBORender.h>
+#include <mrpt/opengl/FrameBuffer.h>
 #include <mrpt/opengl/config.h>  // for MRPT_HAS_*
 #include <mrpt/viz/CBox.h>
 #include <mrpt/viz/Scene.h>
@@ -309,6 +310,13 @@ TEST(CFBORender_HDR, AutomaticExposureLimits)
   const auto black = render(*r, *emptyScene({1.0f, 1.0f, 1.0f}, 1.0f));
   EXPECT_FLOAT_EQ(r->lastExposureEV(), p.autoMaxEV);
   EXPECT_EQ(meanLevel(black), 0.0);
+
+  // New limits also apply to an exposure that is locked:
+  p.autoAdaptation = 0.0f;
+  p.autoMaxEV = 0.5f;
+  r->setHDR(p);
+  (void)render(*r, *twoPanelsScene(0.001f));
+  EXPECT_FLOAT_EQ(r->lastExposureEV(), p.autoMaxEV);
 }
 
 TEST(CFBORender_HDR, AutomaticExposureAdaptation)
@@ -509,6 +517,36 @@ TEST(CFBORender_HDR, SmallImages)
     const auto im = render(*r, *scene);
     ASSERT_EQ(im.getWidth(), static_cast<size_t>(size));
     EXPECT_NEAR(pixelRGB(im, size / 2, size / 2).g, sRGBLevel(p.autoKey), 2) << "size=" << size;
+  }
+}
+
+TEST(CFBORender_HDR, KeepsTheCurrentFrameBuffer)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  const auto scene = twoPanelsScene(0.7f);
+  (void)render(*r, *scene);
+
+  // E.g. that of a user program that shares its OpenGL context:
+  mrpt::opengl::FrameBuffer userFB;
+  userFB.create(16, 16);
+  userFB.bind();
+  const auto expected = mrpt::opengl::FrameBuffer::CurrentBinding();
+  const auto check = [&]()
+  {
+    const auto now = mrpt::opengl::FrameBuffer::CurrentBinding();
+    EXPECT_EQ(now.drawFbId, expected.drawFbId);
+    EXPECT_EQ(now.readFbId, expected.readFbId);
+  };
+
+  // Alternating 8-bit and floating point images:
+  r->setRGBNoise(1.0f);
+  std::vector<float> linear;
+  for (int i = 0; i < 2; i++)
+  {
+    (void)render(*r, *scene);
+    check();
+    r->render_RGB_linear(*scene, linear);
+    check();
   }
 }
 

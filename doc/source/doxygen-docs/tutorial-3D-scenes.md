@@ -214,7 +214,7 @@ exposure and white balance, tone curve, sRGB encoding, and noise.
 - `whiteBalance` enables an automatic white balance. By default colors are kept.
 - `lastExposureEV()` returns the exposure used in the last image.
 - `render_RGB_linear()` returns the light of each pixel as `float` values,
-  unclipped, for user code with its own sensor model. It does not need HDR to be
+  not clipped at 1, for user code with its own sensor model. It does not need HDR to be
   enabled.
 - Background colors are sRGB colors, also with HDR. Use values above 1 for a
   bright sky.
