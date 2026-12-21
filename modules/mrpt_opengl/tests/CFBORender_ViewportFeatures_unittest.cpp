@@ -223,6 +223,51 @@ TEST(OpenGLViewport, TextMessagesAreOverlaid)
   EXPECT_EQ(countColor(render(*renderer, *scene), 0, 0, W, H, black, 60), 0);
 }
 
+TEST(OpenGLViewport, OverlaysAreNotUpsideDown)
+{
+  auto renderer = makeRenderer();
+  if (!renderer)
+  {
+    GTEST_SKIP() << "No offscreen rendering available";
+  }
+  const RGB black{0, 0, 0};
+  const RGB red{255, 0, 0};
+  const RGB green{0, 255, 0};
+
+  auto scene = mrpt::viz::Scene::Create();
+  auto vp = scene->getViewport();
+  vp->setCustomBackgroundColor({1.0f, 1.0f, 1.0f});
+
+  // Text positions are given from the bottom, and an "L" has most of its
+  // pixels in its lower half:
+  mrpt::viz::TFontParams fp;
+  fp.color = mrpt::img::TColorf(0.0f, 0.0f, 0.0f);
+  fp.vfont_scale = 40;
+  vp->addTextMessage(10, 20, "L", 1, fp);
+  auto frame = render(*renderer, *scene);
+  const int bottom = H - 20;
+  const int middle = bottom - 20;
+  const int upperHalf = countColor(frame, 0, middle - 20, W, middle, black, 60);
+  const int lowerHalf = countColor(frame, 0, middle, W, bottom + 1, black, 60);
+  EXPECT_GT(upperHalf, 0);
+  EXPECT_GT(lowerHalf, upperHalf);
+  EXPECT_EQ(countColor(frame, 0, 0, W, H, black, 60), upperHalf + lowerHalf);
+  vp->clearTextMessages();
+
+  // An image, red over green, in a viewport at the bottom of the window:
+  mrpt::img::CImage img(32, 32, mrpt::img::CH_RGB);
+  img.filledRectangle({0, 0}, {31, 15}, mrpt::img::TColor(0xff, 0x00, 0x00));
+  img.filledRectangle({0, 16}, {31, 31}, mrpt::img::TColor(0x00, 0xff, 0x00));
+  auto mini = scene->createViewport("mini");
+  mini->setViewportPosition(0.0, 0.0, 0.5, 0.5);
+  mini->setImageView(img);
+  frame = render(*renderer, *scene);
+  EXPECT_EQ(countColor(frame, 0, 0, W, H / 2, red), 0);
+  EXPECT_EQ(countColor(frame, 0, 0, W, H / 2, green), 0);
+  EXPECT_TRUE(isNear(pixelRGB(frame, W / 4, H / 2 + H / 8), red));
+  EXPECT_TRUE(isNear(pixelRGB(frame, W / 4, H - H / 8), green));
+}
+
 TEST(OpenGLViewport, ShadowsAndSSAORender)
 {
 #if MRPT_IS_BIG_ENDIAN

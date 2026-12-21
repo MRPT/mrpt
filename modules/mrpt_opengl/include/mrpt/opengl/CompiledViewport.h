@@ -312,7 +312,9 @@ class CompiledViewport
   /** Last rendering statistics */
   const ViewportRenderStats& lastRenderStats() const { return m_lastStats; }
 
-  /** Flip vertically at projection level (useful for FBO rendering) */
+  /** Draws everything upside down: the 3D scene, but also the position of this
+   * viewport, its border, text messages, and image view. Useful for offscreen
+   * rendering, since images are stored from top to bottom. */
   void flipVerticalProjection(bool flipEnabled)
   {
     if (flipEnabled != m_flipYProjection)
@@ -322,7 +324,7 @@ class CompiledViewport
     }
   }
 
-  /** Flip vertically at projection level (useful for FBO rendering) */
+  /** \overload */
   [[nodiscard]] bool flipVerticalProjection() const { return m_flipYProjection; }
 
   /** @} */
@@ -591,6 +593,9 @@ class CompiledViewport
 
   /** Renders in image view mode */
   void renderImageView(ShaderProgramManager& shaderManager);
+
+  /** Projection for overlays in pixels: (0,0) is the bottom-left corner */
+  [[nodiscard]] mrpt::math::CMatrixFloat44 pixelProjectionMatrix() const;
 
   /** Renders viewport border */
   void renderBorder(ShaderProgramManager& shaderManager);

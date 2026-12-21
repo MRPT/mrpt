@@ -745,6 +745,12 @@ void CompiledViewport::computePixelViewport(
   m_pixelY = offsetY + startFromRatio(m_viewY, windowHeight);
   m_pixelWidth = sizeFromRatio(m_pixelX, m_viewWidth, windowWidth);
   m_pixelHeight = sizeFromRatio(m_pixelY, m_viewHeight, windowHeight);
+  if (m_flipYProjection)
+  {
+    // Rows go from top to bottom, but viewport positions are always given from
+    // the bottom:
+    m_pixelY = 2 * offsetY + windowHeight - m_pixelY - m_pixelHeight;
+  }
 }
 int CompiledViewport::startFromRatio(double frac, int dimension)
 {
@@ -1046,12 +1052,15 @@ void CompiledViewport::renderImageView(ShaderProgramManager& shaderManager)
           p00 /= s;
           p11 /= s;
         }
-
-        matrices.pmv_matrix.asEigen() =
-            matrices.p_matrix.asEigen() * matrices.v_matrix.asEigen() * matrices.m_matrix.asEigen();
       }
     }
   }
+  if (m_flipYProjection)
+  {
+    matrices.p_matrix(1, 1) *= -1.0f;
+  }
+  matrices.pmv_matrix.asEigen() =
+      matrices.p_matrix.asEigen() * matrices.v_matrix.asEigen() * matrices.m_matrix.asEigen();
 
   // Render the textured quad
   auto shaderProg = shaderManager.getProgram(DefaultShaderID::TEXTURED_TRIANGLES_NO_LIGHT);
@@ -2103,6 +2112,20 @@ void CompiledViewport::processRenderQueue(
   MRPT_END
 }
 
+mrpt::math::CMatrixFloat44 CompiledViewport::pixelProjectionMatrix() const
+{
+  // MRPT matrices are row-major: upload them to OpenGL as transposed.
+  const float ySign = m_flipYProjection ? -1.0f : 1.0f;
+  mrpt::math::CMatrixFloat44 ortho = mrpt::math::CMatrixFloat44::Zero();
+  ortho(0, 0) = 2.0f / static_cast<float>(m_pixelWidth);
+  ortho(1, 1) = ySign * 2.0f / static_cast<float>(m_pixelHeight);
+  ortho(2, 2) = -1.0f;
+  ortho(0, 3) = -1.0f;
+  ortho(1, 3) = -ySign;
+  ortho(3, 3) = 1.0f;
+  return ortho;
+}
+
 void CompiledViewport::renderBorder(ShaderProgramManager& shaderManager)
 {
   MRPT_START
@@ -2118,19 +2141,9 @@ void CompiledViewport::renderBorder(ShaderProgramManager& shaderManager)
   }
   shader->use();
 
-  // Build an orthographic projection: (0,0) bottom-left to (w,h) top-right
   const float w = static_cast<float>(m_pixelWidth);
   const float h = static_cast<float>(m_pixelHeight);
-
-  // Orthographic projection matrix (column-major for OpenGL, but MRPT
-  // matrices are row-major and uploaded with GL_TRUE transpose)
-  mrpt::math::CMatrixFloat44 ortho = mrpt::math::CMatrixFloat44::Zero();
-  ortho(0, 0) = 2.0f / w;
-  ortho(1, 1) = 2.0f / h;
-  ortho(2, 2) = -1.0f;
-  ortho(0, 3) = -1.0f;
-  ortho(1, 3) = -1.0f;
-  ortho(3, 3) = 1.0f;
+  const mrpt::math::CMatrixFloat44 ortho = pixelProjectionMatrix();
 
   // Identity model-view matrix
   mrpt::math::CMatrixFloat44 identity = mrpt::math::CMatrixFloat44::Identity();
@@ -2224,18 +2237,10 @@ void CompiledViewport::renderTextOverlays(ShaderProgramManager& shaderManager)
   }
   shader->use();
 
-  // Orthographic projection: (0,0) bottom-left to (w,h) top-right.
   // The pmv_matrix is the only uniform used by this shader.
   const float w = static_cast<float>(m_pixelWidth);
   const float h = static_cast<float>(m_pixelHeight);
-
-  mrpt::math::CMatrixFloat44 ortho = mrpt::math::CMatrixFloat44::Zero();
-  ortho(0, 0) = 2.0f / w;
-  ortho(1, 1) = 2.0f / h;
-  ortho(2, 2) = -1.0f;
-  ortho(0, 3) = -1.0f;
-  ortho(1, 3) = -1.0f;
-  ortho(3, 3) = 1.0f;
+  const mrpt::math::CMatrixFloat44 ortho = pixelProjectionMatrix();
 
   const auto IS_TRANSPOSED = GL_TRUE;
 
