@@ -1,0 +1,520 @@
+/*                    _
+                     | |    Mobile Robot Programming Toolkit (MRPT)
+ _ __ ___  _ __ _ __ | |_
+| '_ ` _ \| '__| '_ \| __|          https://www.mrpt.org/
+| | | | | | |  | |_) | |_
+|_| |_| |_|_|  | .__/ \__|     https://github.com/MRPT/mrpt/
+               | |
+               |_|
+
+ Copyright (c) 2005-2026, Individual contributors, see AUTHORS file
+ See: https://www.mrpt.org/Authors - All rights reserved.
+ SPDX-License-Identifier: BSD-3-Clause
+*/
+
+// CFBORender high dynamic range: exposure, white balance, glow, tone curve,
+// and linear light output.
+
+#include <gtest/gtest.h>
+#include <mrpt/opengl/CFBORender.h>
+#include <mrpt/opengl/config.h>  // for MRPT_HAS_*
+#include <mrpt/viz/CBox.h>
+#include <mrpt/viz/Scene.h>
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+#include <memory>
+#include <vector>
+
+#include "render_pixel_utils.h"
+
+#if MRPT_HAS_OPENGL && MRPT_HAS_EGL
+#define RUN_OFFSCREEN_RENDER_TESTS
+#endif
+
+#if defined(RUN_OFFSCREEN_RENDER_TESTS)
+
+using namespace mrpt::opengl::testing;
+using mrpt::math::TPoint3D;
+using mrpt::opengl::CFBORender;
+using HDR = mrpt::opengl::CFBORender::HDRParameters;
+
+namespace
+{
+constexpr int W = 320;
+constexpr int H = 240;
+
+// Pixels well inside each half of the image of twoPanelsScene():
+constexpr int LEFT_U = W / 4;
+constexpr int RIGHT_U = 3 * W / 4;
+constexpr int MID_V = H / 2;
+
+std::unique_ptr<CFBORender> makeRenderer(int width = W, int height = H)
+{
+  try
+  {
+    return std::make_unique<CFBORender>(width, height);
+  }
+  catch (const std::exception&)
+  {
+    return nullptr;
+  }
+}
+
+mrpt::img::TCamera pinholeCamera(int width = W, int height = H)
+{
+  mrpt::img::TCamera c;
+  c.ncols = width;
+  c.nrows = height;
+  c.fx(200.0 * width / W);
+  c.fy(200.0 * width / W);
+  c.cx(width / 2.0);
+  c.cy(height / 2.0);
+  return c;
+}
+
+/** A panel facing a camera at the origin that looks along +Z */
+void addPanel(
+    mrpt::viz::Scene& scene, double x0, double x1, double halfHeight, const mrpt::img::TColorf& c)
+{
+  auto box = mrpt::viz::CBox::Create(TPoint3D(x0, -halfHeight, 2.0), TPoint3D(x1, halfHeight, 2.1));
+  box->setColor(c);
+  box->enableBoxBorder(false);
+  box->materialSpecularExponent(1.0f);
+  box->materialShininess(0.0f);
+  scene.insert(box);
+}
+
+mrpt::viz::Scene::Ptr emptyScene(const mrpt::img::TColorf& light, float intensity)
+{
+  auto scene = mrpt::viz::Scene::Create();
+  auto vp = scene->getViewport();
+  vp->setCustomBackgroundColor({0.0f, 0.0f, 0.0f});
+
+  // One light, right from the camera, and nothing else:
+  auto& lp = vp->lightParameters();
+  lp.ambient = 0.0f;
+  lp.lights.clear();
+  lp.lights.push_back(mrpt::viz::TLight::Directional({0.0f, 0.0f, 1.0f}, light, intensity, 0.0f));
+
+  auto& cam = vp->getCamera();
+  cam.set6DOFMode(true);
+  cam.setPose(mrpt::poses::CPose3D());
+  cam.setProjectiveFromPinhole(pinholeCamera());
+  return scene;
+}
+
+/** The left half of the image reflects 1/2 of the light, the right half all of it. */
+mrpt::viz::Scene::Ptr twoPanelsScene(
+    float intensity, const mrpt::img::TColorf& light = {1.0f, 1.0f, 1.0f})
+{
+  auto scene = emptyScene(light, intensity);
+  addPanel(*scene, -5.0, 0.0, 5.0, {0.5f, 0.5f, 0.5f});
+  addPanel(*scene, 0.0, 5.0, 5.0, {1.0f, 1.0f, 1.0f});
+  return scene;
+}
+
+/** All effects off: just the tone curve that clips, and a fixed exposure. */
+HDR manualExposure(float ev)
+{
+  HDR p;
+  p.enabled = true;
+  p.exposureMode = HDR::ExposureMode::Manual;
+  p.exposureEV = ev;
+  p.whiteBalance = 0.0f;
+  p.glow = 0.0f;
+  p.toneCurve = HDR::ToneCurve::Clip;
+  return p;
+}
+
+HDR autoExposure()
+{
+  HDR p = manualExposure(0.0f);
+  p.exposureMode = HDR::ExposureMode::Automatic;
+  return p;
+}
+
+mrpt::img::CImage render(CFBORender& r, const mrpt::viz::Scene& scene)
+{
+  mrpt::img::CImage frame;
+  r.render_RGB(scene, frame);
+  return frame;
+}
+
+int maxDifference(const mrpt::img::CImage& a, const mrpt::img::CImage& b)
+{
+  int worst = 0;
+  for (int v = 0; v < static_cast<int>(a.getHeight()); v++)
+  {
+    for (int u = 0; u < static_cast<int>(a.getWidth()); u++)
+    {
+      const auto p = pixelRGB(a, u, v);
+      const auto q = pixelRGB(b, u, v);
+      worst = std::max({worst, std::abs(p.r - q.r), std::abs(p.g - q.g), std::abs(p.b - q.b)});
+    }
+  }
+  return worst;
+}
+
+double meanLevel(const mrpt::img::CImage& im)
+{
+  double sum = 0;
+  for (int v = 0; v < static_cast<int>(im.getHeight()); v++)
+  {
+    for (int u = 0; u < static_cast<int>(im.getWidth()); u++)
+    {
+      const auto p = pixelRGB(im, u, v);
+      sum += p.r + p.g + p.b;
+    }
+  }
+  return sum / (3.0 * static_cast<double>(im.getWidth()) * static_cast<double>(im.getHeight()));
+}
+
+/** Linear light in [0,1] to an 8-bit sRGB level */
+int sRGBLevel(double c)
+{
+  c = std::min(c, 1.0);
+  const double s = c <= 0.0031308 ? 12.92 * c : 1.055 * std::pow(c, 1.0 / 2.4) - 0.055;
+  return static_cast<int>(std::lround(255.0 * s));
+}
+}  // namespace
+
+#define MAKE_RENDERER_OR_SKIP(NAME_)                           \
+  auto NAME_ = makeRenderer();                                 \
+  if (!(NAME_))                                                \
+  {                                                            \
+    GTEST_SKIP() << "No offscreen OpenGL rendering available"; \
+  }
+
+TEST(CFBORender_HDR, OffByDefaultAndDisablingItRestoresTheImage)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  EXPECT_FALSE(r->getHDR().enabled);
+
+  const auto scene = twoPanelsScene(0.7f);
+  const auto before = render(*r, *scene);
+
+  HDR p = autoExposure();
+  p.glow = 0.2f;
+  p.toneCurve = HDR::ToneCurve::Filmic;
+  r->setHDR(p);
+  EXPECT_TRUE(r->getHDR().enabled);
+  EXPECT_GT(maxDifference(before, render(*r, *scene)), 5);
+
+  p.enabled = false;
+  r->setHDR(p);
+  EXPECT_EQ(maxDifference(before, render(*r, *scene)), 0);
+}
+
+TEST(CFBORender_HDR, NeutralSettingsGiveTheUsualImage)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  const auto scene = twoPanelsScene(0.7f);
+  const auto usual = render(*r, *scene);
+  r->setHDR(manualExposure(0.0f));
+  // Up to rounding:
+  EXPECT_LE(maxDifference(usual, render(*r, *scene)), 1);
+}
+
+TEST(CFBORender_HDR, GammaCorrectionFlagIsIgnored)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  const auto scene = twoPanelsScene(0.7f);
+  auto& gamma = scene->getViewport()->lightParameters().gamma_correction;
+  const auto usual = render(*r, *scene);
+  gamma = false;
+  EXPECT_GT(maxDifference(usual, render(*r, *scene)), 20);
+
+  // The light is always linear, and always encoded into sRGB images:
+  r->setHDR(manualExposure(0.0f));
+  const auto withoutGamma = render(*r, *scene);
+  gamma = true;
+  EXPECT_EQ(maxDifference(withoutGamma, render(*r, *scene)), 0);
+  EXPECT_LE(maxDifference(withoutGamma, usual), 1);
+}
+
+TEST(CFBORender_HDR, VeryBrightSurfacesStayDistinct)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  // Surfaces 10 and 20 times brighter than white:
+  const auto scene = twoPanelsScene(20.0f);
+
+  const auto usual = render(*r, *scene);
+  EXPECT_EQ(pixelRGB(usual, LEFT_U, MID_V).g, 255);
+  EXPECT_EQ(pixelRGB(usual, RIGHT_U, MID_V).g, 255);
+
+  r->setHDR(manualExposure(-5.0f));  // 1/32
+  const auto im = render(*r, *scene);
+  EXPECT_NEAR(pixelRGB(im, LEFT_U, MID_V).g, sRGBLevel(10.0 / 32), 2);
+  EXPECT_NEAR(pixelRGB(im, RIGHT_U, MID_V).g, sRGBLevel(20.0 / 32), 2);
+  EXPECT_EQ(r->lastExposureEV(), -5.0f);
+
+  // The filmic curve does not clip them, even without lowering the exposure as much:
+  HDR p = manualExposure(-3.0f);
+  p.toneCurve = HDR::ToneCurve::Filmic;
+  r->setHDR(p);
+  const auto filmic = render(*r, *scene);
+  EXPECT_LT(pixelRGB(filmic, LEFT_U, MID_V).g + 10, pixelRGB(filmic, RIGHT_U, MID_V).g);
+  EXPECT_LT(pixelRGB(filmic, RIGHT_U, MID_V).g, 255);
+}
+
+TEST(CFBORender_HDR, AutomaticExposureCompensatesTheSceneLight)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  r->setHDR(autoExposure());
+
+  const auto dim = render(*r, *twoPanelsScene(0.5f));
+  const float evDim = r->lastExposureEV();
+  const auto bright = render(*r, *twoPanelsScene(4.0f));
+  const float evBright = r->lastExposureEV();
+
+  EXPECT_NEAR(meanLevel(dim), meanLevel(bright), 2.0);
+  EXPECT_NEAR(evDim - evBright, 3.0f, 0.05f);  // 8 times more light: 3 stops
+
+  // The log-average luminance of the image is the key:
+  const double logAverage = std::sqrt(0.5 * 1.0) * 4.0;
+  EXPECT_NEAR(evBright, std::log2(r->getHDR().autoKey / logAverage), 0.1);
+}
+
+TEST(CFBORender_HDR, AutomaticExposureLimits)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  HDR p = autoExposure();
+  p.autoMinEV = -1.0f;
+  p.autoMaxEV = 1.0f;
+  r->setHDR(p);
+
+  (void)render(*r, *twoPanelsScene(100.0f));
+  EXPECT_FLOAT_EQ(r->lastExposureEV(), p.autoMinEV);
+  (void)render(*r, *twoPanelsScene(0.001f));
+  EXPECT_FLOAT_EQ(r->lastExposureEV(), p.autoMaxEV);
+
+  // Nothing to see at all:
+  const auto black = render(*r, *emptyScene({1.0f, 1.0f, 1.0f}, 1.0f));
+  EXPECT_FLOAT_EQ(r->lastExposureEV(), p.autoMaxEV);
+  EXPECT_EQ(meanLevel(black), 0.0);
+}
+
+TEST(CFBORender_HDR, AutomaticExposureAdaptation)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  const auto dim = twoPanelsScene(0.5f);
+  const auto bright = twoPanelsScene(4.0f);
+
+  // The first image is always well exposed, even if locked:
+  HDR p = autoExposure();
+  p.autoAdaptation = 0.0f;
+  r->setHDR(p);
+  const auto dimImage = render(*r, *dim);
+  const float evDim = r->lastExposureEV();
+  EXPECT_NEAR(evDim, std::log2(p.autoKey / (std::sqrt(0.5) * 0.5)), 0.1);
+
+  // Locked: the light changes, the exposure does not.
+  const auto lockedImage = render(*r, *bright);
+  EXPECT_EQ(r->lastExposureEV(), evDim);
+  EXPECT_GT(meanLevel(lockedImage), meanLevel(dimImage) + 40);
+
+  // Half way (in stops) in each image. Changing the settings keeps the current exposure:
+  p.autoAdaptation = 0.5f;
+  r->setHDR(p);
+  (void)render(*r, *bright);
+  EXPECT_NEAR(r->lastExposureEV(), evDim - 1.5f, 0.05f);
+  (void)render(*r, *bright);
+  EXPECT_NEAR(r->lastExposureEV(), evDim - 2.25f, 0.05f);
+}
+
+TEST(CFBORender_HDR, WhiteBalance)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  const auto scene = twoPanelsScene(0.8f, {1.0f, 0.8f, 0.5f});
+
+  const auto redMinusBlue = [&](float strength)
+  {
+    HDR p = autoExposure();
+    p.whiteBalance = strength;
+    r->setHDR(p);
+    const auto px = pixelRGB(render(*r, *scene), LEFT_U, MID_V);
+    return px.r - px.b;
+  };
+  const int none = redMinusBlue(0.0f);
+  const int half = redMinusBlue(0.5f);
+  const int full = redMinusBlue(1.0f);
+  EXPECT_GT(none, 25);
+  EXPECT_LT(half, none - 8);
+  EXPECT_GT(half, full + 8);
+  EXPECT_NEAR(full, 0, 3);
+}
+
+TEST(CFBORender_HDR, GlowSpreadsLightAroundBrightAreas)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  // A narrow and very bright panel at the image center, all the rest is black:
+  const auto scene = emptyScene({1.0f, 1.0f, 1.0f}, 10.0f);
+  addPanel(*scene, -0.1, 0.1, 0.1, {1.0f, 1.0f, 1.0f});
+
+  HDR p = manualExposure(0.0f);
+  r->setHDR(p);
+  const auto sharp = render(*r, *scene);
+  p.glow = 0.05f;
+  r->setHDR(p);
+  const auto glow = render(*r, *scene);
+
+  EXPECT_EQ(pixelRGB(sharp, W / 2, MID_V).g, 255);
+  EXPECT_EQ(pixelRGB(glow, W / 2, MID_V).g, 255);
+
+  const int nearby = pixelRGB(glow, W / 2 + 18, MID_V).g;
+  const int away = pixelRGB(glow, W / 2 + 60, MID_V).g;
+  EXPECT_EQ(pixelRGB(sharp, W / 2 + 18, MID_V).g, 0);
+  EXPECT_GT(nearby, 20);
+  EXPECT_LT(away, nearby);
+
+  // The scene is symmetric, so the glow must be too. Vertically, up to the
+  // size of its blocks of pixels, since the image center is not between two:
+  int worstX = 0;
+  int worstY = 0;
+  for (int v = 0; v < H; v++)
+  {
+    for (int u = 0; u < W; u++)
+    {
+      const int c = pixelRGB(glow, u, v).g;
+      worstX = std::max(worstX, std::abs(c - pixelRGB(glow, W - 1 - u, v).g));
+      worstY = std::max(worstY, std::abs(c - pixelRGB(glow, u, H - 1 - v).g));
+    }
+  }
+  EXPECT_LE(worstX, 1);
+  EXPECT_LE(worstY, 5);
+}
+
+TEST(CFBORender_HDR, LinearLightOutput)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  const auto scene = twoPanelsScene(20.0f);
+
+  // Exposure, tone curve and noise are not applied:
+  HDR p = autoExposure();
+  p.toneCurve = HDR::ToneCurve::Filmic;
+  r->setRGBNoise(20.0f);
+  for (const bool enabled : {false, true})
+  {
+    p.enabled = enabled;
+    r->setHDR(p);
+    std::vector<float> light;
+    r->render_RGB_linear(*scene, light);
+    ASSERT_EQ(light.size(), static_cast<size_t>(W * H * 3));
+    for (int ch = 0; ch < 3; ch++)
+    {
+      EXPECT_NEAR(light[3 * (MID_V * W + LEFT_U) + ch], 10.0f, 0.1f);
+      EXPECT_NEAR(light[3 * (MID_V * W + RIGHT_U) + ch], 20.0f, 0.1f);
+    }
+  }
+
+  // The same rows and columns as in the 8-bit images, with lens distortion too:
+  r->setRGBNoise(0.0f);
+  r->setHDR(HDR());
+  auto cam = pinholeCamera();
+  cam.distortion = mrpt::img::DistortionModel::plumb_bob;
+  cam.k1(-0.3);
+  cam.k2(0.05);
+  r->setLensDistortion(cam);
+  const auto mark = emptyScene({1.0f, 1.0f, 1.0f}, 0.5f);
+  addPanel(*mark, 0.5, 0.9, 0.2, {1.0f, 1.0f, 1.0f});
+  addPanel(*mark, 0.5, 0.6, 0.6, {1.0f, 0.0f, 0.0f});
+  const auto image = render(*r, *mark);
+  std::vector<float> light;
+  r->render_RGB_linear(*mark, light);
+  int different = 0;
+  for (int v = 0; v < H; v++)
+  {
+    for (int u = 0; u < W; u++)
+    {
+      const float* c = &light[3 * (v * W + u)];
+      const RGB expected{sRGBLevel(c[0]), sRGBLevel(c[1]), sRGBLevel(c[2])};
+      different += isNear(expected, pixelRGB(image, u, v), 3) ? 0 : 1;
+    }
+  }
+  EXPECT_EQ(different, 0);
+}
+
+TEST(CFBORender_HDR, WorksWithLensDistortionNoiseAndDepth)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  const auto scene = twoPanelsScene(4.0f);
+
+  mrpt::img::CImage rgb;
+  mrpt::math::CMatrixFloat depth;
+  mrpt::math::CMatrixFloat depthHDR;
+  r->render_RGBD(*scene, rgb, depth);
+  r->setHDR(autoExposure());
+  r->render_RGBD(*scene, rgb, depthHDR);
+  EXPECT_TRUE(depth == depthHDR);
+  const auto left = pixelRGB(rgb, LEFT_U, MID_V);
+  const auto right = pixelRGB(rgb, RIGHT_U, MID_V);
+  EXPECT_LT(left.g + 20, right.g);
+
+  // Same exposure for the same scene, distorted and noisy:
+  auto cam = pinholeCamera();
+  cam.distortion = mrpt::img::DistortionModel::plumb_bob;
+  cam.k1(-0.3);
+  cam.k2(0.05);
+  r->setLensDistortion(cam);
+  r->setRGBNoise(2.0f);
+  const auto im = render(*r, *scene);
+  EXPECT_TRUE(isNear(pixelRGB(im, LEFT_U, MID_V), left, 12));
+  EXPECT_TRUE(isNear(pixelRGB(im, RIGHT_U, MID_V), right, 12));
+}
+
+TEST(CFBORender_HDR, LightOutOfTheFloatRangeDoesNotBreakTheImage)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  HDR p = autoExposure();
+  p.glow = 0.05f;
+  p.whiteBalance = 0.5f;
+  r->setHDR(p);
+  const auto im = render(*r, *twoPanelsScene(1e7f));
+  EXPECT_TRUE(std::isfinite(r->lastExposureEV()));
+  EXPECT_GT(pixelRGB(im, LEFT_U, MID_V).g, 200);
+  EXPECT_GT(pixelRGB(im, RIGHT_U, MID_V).g, 200);
+}
+
+TEST(CFBORender_HDR, SmallImages)
+{
+  for (const int size : {1, 3, 8, 33})
+  {
+    auto r = makeRenderer(size, size);
+    if (!r)
+    {
+      GTEST_SKIP() << "No offscreen OpenGL rendering available";
+    }
+    HDR p = autoExposure();
+    p.glow = 0.1f;
+    r->setHDR(p);
+    const auto scene = emptyScene({1.0f, 1.0f, 1.0f}, 3.0f);
+    addPanel(*scene, -50.0, 50.0, 50.0, {1.0f, 1.0f, 1.0f});
+    const auto im = render(*r, *scene);
+    ASSERT_EQ(im.getWidth(), static_cast<size_t>(size));
+    EXPECT_NEAR(pixelRGB(im, size / 2, size / 2).g, sRGBLevel(p.autoKey), 2) << "size=" << size;
+  }
+}
+
+TEST(CFBORender_HDR, InvalidSettings)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  const float nan = std::numeric_limits<float>::quiet_NaN();
+  const auto expectThrow = [&](float HDR::*field, float value)
+  {
+    HDR p;
+    p.enabled = true;
+    p.*field = value;
+    EXPECT_THROW(r->setHDR(p), std::exception);
+  };
+  expectThrow(&HDR::exposureEV, nan);
+  expectThrow(&HDR::autoKey, 0.0f);
+  expectThrow(&HDR::autoMinEV, 100.0f);  // above the maximum
+  expectThrow(&HDR::autoAdaptation, 1.1f);
+  expectThrow(&HDR::whiteBalance, -0.1f);
+  expectThrow(&HDR::glow, nan);
+  EXPECT_FALSE(r->getHDR().enabled);
+}
+
+#endif  // RUN_OFFSCREEN_RENDER_TESTS

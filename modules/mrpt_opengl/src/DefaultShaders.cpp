@@ -452,7 +452,21 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
       fragment_shader =
 #include "../shaders/fbo-rgb-postprocess.f.glsl"
           ;
-      uniforms = {"sceneTex", "lutTex", "useLUT", "noiseStd", "noiseSeed", "frameIndex"};
+      uniforms = {"sceneTex",       "lutTex",     "useLUT",    "hdr",
+                  "linearOutput",   "gains",      "toneCurve", "glow",
+                  "glowFirstLevel", "reducedTex", "noiseStd",  "noiseSeed",
+                  "frameIndex"};
+      attribs = {};
+      break;
+
+    case DefaultShaderID::FBO_RGB_REDUCE:
+      vertex_shader =
+#include "../shaders/fbo-rgb-postprocess.v.glsl"
+          ;
+      fragment_shader =
+#include "../shaders/fbo-rgb-reduce.f.glsl"
+          ;
+      uniforms = {"sceneTex", "lutTex", "useLUT", "outputSize"};
       attribs = {};
       break;
 

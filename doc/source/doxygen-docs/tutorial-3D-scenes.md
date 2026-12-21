@@ -187,6 +187,37 @@ For each viewport:
 - RGB images can simulate a real camera with lens distortion
   (`setLensDistortion()`) and pixel noise (`setRGBNoise()`), applied on the
   GPU in a second pass (`FBO_RGB_POSTPROCESS` shader).
+- They can also simulate its exposure, in scenes with very bright and dark
+  areas: see high dynamic range below.
+
+### High dynamic range (HDR)
+
+By default, light above 1 (white) is clipped: a window cannot be brighter than
+a white wall. With `setHDR()`, the scene is rendered into a floating point image
+(`GL_RGBA16F`), and then converted to 8 bits as a camera does:
+
+```cpp
+mrpt::opengl::CFBORender::HDRParameters hdr;
+hdr.enabled = true;
+// Optional, defaults to an automatic exposure:
+hdr.exposureMode = mrpt::opengl::CFBORender::HDRParameters::ExposureMode::Manual;
+hdr.exposureEV = -2.0f;  // 2 stops darker: light x 1/4
+renderer.setHDR(hdr);
+```
+
+The steps are, in this order: lens distortion, glow (light spread by the lens),
+exposure and white balance, tone curve, sRGB encoding, and noise.
+
+- The automatic exposure maps the log-average luminance of each image to
+  `autoKey`, within limits. `autoAdaptation` simulates the reaction time of the
+  camera; 0 locks the exposure, needed if several renders form one image.
+- `whiteBalance` enables an automatic white balance. By default colors are kept.
+- `lastExposureEV()` returns the exposure used in the last image.
+- `render_RGB_linear()` returns the light of each pixel as `float` values,
+  unclipped, for user code with its own sensor model. It does not need HDR to be
+  enabled.
+- Only `CFBORender` images have HDR: GUI windows still clip the light at 1.
+- On OpenGL ES it needs the `EXT_color_buffer_float` extension.
 
 See \ref opengl_offscreen_render_example and \ref opengl_multithread_rendering.
 
@@ -260,8 +291,10 @@ OpenGL ES 3.0 and WebGL2; source files live in `modules/mrpt_opengl/shaders/`):
   noise texture.
 - **SSAO_BLUR** (ID 42): SSAO blur pass. A 5x5 box blur of the raw
   per-pixel AO result, to suppress noise before it is used by lit shaders.
-- **FBO_RGB_POSTPROCESS** (ID 50): Lens distortion and pixel noise of the
-  RGB images of CFBORender.
+- **FBO_RGB_POSTPROCESS** (ID 50): Lens distortion, high dynamic range and
+  pixel noise of the RGB images of CFBORender.
+- **FBO_RGB_REDUCE** (ID 51): Shrinks the image of CFBORender by 4, to measure
+  its exposure and to draw the glow (only with high dynamic range).
 
 ### Custom shaders
 
@@ -816,7 +849,8 @@ Lighting is computed in linear color space. Color textures are stored as
 sampling, and `GL_FRAMEBUFFER_SRGB` is enabled while rendering, so it encodes
 the output back to sRGB. This is controlled by
 `TLightParameters::gamma_correction` (default: `true`). The color attachment
-of `CFBORender` is `GL_SRGB8` too, so off-screen images match on-screen ones.
+of `CFBORender` is `GL_SRGB8` too, so off-screen images match on-screen ones
+(except in its high dynamic range mode, always linear until its last step).
 Data textures (normal maps, detail maps) are uploaded as linear data.
 
 ## 2.12 Hiding back-facing points

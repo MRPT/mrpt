@@ -226,6 +226,10 @@ mrpt_add_library(
   (u,v) at the corner of pixel (u,v), not its center: rendered objects appear
   0.5 px up-left of `camera_geometry` projections. `CFBORender` lens
   distortion follows the same convention.
+  `CFBORender::setHDR()` renders the scene into a `GL_RGBA16F` image: fragment
+  shaders must not clamp lit colors, nor output them as `lowp` (up to 2.0 in ES).
+  `glGenerateMipmap()` is only an exact average for power-of-two sizes; in others,
+  each driver shifts or drops texels.
 * **mrpt_imgui**: the shared framework of the ImGui apps (app shell with
   docking, background scene, timeline, image/plot/log panels, file dialogs,
   `AsyncTask`). It links Dear ImGui + ImPlot PUBLIC from `mrpt_imgui_vendor`

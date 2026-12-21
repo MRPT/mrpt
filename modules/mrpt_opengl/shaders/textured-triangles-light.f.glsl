@@ -9,7 +9,7 @@ R"XXX(#version 300 es
 
 uniform int num_lights;
 uniform int light_type[MAX_LIGHTS];       // 0=directional, 1=point, 2=spot
-uniform lowp vec3 light_color[MAX_LIGHTS];
+uniform mediump vec3 light_color[MAX_LIGHTS];
 uniform mediump float light_diffuse[MAX_LIGHTS];
 uniform mediump float light_specular[MAX_LIGHTS];
 uniform highp vec3 light_direction[MAX_LIGHTS];
@@ -37,7 +37,7 @@ uniform highp vec3 cam_position;
 uniform highp vec3 cam_ortho_view_dir;
 uniform lowp float materialSpecular;
 uniform highp float materialSpecularExponent;
-uniform lowp vec3 materialEmissive;
+uniform mediump vec3 materialEmissive;
 
 uniform bool fog_enabled;
 uniform lowp vec3 fog_color;
@@ -57,7 +57,7 @@ in lowp vec4 frag_vertexColor;
 in highp vec4 frag_tangent;
 in highp vec2 frag_detailUV;
 
-out lowp vec4 color;
+out mediump vec4 color;
 
 void main()
 {

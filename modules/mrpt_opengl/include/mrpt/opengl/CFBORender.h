@@ -24,9 +24,14 @@
 #include <mrpt/viz/CCamera.h>
 #include <mrpt/viz/Scene.h>
 
+#include <array>
 #include <cstdint>
 #include <optional>
 #include <vector>
+
+/** Defined if mrpt::opengl::CFBORender::setHDR() exists. Meant for user code
+ * that must also build with older versions. */
+#define MRPT_OPENGL_HAS_HDR 1
 
 namespace mrpt::opengl
 {
@@ -45,7 +50,8 @@ namespace mrpt::opengl
  * `"main"` viewport camera pose, or can be overridden via setCamera().
  *
  * RGB images can simulate a real camera with lens distortion
- * (setLensDistortion()) and pixel noise (setRGBNoise()). Both are applied on
+ * (setLensDistortion()), pixel noise (setRGBNoise()), and an exposure and
+ * tone curve for scenes with high dynamic range (setHDR()). All are applied on
  * the GPU, in a second render pass.
  *
  * Architecture (MRPT 3.0):
@@ -206,6 +212,91 @@ class CFBORender
 
   /** @} */
 
+  /** @name High dynamic range (HDR)
+   * @{ */
+
+  /** How the light of the scene becomes an image, see setHDR().
+   * \note New in MRPT 3.9.0
+   */
+  struct HDRParameters
+  {
+    enum class ExposureMode : uint8_t
+    {
+      Manual = 0,    //!< Fixed: exposureEV
+      Automatic = 1  //!< Measured in each image, see autoKey
+    };
+
+    enum class ToneCurve : uint8_t
+    {
+      Clip = 0,   //!< Proportional to the light, clipped at white
+      Filmic = 1  //!< A soft shoulder towards white, as in real cameras
+    };
+
+    /** If false (default), light above 1 is clipped, and all the other
+     * parameters are ignored. */
+    bool enabled = false;
+
+    ExposureMode exposureMode = ExposureMode::Automatic;
+
+    /** Exposure in ExposureMode::Manual, in stops: the light is multiplied by
+     * `2^exposureEV`, so larger values give brighter images. */
+    float exposureEV = 0.0f;
+
+    /** ExposureMode::Automatic: the log-average luminance of the image is
+     * mapped to this value (before the tone curve). */
+    float autoKey = 0.24f;
+
+    /** ExposureMode::Automatic: limits, in the same units as exposureEV. */
+    float autoMinEV = -5.0f;
+    float autoMaxEV = 5.0f;
+
+    /** How much the automatic exposure and white balance move, in each image,
+     * towards the values measured in it: 1 (default) adapts at once, and 0
+     * keeps those of the former image. For a camera with a reaction time
+     * `tau` and a time `dt` between images, use `1-exp(-dt/tau)`. Use 0 for
+     * all but the first of several renders that form one image.
+     * The first image is always fully adapted. */
+    float autoAdaptation = 1.0f;
+
+    /** Automatic white balance, from 0 (disabled) to 1 (the average color of
+     * the image becomes gray). */
+    float whiteBalance = 0.0f;
+
+    /** Fraction of the light, in the range [0,1], that the lens spreads around
+     * its actual position. */
+    float glow = 0.05f;
+
+    ToneCurve toneCurve = ToneCurve::Filmic;
+  };
+
+  /** Enables rendering the scene in high dynamic range, that is, without
+   * clipping the light at 1, and sets how that light is converted into the
+   * images of render_RGB() and render_RGBD(): exposure, white balance, lens
+   * glow, and tone curve.
+   *
+   * The scene light is always linear in this mode:
+   * mrpt::viz::TLightParameters::gamma_correction is ignored.
+   *
+   * These settings can be changed at any moment without losing the current
+   * automatic exposure, which is only forgotten if HDR is disabled.
+   *
+   * \exception std::exception If any parameter is out of range.
+   * \note New in MRPT 3.9.0
+   * \sa render_RGB_linear()
+   */
+  void setHDR(const HDRParameters& p);
+
+  /** The parameters set in setHDR() */
+  [[nodiscard]] const HDRParameters& getHDR() const { return m_hdr; }
+
+  /** The exposure of the last RGB image rendered with HDR enabled, in stops
+   * (see HDRParameters::exposureEV).
+   * \note New in MRPT 3.9.0
+   */
+  [[nodiscard]] float lastExposureEV() const { return m_lastExposureEV; }
+
+  /** @} */
+
   /** @name Rendering Methods
    * @{ */
 
@@ -221,6 +312,23 @@ class CFBORender
    * \sa render_RGBD()
    */
   void render_RGB(const mrpt::viz::Scene& scene, mrpt::img::CImage& outRGB);
+
+  /** Like render_RGB(), but returns the light that reaches each pixel, as
+   * linear values without an upper limit, e.g. to simulate the sensor
+   * and exposure of a camera in user code.
+   *
+   * Includes the lens effects: distortion, and glow if HDR is enabled. The
+   * exposure, white balance, tone curve, and noise are not applied. HDR does
+   * not need to be enabled.
+   *
+   * \param scene The abstract viz scene to render
+   * \param outRGB Output values, by rows from the top one, with 3 values (R,G,B)
+   * per pixel (resized if needed)
+   *
+   * \note New in MRPT 3.9.0
+   * \sa render_RGB(), setHDR()
+   */
+  void render_RGB_linear(const mrpt::viz::Scene& scene, std::vector<float>& outRGB);
 
   /** Render the scene and get the rendered RGB and depth images.
    *
@@ -314,30 +422,59 @@ class CFBORender
   uint32_t m_noiseSeed = 0;
   uint32_t m_noiseFrameIndex = 0;
 
+  // High dynamic range (see setHDR()):
+  HDRParameters m_hdr;
+  float m_lastExposureEV = 0;
+  /** The adapted automatic exposure and white balance, if already measured */
+  struct MeasuredLight
+  {
+    float exposureEV = 0;
+    /** Gains (in stops) that make gray the average color of the image */
+    std::array<float, 3> whiteBalanceEV = {0, 0, 0};
+  };
+  std::optional<MeasuredLight> m_measuredLight;
+
   // GPU resources of the post-processing pass, created on first use:
   FrameBuffer m_fbScene;  //!< The scene is rendered here, then post-processed into m_fb
   unsigned int m_texScene = 0;
+  bool m_texSceneIsFloat = false;
+  /** The output image shrunk by 4, in linear light, with mipmaps. The sizes
+   * are the next powers of two, for the mipmaps to be exact averages. */
+  FrameBuffer m_fbReduced;
+  unsigned int m_texReduced = 0;
+  FrameBuffer m_fbLinear;  //!< Output of render_RGB_linear()
+  unsigned int m_texLinear = 0;
   unsigned int m_texLUT = 0;
   unsigned int m_postVAO = 0;
   Program::Ptr m_postProgram;
+  Program::Ptr m_reduceProgram;
 
   /** Whether render_RGB() needs the post-processing pass */
   [[nodiscard]] bool needsPostProcessing() const
   {
-    return m_distortedCamera.has_value() || m_noiseStd > 0;
+    return m_distortedCamera.has_value() || m_noiseStd > 0 || m_hdr.enabled;
   }
 
-  /** Creates or updates the GPU resources for the post-processing pass. */
-  void preparePostProcessing();
+  /** Creates or updates the GPU resources for the post-processing pass.
+   * \param floatScene Whether the scene image must hold values above 1 */
+  void preparePostProcessing(bool floatScene);
 
-  /** Renders the post-processed image into the currently bound framebuffer */
-  void renderPostProcessing();
+  /** Renders the post-processed image into the currently bound framebuffer
+   * \param linearLight Output linear light, see render_RGB_linear() */
+  void renderPostProcessing(bool linearLight);
+
+  /** Updates m_texReduced from the scene image */
+  void renderReducedImage();
+
+  /** Updates m_measuredLight from m_texReduced */
+  void measureLight();
 
   /** Internal rendering implementation */
   void internal_render_RGBD(
       const mrpt::viz::Scene& scene,
       const mrpt::optional_ref<mrpt::img::CImage>& outRGB,
-      const mrpt::optional_ref<mrpt::math::CMatrixFloat>& outDepth);
+      const mrpt::optional_ref<mrpt::math::CMatrixFloat>& outDepth,
+      const mrpt::optional_ref<std::vector<float>>& outLinearRGB = std::nullopt);
 
   /** Ensures the compiled scene is up-to-date with the source scene */
   void ensureCompiledScene(const mrpt::viz::Scene& scene);

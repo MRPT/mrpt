@@ -11,7 +11,7 @@ R"XXX(#version 300 es
 
 uniform int num_lights;
 uniform int light_type[MAX_LIGHTS];       // 0=directional, 1=point, 2=spot
-uniform lowp vec3 light_color[MAX_LIGHTS];
+uniform mediump vec3 light_color[MAX_LIGHTS];
 uniform mediump float light_diffuse[MAX_LIGHTS];
 uniform mediump float light_specular[MAX_LIGHTS];
 uniform highp vec3 light_direction[MAX_LIGHTS];

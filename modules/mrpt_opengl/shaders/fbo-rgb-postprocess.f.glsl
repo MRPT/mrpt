@@ -2,7 +2,8 @@ R"XXX(#version 300 es
 
 // FRAGMENT SHADER: CFBORender RGB post-processing pass. Warps the image
 // rendered with an ideal pinhole camera into a distorted camera image, by
-// means of a lookup table, and adds Gaussian noise to each pixel channel.
+// means of a lookup table, converts high dynamic range light into colors, and
+// adds Gaussian noise to each pixel channel.
 // Jose Luis Blanco Claraco (C) 2026
 // Part of the MRPT project
 
@@ -11,12 +12,22 @@ precision highp int;
 
 out vec4 fragColor;
 
-// Image rendered by the scene pass (an sRGB texture):
+// Image rendered by the scene pass (an sRGB texture, or linear light if hdr!=0):
 uniform highp sampler2D sceneTex;
 
 // For each output pixel, its normalized coordinates in sceneTex:
 uniform highp sampler2D lutTex;
 uniform int useLUT;
+
+// High dynamic range:
+uniform int hdr;
+uniform int linearOutput;  // Output the light, instead of the sRGB image
+uniform vec3 gains;        // Exposure and white balance
+uniform int toneCurve;     // 0=clip, 1=filmic
+uniform float glow;
+uniform float glowFirstLevel;
+// The output image shrunk by 4, with mipmaps (only used if glow>0):
+uniform highp sampler2D reducedTex;
 
 // Noise standard deviation, in [0,1] intensity units (0: disabled):
 uniform float noiseStd;
@@ -45,6 +56,38 @@ vec3 linearToSRGB(vec3 c)
     return mix(hi, lo, vec3(lessThanEqual(c, vec3(0.0031308))));
 }
 
+// A near linear response in the shadows, and a long soft shoulder to white, where
+// colors lose part of their saturation
+vec3 filmic(vec3 x)
+{
+    vec3 c = 1.0 - exp(-1.25 * x);
+    float luminance = dot(c, vec3(0.2126, 0.7152, 0.0722));
+    return mix(vec3(luminance), c, 0.88);
+}
+
+// Light around each pixel: a sum of increasingly blurred images, with four
+// samples in each to hide their texels
+vec3 surroundingLight()
+{
+    vec2 texel = 1.0 / vec2(textureSize(reducedTex, 0));
+    vec2 uv = gl_FragCoord.xy / 4.0 * texel;
+    vec3 sum = vec3(0.0);
+    float sumWeights = 0.0;
+    for (int i = 0; i < 5; i++)
+    {
+        float level = max(glowFirstLevel + float(i), 0.0);
+        vec2 d = 0.75 * exp2(level) * texel;
+        vec3 c = textureLod(reducedTex, uv + d, level).rgb
+               + textureLod(reducedTex, uv - d, level).rgb
+               + textureLod(reducedTex, uv + vec2(d.x, -d.y), level).rgb
+               + textureLod(reducedTex, uv + vec2(-d.x, d.y), level).rgb;
+        float weight = 1.0 / float(i + 2);
+        sum += weight * 0.25 * c;
+        sumWeights += weight;
+    }
+    return sum / sumWeights;
+}
+
 void main()
 {
     ivec2 px = ivec2(gl_FragCoord.xy);
@@ -57,6 +100,26 @@ void main()
     else
     {
         c = texelFetch(sceneTex, px, 0).rgb;
+    }
+
+    if (hdr != 0)
+    {
+        c = (isnan(c.r) || isnan(c.g) || isnan(c.b)) ? vec3(0.0) : clamp(c, 0.0, 65000.0);
+        if (glow > 0.0)
+        {
+            c = mix(c, surroundingLight(), glow);
+        }
+        if (linearOutput != 0)
+        {
+            fragColor = vec4(c, 1.0);
+            return;
+        }
+        c *= gains;
+        if (toneCurve == 1)
+        {
+            c = filmic(c);
+        }
+        c = clamp(c, 0.0, 1.0);
     }
 
     // sRGB textures are decoded to linear values when sampled. Encode them

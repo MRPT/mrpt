@@ -7,7 +7,7 @@ R"XXX(// #version 300 es (already in the included header)
 // This file will be merged with shadow-calculation.f.glsl
 // Light uniforms (num_lights, light_type[], etc.) are declared there.
 
-out lowp vec4 color;
+out mediump vec4 color;
 
 uniform bool ssao_enabled;
 uniform mediump sampler2D ssaoTexture;
@@ -20,7 +20,7 @@ uniform highp vec3 cam_position;
 uniform highp vec3 cam_ortho_view_dir;
 uniform lowp float materialSpecular;  //  [0,1]
 uniform highp float materialSpecularExponent;
-uniform lowp vec3 materialEmissive;
+uniform mediump vec3 materialEmissive;
 
 uniform lowp sampler2D textureSampler;
 uniform mediump float alphaCutoff; // >0: cutout, <0: opaque, 0: blend
