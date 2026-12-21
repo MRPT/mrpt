@@ -217,6 +217,21 @@ TEST(CFBORender_HDR, NeutralSettingsGiveTheUsualImage)
   EXPECT_LE(maxDifference(usual, render(*r, *scene)), 1);
 }
 
+TEST(CFBORender_HDR, BackgroundColorIsKept)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  auto scene = mrpt::viz::Scene::Create();
+  scene->getViewport()->setCustomBackgroundColor({0.8f, 0.5f, 0.02f});
+  const auto usual = render(*r, *scene);
+  EXPECT_TRUE(isNear(pixelRGB(usual, LEFT_U, MID_V), RGB{204, 128, 5}, 1));
+  r->setHDR(manualExposure(0.0f));
+  EXPECT_LE(maxDifference(usual, render(*r, *scene)), 1);
+
+  // The next image without HDR is not affected:
+  r->setHDR({});
+  EXPECT_EQ(maxDifference(usual, render(*r, *scene)), 0);
+}
+
 TEST(CFBORender_HDR, GammaCorrectionFlagIsIgnored)
 {
   MAKE_RENDERER_OR_SKIP(r);

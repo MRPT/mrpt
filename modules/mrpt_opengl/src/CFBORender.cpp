@@ -483,6 +483,7 @@ void CFBORender::internal_render_RGBD(
   for (const auto& [_, viewport] : m_compiledScene->getViewports())
   {
     viewport->flipVerticalProjection(true);
+    viewport->linearColorTarget(postProcess && m_texSceneIsFloat);
   }
 
   // ---------------------------
@@ -497,6 +498,7 @@ void CFBORender::internal_render_RGBD(
   for (const auto& [_, viewport] : m_compiledScene->getViewports())
   {
     viewport->flipVerticalProjection(false);
+    viewport->linearColorTarget(false);
   }
 
 #ifdef FBO_PROFILER

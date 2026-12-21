@@ -216,6 +216,8 @@ exposure and white balance, tone curve, sRGB encoding, and noise.
 - `render_RGB_linear()` returns the light of each pixel as `float` values,
   unclipped, for user code with its own sensor model. It does not need HDR to be
   enabled.
+- Background colors are sRGB colors, also with HDR. Use values above 1 for a
+  bright sky.
 - Only `CFBORender` images have HDR: GUI windows still clip the light at 1.
 - On OpenGL ES it needs the `EXT_color_buffer_float` extension.
 

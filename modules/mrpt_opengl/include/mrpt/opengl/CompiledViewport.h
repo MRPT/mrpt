@@ -327,6 +327,11 @@ class CompiledViewport
   /** \overload */
   [[nodiscard]] bool flipVerticalProjection() const { return m_flipYProjection; }
 
+  /** Set to true to render into an image that holds linear light (e.g. a
+   * floating point one) instead of sRGB colors, so the background color, given
+   * as sRGB, is converted. */
+  void linearColorTarget(bool isLinear) { m_linearColorTarget = isLinear; }
+
   /** @} */
 
  private:
@@ -386,6 +391,7 @@ class CompiledViewport
 
   /**  Flip vertically at projection level */
   bool m_flipYProjection = false;
+  bool m_linearColorTarget = false;
 
   /** @} */
 

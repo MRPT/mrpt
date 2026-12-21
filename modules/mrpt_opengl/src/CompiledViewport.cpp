@@ -48,6 +48,12 @@ namespace
 {
 const bool NO_INSTANCING = mrpt::get_env<bool>("MRPT_OPENGL_NO_INSTANCING", false);
 
+/** Linear light of an sRGB color component, also defined above 1 */
+float srgbToLinear(float c)
+{
+  return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
 /** Whether the rotation/scale part of a model matrix is a rotation times a
  * uniform scale, the only transformations that instanced draws support (their
  * normals are transformed by that same matrix, not its inverse transpose). */
@@ -923,8 +929,10 @@ void CompiledViewport::render(
   {
     GLfloat prevColor[4];
     glGetFloatv(GL_COLOR_CLEAR_VALUE, prevColor);
+    const auto component = [this](float c) { return m_linearColorTarget ? srgbToLinear(c) : c; };
     glClearColor(
-        m_backgroundColor.R, m_backgroundColor.G, m_backgroundColor.B, m_backgroundColor.A);
+        component(m_backgroundColor.R), component(m_backgroundColor.G),
+        component(m_backgroundColor.B), m_backgroundColor.A);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
     glClearColor(prevColor[0], prevColor[1], prevColor[2], prevColor[3]);
