@@ -19,6 +19,7 @@
 #include <mrpt/opengl/CFBORender.h>
 #include <mrpt/opengl/FrameBuffer.h>
 #include <mrpt/opengl/config.h>  // for MRPT_HAS_*
+#include <mrpt/opengl/opengl_api.h>
 #include <mrpt/viz/CBox.h>
 #include <mrpt/viz/Scene.h>
 
@@ -26,6 +27,7 @@
 #include <cmath>
 #include <limits>
 #include <memory>
+#include <utility>
 #include <vector>
 
 #include "render_pixel_utils.h"
@@ -548,6 +550,74 @@ TEST(CFBORender_HDR, KeepsTheCurrentFrameBuffer)
     r->render_RGB_linear(*scene, linear);
     check();
   }
+}
+
+TEST(CFBORender_HDR, IgnoresAndKeepsThePixelPackSettings)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  const auto scene = twoPanelsScene(0.7f);
+  r->setHDR(autoExposure());
+  const auto expected = render(*r, *scene);
+  std::vector<float> expectedLinear;
+  r->render_RGB_linear(*scene, expectedLinear);
+
+  // E.g. those of a user program that shares its OpenGL context:
+  const std::vector<std::pair<GLenum, GLint>> settings = {
+      {  GL_PACK_ALIGNMENT, 8},
+      { GL_PACK_ROW_LENGTH, W},
+      {  GL_PACK_SKIP_ROWS, 2},
+      {GL_PACK_SKIP_PIXELS, 3}
+  };
+  for (const auto& [name, value] : settings)
+  {
+    glPixelStorei(name, value);
+  }
+  EXPECT_EQ(maxDifference(expected, render(*r, *scene)), 0);
+  std::vector<float> linear;
+  r->render_RGB_linear(*scene, linear);
+  EXPECT_TRUE(linear == expectedLinear);
+  for (const auto& [name, value] : settings)
+  {
+    GLint now = -1;
+    glGetIntegerv(name, &now);
+    EXPECT_EQ(now, value);
+  }
+}
+
+TEST(CFBORender_HDR, FailedImagesHaveNoSideEffects)
+{
+  MAKE_RENDERER_OR_SKIP(r);
+  const auto scene = twoPanelsScene(0.7f);
+  r->setHDR(manualExposure(1.0f));
+  (void)render(*r, *scene);
+  EXPECT_FLOAT_EQ(r->lastExposureEV(), 1.0f);
+
+  mrpt::opengl::FrameBuffer userFB;
+  userFB.create(16, 16);
+  userFB.bind();
+  const auto expected = mrpt::opengl::FrameBuffer::CurrentBinding();
+
+  // Make reading images fail, since they do not fit in this buffer:
+  GLuint buffer = 0;
+  glGenBuffers(1, &buffer);
+  glBindBuffer(GL_PIXEL_PACK_BUFFER, buffer);
+  glBufferData(GL_PIXEL_PACK_BUFFER, 16, nullptr, GL_STREAM_READ);
+
+  r->setHDR(manualExposure(2.0f));
+  mrpt::img::CImage im;
+  EXPECT_THROW(r->render_RGB(*scene, im), std::exception);
+  EXPECT_FLOAT_EQ(r->lastExposureEV(), 1.0f);
+  std::vector<float> linear;
+  EXPECT_THROW(r->render_RGB_linear(*scene, linear), std::exception);
+
+  const auto now = mrpt::opengl::FrameBuffer::CurrentBinding();
+  EXPECT_EQ(now.drawFbId, expected.drawFbId);
+  EXPECT_EQ(now.readFbId, expected.readFbId);
+
+  glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+  glDeleteBuffers(1, &buffer);
+  (void)render(*r, *scene);
+  EXPECT_FLOAT_EQ(r->lastExposureEV(), 2.0f);
 }
 
 TEST(CFBORender_HDR, InvalidSettings)

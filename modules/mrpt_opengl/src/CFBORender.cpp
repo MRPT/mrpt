@@ -96,12 +96,68 @@ unsigned int createColorTextureForFBO(
   return tex;
 }
 
+/** Restores the framebuffer bindings upon destruction, also if there is an
+ * exception. */
+class FrameBufferBindingGuard
+{
+ public:
+  FrameBufferBindingGuard() = default;
+  ~FrameBufferBindingGuard() { FrameBuffer::Bind(m_old); }
+  FrameBufferBindingGuard(const FrameBufferBindingGuard&) = delete;
+  FrameBufferBindingGuard& operator=(const FrameBufferBindingGuard&) = delete;
+  FrameBufferBindingGuard(FrameBufferBindingGuard&&) = delete;
+  FrameBufferBindingGuard& operator=(FrameBufferBindingGuard&&) = delete;
+
+ private:
+  const FrameBufferBinding m_old = FrameBuffer::CurrentBinding();
+};
+
+/** Makes glReadPixels() write tightly packed images, whatever the settings of
+ * the user of this OpenGL context, which are restored upon destruction. */
+class TightPixelPackGuard
+{
+ public:
+  TightPixelPackGuard()
+  {
+    for (auto& [name, tight, old] : m_settings)
+    {
+      glGetIntegerv(name, &old);
+      glPixelStorei(name, tight);
+    }
+  }
+  ~TightPixelPackGuard()
+  {
+    for (const auto& [name, tight, old] : m_settings)
+    {
+      glPixelStorei(name, old);
+    }
+  }
+  TightPixelPackGuard(const TightPixelPackGuard&) = delete;
+  TightPixelPackGuard& operator=(const TightPixelPackGuard&) = delete;
+  TightPixelPackGuard(TightPixelPackGuard&&) = delete;
+  TightPixelPackGuard& operator=(TightPixelPackGuard&&) = delete;
+
+ private:
+  struct Setting
+  {
+    GLenum name;
+    GLint tight;
+    GLint old;
+  };
+  std::array<Setting, 4> m_settings = {
+      {{GL_PACK_ALIGNMENT, 1, 4},
+       {GL_PACK_ROW_LENGTH, 0, 0},
+       {GL_PACK_SKIP_ROWS, 0, 0},
+       {GL_PACK_SKIP_PIXELS, 0, 0}}
+  };
+};
+
 /** (Re)creates a framebuffer and its color texture. If it fails, `tex` is 0.
  * The current framebuffer binding is kept. */
 void recreateFrameBuffer(
     FrameBuffer& fb, unsigned int& tex, unsigned int width, unsigned int height, bool floatingPoint)
 {
-  const auto oldFB = FrameBuffer::CurrentBinding();
+  const FrameBufferBindingGuard bindingGuard;
   if (tex != 0)
   {
     glDeleteTextures(1, &tex);
@@ -110,16 +166,7 @@ void recreateFrameBuffer(
   fb.destroy();
   fb.create(width, height);
   fb.bind();
-  try
-  {
-    tex = createColorTextureForFBO(width, height, floatingPoint);
-  }
-  catch (...)
-  {
-    FrameBuffer::Bind(oldFB);
-    throw;
-  }
-  FrameBuffer::Bind(oldFB);
+  tex = createColorTextureForFBO(width, height, floatingPoint);
 }
 
 /** Creates a framebuffer with a floating point color texture, if it does not
@@ -434,6 +481,10 @@ void CFBORender::internal_render_RGBD(
   // Clear any stale errors after context switch
   clearOpenGLErrors();
 
+  // The context may belong to the user:
+  const FrameBufferBindingGuard bindingGuard;
+  const TightPixelPackGuard pixelPackGuard;
+
   // Ensure compiled scene is ready
   ensureCompiledScene(scene);
 
@@ -486,7 +537,7 @@ void CFBORender::internal_render_RGBD(
   }
 
   // Bind the framebuffer
-  const auto oldFBs = sceneFB.bind();
+  sceneFB.bind();
 
   glBindTexture(GL_TEXTURE_2D, postProcess ? m_texScene : m_texRGB);
   CHECK_OPENGL_ERROR_IN_DEBUG();
@@ -571,6 +622,7 @@ void CFBORender::internal_render_RGBD(
   if (optoutRGB.has_value())
   {
     auto& outRGB = optoutRGB.value().get();
+    AppliedExposure exposure = m_exposure;
 
     if (postProcess)
     {
@@ -578,7 +630,7 @@ void CFBORender::internal_render_RGBD(
       auto tlePost = mrpt::system::CTimeLoggerEntry(profiler, sSec + ".postProcess"s);
 #endif
       m_fb.bind();
-      renderPostProcessing(false);
+      renderPostProcessing(false, exposure);
     }
 
     // Resize the outRGB if necessary
@@ -599,11 +651,12 @@ void CFBORender::internal_render_RGBD(
     auto tle1 = mrpt::system::CTimeLoggerEntry(profiler, sSec + ".glReadPixels_rgb"s);
 #endif
 
-    // CImage rows are tightly packed, so do not let OpenGL pad them to 4 bytes:
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(
         0, 0, m_fb.width(), m_fb.height(), GL_RGB, GL_UNSIGNED_BYTE, outRGB.ptrLine<uint8_t>(0));
     CHECK_OPENGL_ERROR();
+
+    // Only now, so failed images do not count:
+    m_exposure = exposure;
 
 #ifdef FBO_PROFILER
     tle1.stop();
@@ -618,7 +671,8 @@ void CFBORender::internal_render_RGBD(
   {
     ensureFloatFrameBuffer(m_fbLinear, m_texLinear, m_fb.width(), m_fb.height());
     m_fbLinear.bind();
-    renderPostProcessing(true);
+    AppliedExposure unused;
+    renderPostProcessing(true, unused);
 
     // RGBA is the only format that OpenGL ES ensures for these images:
     const size_t nPixels = static_cast<size_t>(m_fb.width()) * m_fb.height();
@@ -636,9 +690,6 @@ void CFBORender::internal_render_RGBD(
       }
     }
   }
-
-  // Unbind the framebuffer object
-  FrameBuffer::Bind(oldFBs);
 
   MRPT_END
 #endif
@@ -853,7 +904,7 @@ void CFBORender::setHDR(const HDRParameters& p)
   m_hdr = p;
   if (!m_hdr.enabled)
   {
-    m_measuredLight.reset();
+    m_exposure.measured.reset();
   }
 }
 
@@ -942,7 +993,7 @@ void CFBORender::renderReducedImage()
 #endif
 }
 
-void CFBORender::measureLight()
+void CFBORender::measureLight([[maybe_unused]] AppliedExposure& exposure)
 {
 #if HAVE_FBO
   MRPT_START
@@ -1005,24 +1056,25 @@ void CFBORender::measureLight()
         static_cast<float>(std::clamp(ev, -MAX_WHITE_BALANCE_EV, MAX_WHITE_BALANCE_EV));
   }
 
-  if (!m_measuredLight)
+  if (!exposure.measured)
   {
-    m_measuredLight = now;
+    exposure.measured = now;
     return;
   }
   const auto adapt = [this](float& value, float target)
   { value += m_hdr.autoAdaptation * (target - value); };
-  adapt(m_measuredLight->exposureEV, now.exposureEV);
+  adapt(exposure.measured->exposureEV, now.exposureEV);
   for (size_t ch = 0; ch < 3; ch++)
   {
-    adapt(m_measuredLight->whiteBalanceEV[ch], now.whiteBalanceEV[ch]);
+    adapt(exposure.measured->whiteBalanceEV[ch], now.whiteBalanceEV[ch]);
   }
 
   MRPT_END
 #endif
 }
 
-void CFBORender::renderPostProcessing([[maybe_unused]] bool linearLight)
+void CFBORender::renderPostProcessing(
+    [[maybe_unused]] bool linearLight, [[maybe_unused]] AppliedExposure& exposure)
 {
 #if HAVE_FBO
   MRPT_START
@@ -1035,26 +1087,27 @@ void CFBORender::renderPostProcessing([[maybe_unused]] bool linearLight)
   const bool develop = m_hdr.enabled && !linearLight;
   const bool autoExposure = m_hdr.exposureMode == HDRParameters::ExposureMode::Automatic;
   const bool measure = develop && (autoExposure || m_hdr.whiteBalance > 0) &&
-                       (!m_measuredLight || m_hdr.autoAdaptation > 0);
+                       (!exposure.measured || m_hdr.autoAdaptation > 0);
   if (measure || glow > 0)
   {
     renderReducedImage();
   }
   if (measure)
   {
-    measureLight();
+    measureLight(exposure);
   }
   if (develop)
   {
     // The limits may have changed after the exposure was measured:
-    m_lastExposureEV =
-        autoExposure ? std::clamp(m_measuredLight->exposureEV, m_hdr.autoMinEV, m_hdr.autoMaxEV)
-                     : m_hdr.exposureEV;
+    exposure.EV = autoExposure
+                      ? std::clamp(exposure.measured->exposureEV, m_hdr.autoMinEV, m_hdr.autoMaxEV)
+                      : m_hdr.exposureEV;
     for (size_t ch = 0; ch < 3; ch++)
     {
-      const float balanceEV =
-          m_hdr.whiteBalance > 0 ? m_hdr.whiteBalance * m_measuredLight->whiteBalanceEV[ch] : 0.0f;
-      gains[ch] = std::exp2(m_lastExposureEV + balanceEV);
+      const float balanceEV = m_hdr.whiteBalance > 0
+                                  ? m_hdr.whiteBalance * exposure.measured->whiteBalanceEV[ch]
+                                  : 0.0f;
+      gains[ch] = std::exp2(exposure.EV + balanceEV);
     }
     toneCurve = static_cast<int>(m_hdr.toneCurve);
   }

@@ -293,7 +293,7 @@ class CFBORender
    * (see HDRParameters::exposureEV).
    * \note New in MRPT 3.9.0
    */
-  [[nodiscard]] float lastExposureEV() const { return m_lastExposureEV; }
+  [[nodiscard]] float lastExposureEV() const { return m_exposure.EV; }
 
   /** @} */
 
@@ -425,15 +425,19 @@ class CFBORender
 
   // High dynamic range (see setHDR()):
   HDRParameters m_hdr;
-  float m_lastExposureEV = 0;
-  /** The adapted automatic exposure and white balance, if already measured */
+  /** Automatic exposure and white balance */
   struct MeasuredLight
   {
     float exposureEV = 0;
     /** Gains (in stops) that make gray the average color of the image */
     std::array<float, 3> whiteBalanceEV = {0, 0, 0};
   };
-  std::optional<MeasuredLight> m_measuredLight;
+  struct AppliedExposure
+  {
+    float EV = 0;                           //!< See lastExposureEV()
+    std::optional<MeasuredLight> measured;  //!< After autoAdaptation, if measured
+  };
+  AppliedExposure m_exposure;  //!< Of the last image returned to the user
 
   // GPU resources of the post-processing pass, created on first use:
   FrameBuffer m_fbScene;  //!< The scene is rendered here, then post-processed into m_fb
@@ -461,14 +465,16 @@ class CFBORender
   void preparePostProcessing(bool floatScene);
 
   /** Renders the post-processed image into the currently bound framebuffer
-   * \param linearLight Output linear light, see render_RGB_linear() */
-  void renderPostProcessing(bool linearLight);
+   * \param linearLight Output linear light, see render_RGB_linear()
+   * \param exposure In: that of the former image. Out: that of this one. Not
+   *        used for linear light. */
+  void renderPostProcessing(bool linearLight, AppliedExposure& exposure);
 
   /** Updates m_texReduced from the scene image */
   void renderReducedImage();
 
-  /** Updates m_measuredLight from m_texReduced */
-  void measureLight();
+  /** Updates the measured light from m_texReduced */
+  void measureLight(AppliedExposure& exposure);
 
   /** Internal rendering implementation */
   void internal_render_RGBD(
