@@ -189,6 +189,8 @@ For each viewport:
   GPU in a second pass (`FBO_RGB_POSTPROCESS` shader).
 - They can also simulate its exposure, in scenes with very bright and dark
   areas: see high dynamic range below.
+- Antialiasing (smooth edges) is enabled with `CFBORender::Parameters::samples`,
+  e.g. 4. Depth values are never averaged.
 
 ### High dynamic range (HDR)
 
@@ -298,6 +300,9 @@ OpenGL ES 3.0 and WebGL2; source files live in `modules/mrpt_opengl/shaders/`):
   pixel noise of the RGB images of CFBORender.
 - **FBO_RGB_REDUCE** (ID 51): Shrinks the image of CFBORender by 4, to measure
   its exposure and to draw the glow (only with high dynamic range).
+- **FBO_RGB_RESOLVE** (ID 52): Averages the samples of the images of CFBORender
+  with both antialiasing and high dynamic range, so edges next to very bright
+  areas are smooth too. It is GLSL ES 3.10, for its multisampled texture.
 
 ### Custom shaders
 

@@ -716,4 +716,140 @@ TEST(CFBORender_HDR, InvalidSettings)
   EXPECT_FALSE(r->getHDR().enabled);
 }
 
+namespace
+{
+std::unique_ptr<CFBORender> makeAntialiasedRenderer(unsigned int samples)
+{
+  CFBORender::Parameters p(W, H);
+  p.samples = samples;
+  try
+  {
+    return std::make_unique<CFBORender>(p);
+  }
+  catch (const std::exception&)
+  {
+    return nullptr;
+  }
+}
+
+/** A panel with slanted edges, on a black background */
+mrpt::viz::Scene::Ptr slantedPanelScene(float intensity)
+{
+  auto scene = emptyScene({1.0f, 1.0f, 1.0f}, intensity);
+  addPanel(*scene, -0.8, 0.8, 0.6, {1.0f, 1.0f, 1.0f});
+  scene->getViewport()->getCamera().setPose(
+      mrpt::poses::CPose3D::FromYawPitchRoll(mrpt::DEG2RAD(10.0), 0, 0));
+  return scene;
+}
+
+/** Number of pixels neither black nor white */
+int countGrayPixels(const mrpt::img::CImage& im)
+{
+  int n = 0;
+  for (int v = 0; v < H; v++)
+  {
+    for (int u = 0; u < W; u++)
+    {
+      const int g = pixelRGB(im, u, v).g;
+      n += (g > 10 && g < 245) ? 1 : 0;
+    }
+  }
+  return n;
+}
+}  // namespace
+
+TEST(CFBORender_Antialiasing, SmoothEdges)
+{
+  auto plain = makeAntialiasedRenderer(1);
+  auto smooth = makeAntialiasedRenderer(4);
+  if (!plain || !smooth)
+  {
+    GTEST_SKIP() << "No offscreen OpenGL rendering available";
+  }
+  const auto scene = slantedPanelScene(1.0f);
+  const int before = countGrayPixels(render(*plain, *scene));
+  const int after = countGrayPixels(render(*smooth, *scene));
+  EXPECT_EQ(before, 0);
+  EXPECT_GT(after, 300);
+
+  // Also in the images that need a second pass:
+  auto cam = pinholeCamera();
+  cam.setDistortionPlumbBob(-0.1, 0.01, 0, 0, 0);
+  smooth->setLensDistortion(cam);
+  EXPECT_GT(countGrayPixels(render(*smooth, *scene)), 300);
+}
+
+TEST(CFBORender_Antialiasing, SmoothEdgesOfVeryBrightAreas)
+{
+  auto r = makeAntialiasedRenderer(4);
+  if (!r)
+  {
+    GTEST_SKIP() << "No offscreen OpenGL rendering available";
+  }
+  const float light = 50.0f;
+  const auto scene = slantedPanelScene(light);
+  r->setHDR(manualExposure(0.0f));
+  EXPECT_GT(countGrayPixels(render(*r, *scene)), 300);
+  auto filmic = manualExposure(0.0f);
+  filmic.toneCurve = HDR::ToneCurve::Filmic;
+  r->setHDR(filmic);
+  EXPECT_GT(countGrayPixels(render(*r, *scene)), 300);
+
+  // Out of the edges, images are the same as without antialiasing:
+  auto plain = makeAntialiasedRenderer(1);
+  plain->setHDR(filmic);
+  const auto flat = twoPanelsScene(0.7f, {1.0f, 0.5f, 0.2f});
+  const auto expected = render(*plain, *flat);
+  const auto actual = render(*r, *flat);
+  for (const int u : {LEFT_U, RIGHT_U})
+  {
+    EXPECT_TRUE(isNear(pixelRGB(actual, u, MID_V), pixelRGB(expected, u, MID_V), 1));
+  }
+
+  // The linear light is the plain average of the samples:
+  std::vector<float> linear;
+  r->render_RGB_linear(*scene, linear);
+  int partial = 0;
+  for (size_t i = 0; i < linear.size(); i += 3)
+  {
+    const float covered = linear[i] / light;
+    EXPECT_NEAR(4 * covered, std::round(4 * covered), 0.05f);
+    partial += (covered > 0.1f && covered < 0.9f) ? 1 : 0;
+  }
+  EXPECT_GT(partial, 300);
+}
+
+TEST(CFBORender_Antialiasing, DepthIsNotAveraged)
+{
+  auto plain = makeAntialiasedRenderer(1);
+  auto smooth = makeAntialiasedRenderer(4);
+  if (!plain || !smooth)
+  {
+    GTEST_SKIP() << "No offscreen OpenGL rendering available";
+  }
+  const auto scene = slantedPanelScene(1.0f);
+  mrpt::math::CMatrixFloat expected;
+  mrpt::math::CMatrixFloat depth;
+  plain->render_depth(*scene, expected);
+  smooth->render_depth(*scene, depth);
+  EXPECT_TRUE(depth == expected);
+
+  // The panel is at 2 m, and there is nothing else:
+  mrpt::img::CImage im;
+  smooth->render_RGBD(*scene, im, depth);
+  EXPECT_GT(countGrayPixels(im), 300);
+  int differences = 0;
+  for (int v = 0; v < H; v++)
+  {
+    for (int u = 0; u < W; u++)
+    {
+      const float d = depth(v, u);
+      EXPECT_TRUE(d == 0.0f || std::abs(d - 2.0f) < 0.02f) << "depth=" << d;
+      differences += (d == 0.0f) != (expected(v, u) == 0.0f) ? 1 : 0;
+    }
+  }
+  // Only at the edges:
+  EXPECT_LT(differences, 600);
+}
+
 #endif  // RUN_OFFSCREEN_RENDER_TESTS

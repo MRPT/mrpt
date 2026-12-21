@@ -48,6 +48,9 @@ PYBIND11_MODULE(_bindings, m)
       .def_readwrite("raw_depth", &CFBORender::Parameters::raw_depth)
       .def_readwrite("create_EGL_context", &CFBORender::Parameters::create_EGL_context)
       .def_readwrite("deviceIndexToUse", &CFBORender::Parameters::deviceIndexToUse)
+      .def_readwrite(
+          "samples", &CFBORender::Parameters::samples,
+          "Antialiasing of RGB images: samples per pixel (1: none)")
       .def_readwrite("contextMajorVersion", &CFBORender::Parameters::contextMajorVersion)
       .def_readwrite("contextMinorVersion", &CFBORender::Parameters::contextMinorVersion)
       .def_readwrite("contextDebug", &CFBORender::Parameters::contextDebug);

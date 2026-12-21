@@ -474,6 +474,17 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
       attribs = {};
       break;
 
+    case DefaultShaderID::FBO_RGB_RESOLVE:
+      vertex_shader =
+#include "../shaders/fbo-rgb-resolve.v.glsl"
+          ;
+      fragment_shader =
+#include "../shaders/fbo-rgb-resolve.f.glsl"
+          ;
+      uniforms = {"samplesTex", "sampleCount", "gains", "toneCurve"};
+      attribs = {};
+      break;
+
     default:
       THROW_EXCEPTION_FMT("Unknown shader_id_t=%u", static_cast<unsigned>(id));
   };

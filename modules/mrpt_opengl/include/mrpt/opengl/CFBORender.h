@@ -33,6 +33,9 @@
  * that must also build with older versions. */
 #define MRPT_OPENGL_HAS_HDR 1
 
+/** Defined if mrpt::opengl::CFBORender::Parameters::samples exists. */
+#define MRPT_OPENGL_HAS_ANTIALIASING 1
+
 namespace mrpt::opengl
 {
 /** Render 3D scenes off-screen directly to RGB and/or RGB+D images.
@@ -106,6 +109,12 @@ class CFBORender
      * detected GPU devices.
      */
     int deviceIndexToUse = 0;
+
+    /** Antialiasing of RGB images: number of samples per pixel (1: none).
+     * Usual values are 2, 4 and 8. It is limited to what the driver supports.
+     * Depth values are never averaged: those of render_depth() do not change,
+     * and those of render_RGBD() are from one of the samples of each pixel. */
+    unsigned int samples = 1;
 
     int blueSize = 8, redSize = 8, greenSize = 8, depthSize = 24;
     bool conformantOpenGLES2 = false;  //!< Default: EGL_OPENGL_ES_BIT
@@ -443,6 +452,10 @@ class CFBORender
   FrameBuffer m_fbScene;  //!< The scene is rendered here, then post-processed into m_fb
   unsigned int m_texScene = 0;
   bool m_texSceneIsFloat = false;
+  unsigned int m_samples = 1;   //!< Per pixel, if supported
+  FrameBuffer m_fbMultisample;  //!< Scene, before averaging the samples
+  unsigned int m_texMultisample = 0;
+  bool m_texMultisampleIsFloat = false;
   /** The output image shrunk by 4, in linear light, with mipmaps. The sizes
    * are the next powers of two, for the mipmaps to be exact averages. */
   FrameBuffer m_fbReduced;
@@ -455,6 +468,7 @@ class CFBORender
   unsigned int m_postVAO = 0;
   Program::Ptr m_postProgram;
   Program::Ptr m_reduceProgram;
+  Program::Ptr m_resolveProgram;
 
   /** Whether render_RGB() needs the post-processing pass */
   [[nodiscard]] bool needsPostProcessing() const
@@ -471,6 +485,17 @@ class CFBORender
    * \param exposure In: that of the former image. Out: that of this one. Not
    *        used for linear light. */
   void renderPostProcessing(bool linearLight, AppliedExposure& exposure);
+
+  /** Creates or updates m_fbMultisample */
+  void prepareMultisample(unsigned int width, unsigned int height, bool floatScene);
+
+  /** Averages the samples of m_fbMultisample into `target`, which is left bound */
+  void averageSamples(FrameBuffer& target, bool withDepth);
+
+  /** Like averageSamples() for the color of m_fbScene, but averaging the samples
+   * as exposed with these gains (exposure and white balance) and after the tone
+   * curve, for smooth edges next to very bright areas */
+  void averageSamplesAsExposed(const std::array<float, 3>& gains);
 
   /** Updates m_texReduced from the scene image */
   void renderReducedImage();

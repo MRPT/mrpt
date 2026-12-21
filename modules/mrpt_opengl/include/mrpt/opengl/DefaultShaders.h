@@ -57,6 +57,8 @@ struct DefaultShaderID
   static constexpr shader_id_t FBO_RGB_POSTPROCESS = 50;
   /// CFBORender image shrunk by 4, for the exposure and glow of high dynamic range images
   static constexpr shader_id_t FBO_RGB_REDUCE = 51;
+  /// CFBORender average of the samples of antialiased high dynamic range images
+  static constexpr shader_id_t FBO_RGB_RESOLVE = 52;
 };
 
 /** Loads a set of OpenGL Vertex+Fragment shaders from the default library

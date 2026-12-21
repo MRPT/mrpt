@@ -20,6 +20,14 @@ class CFBORenderParameters:
         """
         Builds the parameters for the given image size.
         """
+    @property
+    def samples(self) -> int:
+        """
+        Antialiasing of RGB images: samples per pixel (1: none)
+        """
+    @samples.setter
+    def samples(self, arg0: int) -> None:
+        ...
 class CFBORenderHDRParameters:
     """
     How the light of the scene becomes an image, see CFBORender.setHDR().

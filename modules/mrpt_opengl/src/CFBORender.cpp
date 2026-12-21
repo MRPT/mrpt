@@ -247,7 +247,7 @@ unsigned int reducedSize(unsigned int size)
 #endif
 }  // namespace
 
-CFBORender::CFBORender(const Parameters& p) : m_params(p)
+CFBORender::CFBORender(const Parameters& p) : m_params(p), m_samples(std::max(1U, p.samples))
 {
 #if HAVE_FBO
 
@@ -389,6 +389,14 @@ CFBORender::CFBORender(const Parameters& p) : m_params(p)
   // -------------------------------
   m_texRGB = createColorTextureForFBO(m_fb.width(), m_fb.height());
 
+  // Both color and depth must support the number of samples:
+  for (const GLenum limit : {GL_MAX_SAMPLES, GL_MAX_COLOR_TEXTURE_SAMPLES})
+  {
+    GLint maxSamples = 1;
+    glGetIntegerv(limit, &maxSamples);
+    m_samples = std::min(m_samples, static_cast<unsigned int>(std::max(1, maxSamples)));
+  }
+
   // Unbind
   FrameBuffer::Bind(oldFB);
 
@@ -405,7 +413,8 @@ CFBORender::~CFBORender()
   m_compiledScene.reset();
 
   // Delete the current textures and framebuffer objects
-  for (unsigned int tex : {m_texRGB, m_texScene, m_texLUT, m_texReduced, m_texMeasure, m_texLinear})
+  for (unsigned int tex :
+       {m_texRGB, m_texScene, m_texLUT, m_texReduced, m_texMeasure, m_texLinear, m_texMultisample})
   {
     if (tex != 0)
     {
@@ -418,6 +427,8 @@ CFBORender::~CFBORender()
   }
   m_postProgram.reset();
   m_reduceProgram.reset();
+  m_resolveProgram.reset();
+  m_fbMultisample.destroy();
   m_fbScene.destroy();
   m_fbReduced.destroy();
   m_fbMeasure.destroy();
@@ -544,8 +555,15 @@ void CFBORender::internal_render_RGBD(
     }
   }
 
+  // With antialiasing, the scene is first rendered into m_fbMultisample:
+  const bool multisample = m_samples > 1 && (optoutRGB.has_value() || optoutLinearRGB.has_value());
+  if (multisample)
+  {
+    prepareMultisample(sceneFB.width(), sceneFB.height(), postProcess && m_texSceneIsFloat);
+  }
+
   // Bind the framebuffer
-  sceneFB.bind();
+  (multisample ? m_fbMultisample : sceneFB).bind();
 
   glBindTexture(GL_TEXTURE_2D, postProcess ? m_texScene : m_texRGB);
   CHECK_OPENGL_ERROR_IN_DEBUG();
@@ -573,6 +591,11 @@ void CFBORender::internal_render_RGBD(
   {
     viewport->flipVerticalProjection(false);
     viewport->linearColorTarget(false);
+  }
+
+  if (multisample)
+  {
+    averageSamples(sceneFB, optoutDepth.has_value());
   }
 
 #ifdef FBO_PROFILER
@@ -967,6 +990,106 @@ void CFBORender::preparePostProcessing([[maybe_unused]] bool floatScene)
 #endif
 }
 
+void CFBORender::prepareMultisample(
+    [[maybe_unused]] unsigned int width,
+    [[maybe_unused]] unsigned int height,
+    [[maybe_unused]] bool floatScene)
+{
+#if HAVE_FBO
+  MRPT_START
+
+  if (m_texMultisample != 0 && m_fbMultisample.width() == width &&
+      m_fbMultisample.height() == height && m_texMultisampleIsFloat == floatScene)
+  {
+    return;
+  }
+  const FrameBufferBindingGuard bindingGuard;
+  if (m_texMultisample != 0)
+  {
+    glDeleteTextures(1, &m_texMultisample);
+    m_texMultisample = 0;
+  }
+  m_fbMultisample.destroy();
+  m_fbMultisample.create(width, height, static_cast<int>(m_samples));
+
+  m_fbMultisample.bind();
+  glGenTextures(1, &m_texMultisample);
+  glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m_texMultisample);
+  glTexStorage2DMultisample(
+      GL_TEXTURE_2D_MULTISAMPLE, static_cast<GLsizei>(m_samples),
+      floatScene ? GL_RGBA16F : GL_SRGB8_ALPHA8, static_cast<GLsizei>(width),
+      static_cast<GLsizei>(height), GL_TRUE);
+  glFramebufferTexture2D(
+      GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, m_texMultisample, 0);
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+  {
+    glDeleteTextures(1, &m_texMultisample);
+    m_texMultisample = 0;
+    THROW_EXCEPTION("This OpenGL context cannot render antialiased images");
+  }
+  CHECK_OPENGL_ERROR();
+  m_texMultisampleIsFloat = floatScene;
+
+  MRPT_END
+#endif
+}
+
+void CFBORender::averageSamples(
+    [[maybe_unused]] FrameBuffer& target, [[maybe_unused]] bool withDepth)
+{
+#if HAVE_FBO
+  MRPT_START
+
+  target.bind();
+  const auto targetIds = FrameBuffer::CurrentBinding();
+  m_fbMultisample.bind();
+  const auto sourceIds = FrameBuffer::CurrentBinding();
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, sourceIds.readFbId);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, targetIds.drawFbId);
+
+  // Average linear values, not the sRGB ones:
+  glEnable(GL_FRAMEBUFFER_SRGB);
+  const auto w = static_cast<GLint>(target.width());
+  const auto h = static_cast<GLint>(target.height());
+  glBlitFramebuffer(
+      0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT | (withDepth ? GL_DEPTH_BUFFER_BIT : 0),
+      GL_NEAREST);
+  glDisable(GL_FRAMEBUFFER_SRGB);
+  target.bind();
+  CHECK_OPENGL_ERROR();
+
+  MRPT_END
+#endif
+}
+
+void CFBORender::averageSamplesAsExposed([[maybe_unused]] const std::array<float, 3>& gains)
+{
+#if HAVE_FBO
+  MRPT_START
+
+  if (!m_resolveProgram)
+  {
+    m_resolveProgram = LoadDefaultShader(DefaultShaderID::FBO_RGB_RESOLVE);
+  }
+  const auto oldFB = m_fbScene.bind();
+  {
+    const FullScreenPass pass(m_fbScene.width(), m_fbScene.height());
+    auto& prog = *m_resolveProgram;
+    prog.use();
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m_texMultisample);
+    glUniform1i(prog.uniformId("samplesTex"), 0);
+    glUniform1i(prog.uniformId("sampleCount"), static_cast<GLint>(m_samples));
+    glUniform3fv(prog.uniformId("gains"), 1, gains.data());
+    glUniform1i(prog.uniformId("toneCurve"), static_cast<GLint>(m_hdr.toneCurve));
+    pass.draw(m_postVAO);
+  }
+  FrameBuffer::Bind(oldFB);
+
+  MRPT_END
+#endif
+}
+
 void CFBORender::renderReducedImage()
 {
 #if HAVE_FBO
@@ -1144,6 +1267,10 @@ void CFBORender::renderPostProcessing(
       gains[ch] = std::exp2(exposure.EV + balanceEV);
     }
     toneCurve = static_cast<int>(m_hdr.toneCurve);
+    if (m_samples > 1)
+    {
+      averageSamplesAsExposed(gains);
+    }
   }
 
   const FullScreenPass pass(m_fb.width(), m_fb.height());
