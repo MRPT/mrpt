@@ -11,6 +11,7 @@ out mediump vec4 color;
 
 uniform bool ssao_enabled;
 uniform mediump sampler2D ssaoTexture;
+uniform highp vec2 ssao_viewport_origin; // Pixels: ssaoTexture only covers the viewport
 uniform mediump float ssao_power;
 uniform mediump float ssao_ambient_floor;
 
@@ -79,7 +80,7 @@ void main()
 
     // Hemisphere ambient
     mediump vec3 ambientColor = mix(ambient_ground_color, ambient_sky_color, 0.5 + 0.5 * normal.z);
-    mediump float ao_raw = ssao_enabled ? pow(texture(ssaoTexture, gl_FragCoord.xy / vec2(textureSize(ssaoTexture, 0))).r, ssao_power) : 1.0;
+    mediump float ao_raw = ssao_enabled ? pow(texture(ssaoTexture, (gl_FragCoord.xy - ssao_viewport_origin) / vec2(textureSize(ssaoTexture, 0))).r, ssao_power) : 1.0;
     mediump float ao = mix(ssao_ambient_floor, 1.0, ao_raw);
     mediump vec3 totalDiffuse = ao * light_ambient * ambientColor;
     mediump vec3 totalSpecular = vec3(0.0);

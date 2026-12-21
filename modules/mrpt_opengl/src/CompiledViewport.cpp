@@ -1933,6 +1933,12 @@ void CompiledViewport::setupShaderForPass(
       {
         glUniform1i(shader.uniformId("ssaoTexture"), SSAO_TEXTURE_UNIT);
       }
+      if (shader.hasUniform("ssao_viewport_origin"))
+      {
+        glUniform2f(
+            shader.uniformId("ssao_viewport_origin"), static_cast<float>(m_pixelX),
+            static_cast<float>(m_pixelY));
+      }
       if (shader.hasUniform("ssao_power"))
       {
         glUniform1f(shader.uniformId("ssao_power"), m_lightParams.ssao_power);

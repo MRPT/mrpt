@@ -39,6 +39,7 @@ uniform highp float fog_density;
 
 uniform bool ssao_enabled;
 uniform mediump sampler2D ssaoTexture;
+uniform highp vec2 ssao_viewport_origin; // Pixels: ssaoTexture only covers the viewport
 uniform mediump float ssao_power;
 uniform mediump float ssao_ambient_floor;
 
@@ -62,7 +63,7 @@ void main()
 
     // Hemisphere ambient: blend sky/ground color based on world-space normal.z
     mediump vec3 ambientColor = mix(ambient_ground_color, ambient_sky_color, 0.5 + 0.5 * normal.z);
-    mediump float ao_raw = ssao_enabled ? pow(texture(ssaoTexture, gl_FragCoord.xy / vec2(textureSize(ssaoTexture, 0))).r, ssao_power) : 1.0;
+    mediump float ao_raw = ssao_enabled ? pow(texture(ssaoTexture, (gl_FragCoord.xy - ssao_viewport_origin) / vec2(textureSize(ssaoTexture, 0))).r, ssao_power) : 1.0;
     // Remap [0,1] -> [ssao_ambient_floor, 1] so fully-occluded back-lit faces
     // retain some ambient and never go pitch-black.
     mediump float ao = mix(ssao_ambient_floor, 1.0, ao_raw);

@@ -137,6 +137,7 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
           "fog_density",
           "ssao_enabled",
           "ssaoTexture",
+          "ssao_viewport_origin",
           "ssao_power",
           "ssao_ambient_floor"};
       attribs = {"position", "vertexColor", "vertexNormal"};
@@ -200,6 +201,7 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
           "fog_density",
           "ssao_enabled",
           "ssaoTexture",
+          "ssao_viewport_origin",
           "ssao_power",
           "ssao_ambient_floor"};
       attribs = {"position", "vertexColor", "vertexUV", "vertexNormal", "vertexTangent"};
@@ -297,6 +299,7 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
           "fog_density",
           "ssao_enabled",
           "ssaoTexture",
+          "ssao_viewport_origin",
           "ssao_power",
           "ssao_ambient_floor"};
       attribs = {"position", "vertexColor", "vertexNormal"};
@@ -378,6 +381,7 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
           "fog_density",
           "ssao_enabled",
           "ssaoTexture",
+          "ssao_viewport_origin",
           "ssao_power",
           "ssao_ambient_floor"};
       attribs = {"position", "vertexColor", "vertexNormal", "vertexUV", "vertexTangent"};

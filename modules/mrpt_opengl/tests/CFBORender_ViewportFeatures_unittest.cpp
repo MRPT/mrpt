@@ -336,6 +336,70 @@ TEST(OpenGLViewport, ShadowsAndSSAORender)
   EXPECT_NEAR(countColor(plain2, 0, 0, W, H, red, 80), plainRed, plainRed / 20 + 5);
 }
 
+TEST(OpenGLViewport, SSAOInViewportsOutOfTheOrigin)
+{
+#if MRPT_IS_BIG_ENDIAN
+  GTEST_SKIP() << "SSAO rendering not tested on big-endian hosts";
+#endif
+  constexpr int LEFT = 40;
+  constexpr int BOTTOM = 30;
+  constexpr int TOP = 50;
+  std::unique_ptr<mrpt::opengl::CFBORender> renderer = makeRenderer();
+  std::unique_ptr<mrpt::opengl::CFBORender> larger;
+  try
+  {
+    larger = std::make_unique<mrpt::opengl::CFBORender>(W + LEFT, H + BOTTOM + TOP);
+  }
+  catch (const std::exception&)
+  {
+  }
+  if (!renderer || !larger)
+  {
+    GTEST_SKIP() << "No offscreen rendering available";
+  }
+
+  auto scene = sceneWithRedBox({0.9f, 0.9f, 0.9f});
+  auto floor =
+      mrpt::viz::CBox::Create(mrpt::math::TPoint3D(-5, -5, -0.1), mrpt::math::TPoint3D(5, 5, 0));
+  floor->setColor_u8(0xc0, 0xc0, 0xc0);
+  scene->insert(floor);
+  auto vp = scene->getViewport();
+  auto& lp = vp->lightParameters();
+  lp.lights.clear();
+  lp.ambient = 0.6f;
+  lp.ssao_radius = 1.5f;
+  const auto plain = render(*renderer, *scene);
+  vp->enableSSAO(true);
+  const auto expected = render(*renderer, *scene);
+
+  const auto countDifferences =
+      [](const mrpt::img::CImage& a, const mrpt::img::CImage& b, int bLeft, int bTop)
+  {
+    int n = 0;
+    for (int y = 0; y < H; y++)
+    {
+      for (int x = 0; x < W; x++)
+      {
+        n += isNear(pixelRGB(a, x, y), pixelRGB(b, bLeft + x, bTop + y), 3) ? 0 : 1;
+      }
+    }
+    return n;
+  };
+
+  // Only the creases get darker:
+  const int occluded = countDifferences(plain, expected, 0, 0);
+  EXPECT_GT(occluded, W * H / 100);
+  EXPECT_LT(occluded, W * H / 3);
+
+  // The same view, as a part of a larger image, in the first and next frames:
+  vp->setViewportPosition(LEFT, BOTTOM, W, H);
+  for (int i = 0; i < 3; i++)
+  {
+    const auto image = render(*larger, *scene);
+    EXPECT_LT(countDifferences(expected, image, LEFT, TOP), W * H / 1000) << "frame #" << i;
+  }
+}
+
 TEST(OpenGLViewport, CulledFacesStillCastShadows)
 {
 #if MRPT_IS_BIG_ENDIAN

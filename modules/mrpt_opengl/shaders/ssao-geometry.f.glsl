@@ -13,6 +13,6 @@ layout(location = 1) out highp vec4 gNormal;
 void main()
 {
     gPosition = vec4(frag_viewPos, 1.0);  // w=1 marks valid pixel
-    gNormal   = vec4(normalize(frag_viewNormal), 0.0);
+    gNormal   = vec4(normalize(frag_viewNormal), 1.0);  // alpha=1: blending has no effect
 }
 )XXX"
