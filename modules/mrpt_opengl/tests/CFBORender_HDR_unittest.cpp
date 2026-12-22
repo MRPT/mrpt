@@ -855,7 +855,7 @@ TEST(CFBORender_Antialiasing, RenderersDoNotAffectOthers)
   EXPECT_EQ(maxDifference(expected, render(*second, *scene)), 0);
 }
 
-TEST(CFBORender_Antialiasing, KeepsTheMultisampleSetting)
+TEST(CFBORender_Antialiasing, DoesNotDisableMultisampling)
 {
   auto user = makeAntialiasedRenderer(1);  // its context stands for that of the user
   if (!user)

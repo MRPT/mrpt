@@ -302,7 +302,7 @@ OpenGL ES 3.0 and WebGL2; source files live in `modules/mrpt_opengl/shaders/`):
   its exposure and to draw the glow (only with high dynamic range).
 - **FBO_RGB_RESOLVE** (ID 52): Averages the samples of the images of CFBORender
   with both antialiasing and high dynamic range, so edges next to very bright
-  areas are smooth too. It is GLSL ES 3.10, for its multisampled texture.
+  areas are smooth too. It is GLSL 3.30 core, for its multisampled texture.
 
 ### Custom shaders
 
@@ -826,12 +826,16 @@ scene->getViewport()->lightParameters().irradiance_volume = volume;
 
 - It holds everything except the direct light of `TLightParameters::lights`,
   which is still added by the shaders.
-- The free distances of each probe prevent light from going through thin walls.
+- The free distances of each probe prevent light from going through walls, if
+  they are thicker than 5% of the grid step. Places without any probe in sight,
+  such as closed cupboards, get the light of all the probes around.
 - Surfaces also get a reflection of this light, stronger at grazing angles.
-- Out of the volume, the usual ambient light applies.
+- Light is looked up half a grid step in front of each surface. If that point is
+  out of the volume (more than half a step away from the closest probe), the
+  usual ambient light applies.
 - The volume must not change after being assigned: assign a new one instead.
-- `CIrradianceVolume::lightAt()` gives the same light on the CPU. Keep it in
-  sync with `irradiance-volume.f.glsl`.
+- `CIrradianceVolume::lightAt()` is the CPU version of the diffuse part, without
+  the reflection. Keep it in sync with `irradiance-volume.f.glsl`.
 
 Lit shaders also implement distance fog (`TLightParameters::fog_enabled`,
 `fog_color`, and `fog_mode`: linear between `fog_near` and `fog_far`, or
