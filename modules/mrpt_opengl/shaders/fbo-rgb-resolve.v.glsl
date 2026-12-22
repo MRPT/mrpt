@@ -1,4 +1,4 @@
-R"XXX(#version 310 es
+R"XXX(#version 330 core
 
 // VERTEX SHADER: Full-screen triangle for the average of the samples of
 // CFBORender images. Both shaders of a program must have the same version.
@@ -7,7 +7,7 @@ R"XXX(#version 310 es
 
 void main()
 {
-    mediump vec2 pos = vec2(
+    vec2 pos = vec2(
         float((gl_VertexID & 1) << 2) - 1.0,
         float((gl_VertexID & 2) << 1) - 1.0
     );

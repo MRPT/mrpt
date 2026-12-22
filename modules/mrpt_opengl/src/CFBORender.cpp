@@ -310,6 +310,7 @@ CFBORender::CFBORender(const Parameters& p) : m_params(p), m_samples(std::max(1U
       }
     }
 
+    ASSERT_GE_(p.deviceIndexToUse, 0);
     ASSERT_LT_(p.deviceIndexToUse, numDevices);
 
     auto eglGetPlatformDisplayEXT = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(  // NOLINT
@@ -957,7 +958,8 @@ void CFBORender::setHDR(const HDRParameters& p)
 {
   const auto inUnitRange = [](float v) { return v >= 0.0f && v <= 1.0f; };
 
-  constexpr float MAX_EV = 64.0f;  // The gain, 2^EV, must be a finite number
+  // Half precision images cannot have any light darker than 2^-24:
+  constexpr float MAX_EV = 24.0f;
 
   ASSERT_(std::isfinite(p.exposureEV));
   ASSERT_LE_(p.exposureEV, MAX_EV);
@@ -1081,7 +1083,7 @@ void CFBORender::averageSamples([[maybe_unused]] FrameBuffer& target)
   glBindFramebuffer(GL_READ_FRAMEBUFFER, sourceIds.readFbId);
   glBindFramebuffer(GL_DRAW_FRAMEBUFFER, targetIds.drawFbId);
 
-  // Average linear values, not the sRGB ones:
+  // Average the light that the sRGB values stand for, not those values:
   glEnable(GL_FRAMEBUFFER_SRGB);
   const auto w = static_cast<GLint>(target.width());
   const auto h = static_cast<GLint>(target.height());

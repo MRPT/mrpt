@@ -1,4 +1,4 @@
-R"XXX(#version 310 es
+R"XXX(#version 330 core
 
 // FRAGMENT SHADER: Averages the samples of a multisampled image with high
 // dynamic range. A plain average would leave jagged edges next to very bright
@@ -8,16 +8,12 @@ R"XXX(#version 310 es
 // Jose Luis Blanco Claraco (C) 2026
 // Part of the MRPT project
 
-precision highp float;
-precision highp int;
-precision highp sampler2DMS;
-
 uniform sampler2DMS samplesTex;
 uniform int sampleCount;
 uniform vec3 gains;     // Exposure, white balance and glow
 uniform int toneCurve;  // 0=clip, 1=filmic
 
-out highp vec4 fragColor;
+out vec4 fragColor;
 
 // As in the post-processing pass, without its mix of channels: being linear, it
 // does not change the average.

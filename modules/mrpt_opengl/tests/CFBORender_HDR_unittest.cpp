@@ -706,8 +706,8 @@ TEST(CFBORender_HDR, InvalidSettings)
     EXPECT_THROW(r->setHDR(p), std::exception);
   };
   expectThrow(&HDR::exposureEV, nan);
-  expectThrow(&HDR::exposureEV, 128.0f);
-  expectThrow(&HDR::autoMaxEV, 128.0f);
+  expectThrow(&HDR::exposureEV, 24.1f);
+  expectThrow(&HDR::autoMaxEV, 24.1f);
   expectThrow(&HDR::autoKey, 0.0f);
   expectThrow(&HDR::autoMinEV, 100.0f);  // above the maximum
   expectThrow(&HDR::autoAdaptation, 1.1f);
@@ -872,6 +872,18 @@ TEST(CFBORender_Antialiasing, KeepsTheMultisampleSetting)
     (void)render(r, *slantedPanelScene(1.0f));
   }
   EXPECT_EQ(glIsEnabled(GL_MULTISAMPLE), GL_TRUE);
+}
+
+TEST(CFBORender_Antialiasing, MaximumExposure)
+{
+  auto r = makeAntialiasedRenderer(4);
+  if (!r)
+  {
+    GTEST_SKIP() << "No offscreen OpenGL rendering available";
+  }
+  r->setHDR(manualExposure(24.0f));
+  const auto image = render(*r, *twoPanelsScene(1.0f));
+  EXPECT_TRUE(isNear(pixelRGB(image, RIGHT_U, MID_V), {255, 255, 255}, 0));
 }
 
 TEST(CFBORender_Antialiasing, SmoothEdgesOfVeryBrightAreas)

@@ -112,8 +112,7 @@ class CFBORender
 
     /** Antialiasing of RGB images: number of samples per pixel (1: none).
      * Usual values are 2, 4 and 8. It is limited to what the driver supports,
-     * which may also round it up. With high dynamic range (see setHDR()), it
-     * needs OpenGL 4.5 or the extension GL_ARB_ES3_1_compatibility.
+     * which may also round it up.
      *
      * Depth values do not change: render_RGBD() renders them apart.
      * \note New in MRPT 3.9.0 */
