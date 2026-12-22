@@ -48,6 +48,15 @@ void main()
     mediump vec3 totalDiffuse = ao * light_ambient * ambientColor;
     mediump vec3 totalSpecular = vec3(0.0);
 
+    // Precomputed light, instead of the ambient one:
+    highp vec3 bakedDiffuse;
+    highp vec3 bakedReflection;
+    if (PrecomputedLight(frag_position, normal, normal, viewDirection, bakedDiffuse, bakedReflection))
+    {
+        totalDiffuse = ao * bakedDiffuse;
+        totalSpecular = ao * materialSpecular * bakedReflection;
+    }
+
     bool primaryLightFound = false;
     for (int i = 0; i < num_lights; i++)
     {

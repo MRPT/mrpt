@@ -68,6 +68,29 @@ bool isSimilarityTransform(const CMatrixFloat44& M)
          M(3, 0) == 0 && M(3, 1) == 0 && M(3, 2) == 0 && M(3, 3) == 1;
 }
 
+/** Packs the data of a probe that irradiance-volume.f.glsl needs to know if it
+ * is visible: 6 x 5 bits with the free distances, in 1/31 of the grid step (31
+ * means nothing up to the next probe); bit 30: valid probe; bit 31: clear cell
+ * (see CIrradianceVolume::isClearCell()). */
+uint32_t packProbeVisibility(const CIrradianceVolume::Probe& p, float step, bool clearCell)
+{
+  uint32_t bits = 0;
+  for (size_t i = 0; i < p.freeDistance.size(); i++)
+  {
+    const float d = std::clamp(p.freeDistance[i] / step, 0.0f, 1.0f);
+    bits |= static_cast<uint32_t>(31.0f * d) << (5 * i);
+  }
+  if (p.valid)
+  {
+    bits |= 1U << 30;
+  }
+  if (clearCell)
+  {
+    bits |= 1U << 31;
+  }
+  return bits;
+}
+
 // Cube shadow map faces (+X,-X,+Y,-Y,+Z,-Z): view direction and "up" vector.
 // The face "right" vector is forward x up. The shadow 2nd pass shaders
 // (shadow-calculation.f.glsl) must use the same convention.
@@ -311,6 +334,8 @@ CompiledViewport::~CompiledViewport()
   clearProxies();
   ssaoDestroy();
   releaseShadowMaps();
+  m_lightParams.irradiance_volume.reset();
+  updateIrradianceTextures();
 }
 
 void CompiledViewport::updateFromVizViewport(const mrpt::viz::Viewport& vizVp)
@@ -1920,6 +1945,11 @@ void CompiledViewport::setupShaderForPass(
     }
   }
 
+  if (shader.hasUniform("irradiance_enabled"))
+  {
+    setupIrradiance(shader);
+  }
+
   // Bind SSAO blur texture for lit shaders (all shaders that declare ssao_enabled)
   if (shader.hasUniform("ssao_enabled"))
   {
@@ -1949,6 +1979,113 @@ void CompiledViewport::setupShaderForPass(
       }
     }
   }
+#endif
+}
+
+void CompiledViewport::updateIrradianceTextures()
+{
+#if MRPT_HAS_OPENGL || MRPT_HAS_EGL
+  const auto& volume = m_lightParams.irradiance_volume;
+  if (volume == m_uploadedIrradiance)
+  {
+    return;
+  }
+  if (m_irradianceTex[0] != 0)
+  {
+    glDeleteTextures(static_cast<GLsizei>(m_irradianceTex.size()), m_irradianceTex.data());
+    m_irradianceTex.fill(0);
+  }
+  m_uploadedIrradiance = volume;
+  if (!volume || volume->empty())
+  {
+    return;
+  }
+
+  const auto [nx, ny, nz] = volume->size();
+  const auto& probes = volume->probes();
+  glGenTextures(static_cast<GLsizei>(m_irradianceTex.size()), m_irradianceTex.data());
+
+  const auto createTexture =
+      [&, w = static_cast<GLsizei>(nx), h = static_cast<GLsizei>(ny), d = static_cast<GLsizei>(nz)](
+          size_t index, GLint internalFormat, GLenum format, GLenum type, GLint filter,
+          const void* pixels)
+  {
+    glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + IRRADIANCE_TEXTURE_UNIT + index));
+    glBindTexture(GL_TEXTURE_3D, m_irradianceTex[index]);
+    glTexImage3D(GL_TEXTURE_3D, 0, internalFormat, w, h, d, 0, format, type, pixels);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+  };
+
+  constexpr float MAX_LIGHT = 65000.0f;  // The largest half float is 65504
+  std::vector<float> light(4 * probes.size());
+  for (size_t ch = 0; ch < 3; ch++)
+  {
+    for (size_t i = 0; i < probes.size(); i++)
+    {
+      for (size_t k = 0; k < 4; k++)
+      {
+        light[4 * i + k] = std::clamp(probes[i].light[ch][k], -MAX_LIGHT, MAX_LIGHT);
+      }
+    }
+    createTexture(ch, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_LINEAR, light.data());
+  }
+
+  std::vector<uint32_t> visibility;
+  visibility.reserve(probes.size());
+  for (size_t iz = 0; iz < nz; iz++)
+  {
+    for (size_t iy = 0; iy < ny; iy++)
+    {
+      for (size_t ix = 0; ix < nx; ix++)
+      {
+        visibility.push_back(packProbeVisibility(
+            volume->probe(ix, iy, iz), volume->step(), volume->isClearCell(ix, iy, iz)));
+      }
+    }
+  }
+  createTexture(3, GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT, GL_NEAREST, visibility.data());
+  CHECK_OPENGL_ERROR();
+#endif
+}
+
+void CompiledViewport::setupIrradiance([[maybe_unused]] Program& shader)
+{
+#if MRPT_HAS_OPENGL || MRPT_HAS_EGL
+  // Samplers of different types must not share a texture unit, even if unused:
+  static const std::array<const char*, 4> samplers = {
+      "irradianceR", "irradianceG", "irradianceB", "irradianceProbes"};
+  static_assert(IRRADIANCE_PROBES_TEXTURE_UNIT == IRRADIANCE_TEXTURE_UNIT + 3);
+  for (size_t i = 0; i < samplers.size(); i++)
+  {
+    if (shader.hasUniform(samplers[i]))
+    {
+      glUniform1i(shader.uniformId(samplers[i]), static_cast<GLint>(IRRADIANCE_TEXTURE_UNIT + i));
+    }
+  }
+
+  updateIrradianceTextures();
+  const bool enabled = m_irradianceTex[0] != 0;
+  glUniform1i(shader.uniformId("irradiance_enabled"), enabled ? 1 : 0);
+  if (!enabled)
+  {
+    return;
+  }
+  for (size_t i = 0; i < m_irradianceTex.size(); i++)
+  {
+    glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + IRRADIANCE_TEXTURE_UNIT + i));
+    glBindTexture(GL_TEXTURE_3D, m_irradianceTex[i]);
+  }
+  const auto& volume = *m_uploadedIrradiance;
+  glUniform3f(
+      shader.uniformId("irradiance_origin"), volume.origin().x, volume.origin().y,
+      volume.origin().z);
+  glUniform1f(shader.uniformId("irradiance_step"), volume.step());
+  glUniform1f(
+      shader.uniformId("irradiance_lookup_offset"), mrpt::viz::CIrradianceVolume::LOOKUP_OFFSET);
 #endif
 }
 

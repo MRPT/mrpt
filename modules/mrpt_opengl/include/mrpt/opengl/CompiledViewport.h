@@ -498,6 +498,24 @@ class CompiledViewport
 
   /** @} */
 
+  /** @name Precomputed light
+   * @{ */
+
+  /** The volume already in the textures below. Kept to detect changes. */
+  mrpt::viz::CIrradianceVolume::ConstPtr m_uploadedIrradiance;
+
+  /** GL_TEXTURE_3D with the light of each color channel (RGBA16F), and the free
+   * distances and flags of the probes (R32UI) */
+  std::array<unsigned int, 4> m_irradianceTex = {0, 0, 0, 0};
+
+  /** Creates or releases the textures, if the volume in m_lightParams changed */
+  void updateIrradianceTextures();
+
+  /** Sets all the uniforms and textures of precomputed light in a lit shader */
+  void setupIrradiance(Program& shader);
+
+  /** @} */
+
   /** @name SSAO
    * @{ */
 

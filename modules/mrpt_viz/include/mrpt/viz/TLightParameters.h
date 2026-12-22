@@ -17,6 +17,7 @@
 #include <mrpt/math/TPoint3D.h>
 #include <mrpt/serialization/serialization_frwds.h>
 #include <mrpt/typemeta/TTypeName.h>
+#include <mrpt/viz/CIrradianceVolume.h>
 
 #include <vector>
 
@@ -24,6 +25,10 @@
  * and viewports with more than MAX_LIGHTS lights keep those closest to the
  * camera. Meant for user code that must also build with older versions. */
 #define MRPT_VIZ_HAS_CLIGHT 1
+
+/** Defined if TLightParameters::irradiance_volume exists. Meant for user code
+ * that must also build with older versions. */
+#define MRPT_VIZ_HAS_IRRADIANCE_VOLUME 1
 
 namespace mrpt::viz
 {
@@ -201,6 +206,14 @@ struct TLightParameters
 
   /** Hemisphere ambient: ground (down-facing) color. */
   mrpt::img::TColorf ambientGroundColor{1.0f, 1.0f, 1.0f};
+
+  /** Precomputed indirect light of the scene, which replaces the ambient light
+   *  above inside its volume. Values are in the same linear units than those of
+   *  the lights, and normally need images with high dynamic range (see
+   *  mrpt::opengl::CFBORender::setHDR()). Default: none.
+   *  Do not modify the object once it has been rendered: set a new one instead.
+   */
+  CIrradianceVolume::ConstPtr irradiance_volume;
 
   /** Shadow tuning parameters ("anti shadow acne").
    *  Applied to the primary directional light only. */

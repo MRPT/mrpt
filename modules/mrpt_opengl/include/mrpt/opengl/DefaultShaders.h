@@ -96,6 +96,11 @@ static constexpr int DETAIL_MAP_TEXTURE_UNIT = 7;
 // Use GL_TEXTURE8 for detail (tiled) normal maps of textured triangles:
 static constexpr int DETAIL_NORMAL_MAP_TEXTURE_UNIT = 8;
 
+// Use GL_TEXTURE9 to GL_TEXTURE11 for the light of the red, green and blue
+// channels in irradiance volumes, and GL_TEXTURE12 for the data of its probes:
+static constexpr int IRRADIANCE_TEXTURE_UNIT = 9;
+static constexpr int IRRADIANCE_PROBES_TEXTURE_UNIT = 12;
+
 /** First of the 4 consecutive vertex attribute locations of the per-instance
  * model matrix (a mat4, one column per location) of the triangle shaders.
  * Outside instanced draws, its arrays are disabled and their constant value is

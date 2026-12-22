@@ -624,6 +624,8 @@ sRGB-to-linear decode that would distort the encoded normal directions.
 | 6 | `POINT_SHADOW_MAP_TEXTURE_UNIT` | Cube shadow maps of point/spot lights |
 | 7 | `DETAIL_MAP_TEXTURE_UNIT` | Detail (tiled) color map |
 | 8 | `DETAIL_NORMAL_MAP_TEXTURE_UNIT` | Detail (tiled) normal map |
+| 9-11 | `IRRADIANCE_TEXTURE_UNIT` | Precomputed indirect light (R, G, B) |
+| 12 | `IRRADIANCE_PROBES_TEXTURE_UNIT` | Visibility of its probes |
 
 Every sampler a shader declares is set to a texture unit, even when unused:
 samplers of different types (e.g. a shadow sampler and a color one) must not
@@ -802,6 +804,34 @@ Besides the lights, the ambient term (`TLightParameters::ambient`) uses
 hemisphere ambient lighting: the color blends from `ambientGroundColor`
 (surfaces facing down) to `ambientSkyColor` (facing up); both default to
 white (flat ambient). It is optionally attenuated by SSAO.
+
+### Precomputed indirect light
+
+The ambient light above is the same in the whole scene. For static scenes,
+`TLightParameters::irradiance_volume` replaces it with a
+mrpt::viz::CIrradianceVolume: a 3D grid of probes with the light arriving from
+all directions, computed beforehand by the user (e.g. with a path tracer).
+
+```cpp
+auto volume = mrpt::viz::CIrradianceVolume::Create();
+volume->setGrid({20, 30, 8} /*probes*/, {-5.0f, -7.5f, 0.1f} /*first one*/, 0.5f /*step*/);
+for (...)
+{
+  auto& probe = volume->probe(ix, iy, iz);
+  probe.light = ...;         // First-order spherical harmonics, per channel
+  probe.freeDistance = ...;  // To the closest wall along each axis
+}
+scene->getViewport()->lightParameters().irradiance_volume = volume;
+```
+
+- It holds everything except the direct light of `TLightParameters::lights`,
+  which is still added by the shaders.
+- The free distances of each probe prevent light from going through thin walls.
+- Surfaces also get a reflection of this light, stronger at grazing angles.
+- Out of the volume, the usual ambient light applies.
+- The volume must not change after being assigned: assign a new one instead.
+- `CIrradianceVolume::lightAt()` gives the same light on the CPU. Keep it in
+  sync with `irradiance-volume.f.glsl`.
 
 Lit shaders also implement distance fog (`TLightParameters::fog_enabled`,
 `fog_color`, and `fog_mode`: linear between `fog_near` and `fog_far`, or

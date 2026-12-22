@@ -33,7 +33,8 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
   // Vertex shader:
   const char* vertex_shader = nullptr;
   const char* fragment_shader = nullptr;
-  const char* fragShaderIncludes = nullptr;
+  /// Code before fragment_shader. If there is any, the first one has its #version line
+  std::vector<std::string> fragShaderIncludes;
   std::vector<std::string> attribs;
   std::vector<std::string> uniforms;
 
@@ -106,6 +107,10 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
       fragment_shader =
 #include "../shaders/triangles-light.f.glsl"
           ;
+      fragShaderIncludes = {
+          "#version 300 es\n",
+#include "../shaders/irradiance-volume.f.glsl"
+      };
       uniforms = {
           "p_matrix",
           "v_matrix",
@@ -139,7 +144,15 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
           "ssaoTexture",
           "ssao_viewport_origin",
           "ssao_power",
-          "ssao_ambient_floor"};
+          "ssao_ambient_floor",
+          "irradiance_enabled",
+          "irradianceR",
+          "irradianceG",
+          "irradianceB",
+          "irradianceProbes",
+          "irradiance_origin",
+          "irradiance_step",
+          "irradiance_lookup_offset"};
       attribs = {"position", "vertexColor", "vertexNormal"};
       break;
 
@@ -161,6 +174,10 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
       fragment_shader =
 #include "../shaders/textured-triangles-light.f.glsl"
           ;
+      fragShaderIncludes = {
+          "#version 300 es\n",
+#include "../shaders/irradiance-volume.f.glsl"
+      };
       uniforms = {
           "p_matrix",
           "v_matrix",
@@ -203,7 +220,15 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
           "ssaoTexture",
           "ssao_viewport_origin",
           "ssao_power",
-          "ssao_ambient_floor"};
+          "ssao_ambient_floor",
+          "irradiance_enabled",
+          "irradianceR",
+          "irradianceG",
+          "irradianceB",
+          "irradianceProbes",
+          "irradiance_origin",
+          "irradiance_step",
+          "irradiance_lookup_offset"};
       attribs = {"position", "vertexColor", "vertexUV", "vertexNormal", "vertexTangent"};
       break;
 
@@ -251,9 +276,11 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
       fragment_shader =
 #include "../shaders/triangles-shadow-2nd.f.glsl"
           ;
-      fragShaderIncludes =
+      fragShaderIncludes = {
 #include "../shaders/shadow-calculation.f.glsl"
-          ;
+          ,
+#include "../shaders/irradiance-volume.f.glsl"
+      };
       uniforms = {
           "p_matrix",
           "v_matrix",
@@ -301,7 +328,15 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
           "ssaoTexture",
           "ssao_viewport_origin",
           "ssao_power",
-          "ssao_ambient_floor"};
+          "ssao_ambient_floor",
+          "irradiance_enabled",
+          "irradianceR",
+          "irradianceG",
+          "irradianceB",
+          "irradianceProbes",
+          "irradiance_origin",
+          "irradiance_step",
+          "irradiance_lookup_offset"};
       attribs = {"position", "vertexColor", "vertexNormal"};
       break;
 
@@ -324,9 +359,11 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
       fragment_shader =
 #include "../shaders/textured-triangles-shadow-2nd.f.glsl"
           ;
-      fragShaderIncludes =
+      fragShaderIncludes = {
 #include "../shaders/shadow-calculation.f.glsl"
-          ;
+          ,
+#include "../shaders/irradiance-volume.f.glsl"
+      };
       uniforms = {
           "p_matrix",
           "v_matrix",
@@ -383,7 +420,15 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
           "ssaoTexture",
           "ssao_viewport_origin",
           "ssao_power",
-          "ssao_ambient_floor"};
+          "ssao_ambient_floor",
+          "irradiance_enabled",
+          "irradianceR",
+          "irradianceG",
+          "irradianceB",
+          "irradianceProbes",
+          "irradiance_origin",
+          "irradiance_step",
+          "irradiance_lookup_offset"};
       attribs = {"position", "vertexColor", "vertexNormal", "vertexUV", "vertexTangent"};
       break;
 
@@ -494,20 +539,18 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
   glewInit();
 #endif
 
+  std::vector<std::string> vertexSources = {vertex_shader};
+  std::vector<std::string> fragmentSources = fragShaderIncludes;
+  fragmentSources.push_back(fragment_shader);
+
 #if defined(__EMSCRIPTEN__)
   // in emscripten + GLES3 we need to insert this line after version:
-  std::string sOrgV = vertex_shader;
-  sOrgV = std::regex_replace(
-      sOrgV, std::regex("#version 300 es"), "#version 300 es\r\nprecision mediump float;\r\n");
-
-  vertex_shader = sOrgV.c_str();
-
-  std::string sOrgF = fragment_shader;
-  sOrgF = std::regex_replace(
-      sOrgF, std::regex("#version 300 es"), "#version 300 es\r\nprecision mediump float;\r\n");
-
-  fragment_shader = sOrgF.c_str();
-
+  for (auto* sources : {&vertexSources, &fragmentSources})
+  {
+    auto& first = sources->front();
+    first = std::regex_replace(
+        first, std::regex("#version 300 es"), "#version 300 es\r\nprecision mediump float;\r\n");
+  }
 #endif
 
   auto shader = std::make_shared<Program>();
@@ -515,14 +558,12 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
   std::string errMsgs;
   std::vector<Shader> lstShaders;
   lstShaders.resize(2);
-  if (!lstShaders[0].compile(GL_VERTEX_SHADER, {vertex_shader}, errMsgs))
+  if (!lstShaders[0].compile(GL_VERTEX_SHADER, vertexSources, errMsgs))
   {
     THROW_EXCEPTION_FMT(
         "Error compiling GL_VERTEX_SHADER (%s):\n%s", vertex_shader, errMsgs.c_str());
   }
-  if (!lstShaders[1].compile(
-          GL_FRAGMENT_SHADER, {fragShaderIncludes ? fragShaderIncludes : "", fragment_shader},
-          errMsgs))
+  if (!lstShaders[1].compile(GL_FRAGMENT_SHADER, fragmentSources, errMsgs))
   {
     THROW_EXCEPTION_FMT(
         "Error compiling GL_FRAGMENT_SHADER (%s):\n%s", fragment_shader, errMsgs.c_str());

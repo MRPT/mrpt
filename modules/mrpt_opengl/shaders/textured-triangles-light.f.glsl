@@ -1,4 +1,4 @@
-R"XXX(#version 300 es
+R"XXX(// #version 300 es (already in the included header)
 
 // FRAGMENT SHADER: Default shader for MRPT CRenderizable objects (textured)
 // Jose Luis Blanco Claraco (C) 2019-2026
@@ -96,6 +96,7 @@ void main()
     if (dot(frag_normal, viewDirection) < 0.0)
     {
         normal = -normal;
+        N = -N;
     }
 
     // Hemisphere ambient
@@ -104,6 +105,15 @@ void main()
     mediump float ao = mix(ssao_ambient_floor, 1.0, ao_raw);
     mediump vec3 totalDiffuse = ao * light_ambient * ambientColor;
     mediump vec3 totalSpecular = vec3(0.0);
+
+    // Precomputed light, instead of the ambient one:
+    highp vec3 bakedDiffuse;
+    highp vec3 bakedReflection;
+    if (PrecomputedLight(frag_position, N, normal, viewDirection, bakedDiffuse, bakedReflection))
+    {
+        totalDiffuse = ao * bakedDiffuse;
+        totalSpecular = ao * materialSpecular * bakedReflection;
+    }
 
     for (int i = 0; i < num_lights; i++)
     {

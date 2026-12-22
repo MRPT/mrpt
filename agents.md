@@ -209,7 +209,9 @@ mrpt_add_library(
   identity outside instanced draws).
   Texture units are fixed in `DefaultShaders.h`; every sampler a shader
   declares must be set to a unit even when unused, never one used by a sampler
-  of another type (a GL error); disabled `sampler2D`s may point to unit 0. The cube face convention of point light
+  of another type (a GL error); disabled `sampler2D`s may point to unit 0.
+  `irradiance-volume.f.glsl` and `mrpt::viz::CIrradianceVolume::lightAt()` do
+  the same math: change both. The cube face convention of point light
   shadow maps is duplicated in `CompiledViewport.cpp` and
   `shadow-calculation.f.glsl`: change both. So is the choice of the light with
   cascaded shadows (the first directional one), in
