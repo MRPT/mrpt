@@ -944,8 +944,12 @@ function(mrpt_add_python_module MODULE_NAME CPP_SOURCES)
     # Layout:  <build>/python_staging/mrpt/<name>/_bindings.so
     #          <build>/python_staging/mrpt/<name>/__init__.py  (copied at configure time)
     set(_py_staging_dir "${CMAKE_CURRENT_BINARY_DIR}/python_staging/mrpt/${MODULE_NAME}")
+    # CMAKE_DEBUG_POSTFIX is only for C++ libraries: Python could not import a
+    # renamed module. Use instead the postfix from pybind11 (>=2.12), only
+    # non-empty for debug builds of Python itself.
     set_target_properties(_bindings PROPERTIES
       LIBRARY_OUTPUT_DIRECTORY "${_py_staging_dir}"
+      DEBUG_POSTFIX "${PYTHON_MODULE_DEBUG_POSTFIX}"
     )
 
     # Copy __init__.py into the staging tree so the package is self-contained

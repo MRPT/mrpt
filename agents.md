@@ -469,7 +469,7 @@ scripts/coverage_module_report.py coverage.json mrpt_math   # per-file + aggrega
 * Build the coverage tree as `RelWithDebInfo`, not Debug: GCC 13 at `-O0` may
   place a return-slot temporary of an `alignas(32)` `CMatrixFixed` at 16-byte
   alignment, and Eigen's aligned-map assertion then aborts the whole test
-  binary, so it writes no coverage data. Debug also renames the Python modules.
+  binary, so it writes no coverage data.
 * The Codecov uploader runs its own gcov pass unless `plugins: noop` and
   `disable_search: true` are set, which re-adds apps, tests and system headers.
 * Always use `scripts/coverage_module_report.py`: with symlink install every
