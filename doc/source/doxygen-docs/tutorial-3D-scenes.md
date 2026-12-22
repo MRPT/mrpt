@@ -826,13 +826,15 @@ scene->getViewport()->lightParameters().irradiance_volume = volume;
 
 - It holds everything except the direct light of `TLightParameters::lights`,
   which is still added by the shaders.
-- The free distances of each probe prevent light from going through walls, if
-  they are thicker than 5% of the grid step. Places without any probe in sight,
-  such as closed cupboards, get the light of all the probes around.
+- The free distances of each probe prevent light from going through the walls
+  that cross the axes of the probes, if they are thicker than 5% of the grid
+  step. Objects that fit between probes do not block light. Places without any
+  probe in sight, such as closed cupboards, get the light of all the probes
+  around.
 - Surfaces also get a reflection of this light, stronger at grazing angles.
 - Light is looked up half a grid step in front of each surface. If that point is
-  out of the volume (more than half a step away from the closest probe), the
-  usual ambient light applies.
+  out of the volume (more than half a step beyond the first or last probes, along
+  any axis), the usual ambient light applies.
 - The volume must not change after being assigned: assign a new one instead.
 - `CIrradianceVolume::lightAt()` is the CPU version of the diffuse part, without
   the reflection. Keep it in sync with `irradiance-volume.f.glsl`.
