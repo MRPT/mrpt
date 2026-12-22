@@ -34,18 +34,6 @@ namespace
 const auto WX_SUBSYSTEM_VERBOSE = mrpt::get_env<bool>("MRPT_WX_SUBSYSTEM_VERBOSE", false);
 }
 
-// ------------------------------------------------------------------------
-// Defined: Try to wait for all windows & the thread to exit cleanly.
-// Undefined: Just do a std::this_thread::sleep_for(ms) and quit crossing our
-// fingers.
-//
-//  Problem with the "clean way" is: As of feb/2011, I get this error
-//   at the end:
-//  ** (MRPT:11711): CRITICAL **: giop_thread_request_push: assertion `tdata !=
-//  NULL' failed
-// ------------------------------------------------------------------------
-// #define WXSHUTDOWN_DO_IT_CLEAN
-
 #if MRPT_HAS_WXWIDGETS
 
 using namespace mrpt;
@@ -62,14 +50,17 @@ bool isConsoleApp_value = true;
 
 // ---------------------------------------------------------------------------
 // Module-local singleton holding mutable global state.
+//
+// NOTE: This is intentionally never destroyed, since the wx thread may still be
+// using it while the static objects are destroyed at program exit.
 // ---------------------------------------------------------------------------
 class WxSubSystemGlobalData
 {
  public:
   static WxSubSystemGlobalData& Instance()
   {
-    static WxSubSystemGlobalData d;
-    return d;
+    static auto* d = new WxSubSystemGlobalData;
+    return *d;
   }
 
   int windowCount{0};
@@ -92,7 +83,35 @@ bool WxSubsystem::isConsoleApp() { return isConsoleApp_value; }
 namespace
 {
 WxSubsystem::CAuxWxSubsystemShutdowner global_wx_subsystem_shutdown;
+
+/** Waits for the end of the wx thread, since it must not be running while the
+ * libraries it uses are finalized. The wait is limited, in case the thread is
+ * blocked, e.g. by a modal dialog. */
+void waitForWxThreadEnd()
+{
+  auto& wxmtd = WxSubsystem::GetWxMainThreadInstance();
+
+  // Nothing to wait for if it was never launched, or if it is the one exiting:
+  if (!wxmtd.m_wxMainThreadId.joinable() ||
+      wxmtd.m_wxMainThreadId.get_id() == std::this_thread::get_id())
+  {
+    return;
+  }
+
+#ifdef _WIN32
+  // Windows terminates all other threads before unloading the DLLs, so the
+  // thread may never get to signal its end:
+  constexpr auto maxWait = 100ms;
+#else
+  constexpr auto maxWait = 5000ms;
+#endif
+
+  if (wxmtd.m_done.get_future().wait_for(maxWait) == std::future_status::timeout)
+  {
+    std::cerr << "[WxSubsystem] Timeout waiting for the wx thread to end.\n";
+  }
 }
+}  // namespace
 
 WxSubsystem::CAuxWxSubsystemShutdowner::CAuxWxSubsystemShutdowner() = default;
 
@@ -111,7 +130,7 @@ WxSubsystem::CAuxWxSubsystemShutdowner::~CAuxWxSubsystemShutdowner()
       REQ->OPCODE = OpCode::SHUTDOWN;
       WxSubsystem::PushPendingWxRequest(std::move(REQ));
 
-      WxSubsystem::waitWxShutdownsIfNoWindows();
+      waitForWxThreadEnd();
     }
     catch (const std::exception& e)
     {
@@ -237,23 +256,11 @@ int WxSubsystem::CWXMainFrame::notifyWindowDestruction()
     ret = --wxd.windowCount;
   }
 
-  if (ret == 0)
+  // Do not end the wx thread with the last window: it could not be started again
+  // for new windows. That is done at program exit instead.
+  if (ret == 0 && WX_SUBSYSTEM_VERBOSE)
   {
-    // Last window closed; request shutdown of the wx subsystem.
-    if (oneInstance != nullptr)
-    {
-#ifdef WXSHUTDOWN_DO_IT_CLEAN
-      // Cast away volatile: safe here because we are in the wx thread.
-      auto* me = const_cast<CWXMainFrame*>(static_cast<const CWXMainFrame*>(oneInstance));
-      me->Close();
-#endif
-
-      if (WX_SUBSYSTEM_VERBOSE)
-      {
-        std::cout << "[CWXMainFrame::notifyWindowDestruction] numWindows=0. "
-                     "me->Close() called.\n";
-      }
-    }
+    std::cout << "[CWXMainFrame::notifyWindowDestruction] numWindows=0.\n";
   }
 
   return ret;
@@ -787,6 +794,9 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
             ASSERT_(frame);
             frame->Close();
           }
+          // Closing the frame is not enough: wx deletes it in its next idle event,
+          // which may never come.
+          wxTheApp->ExitMainLoop();
           if (WX_SUBSYSTEM_VERBOSE)
           {
             std::cout << "[WxSubsystem::SHUTDOWN] Done\n";
@@ -897,9 +907,7 @@ int CDisplayWindow_WXAPP::OnExit()
 
   std::lock_guard<std::mutex> lock(WxSubsystem::GetWxMainThreadInstance().m_csWxMainThreadId);
 
-  wxApp::OnExit();
-  CleanUp();
-  return 0;
+  return wxApp::OnExit();  // wxEntryCleanup() will call CleanUp()
 }
 
 // ---------------------------------------------------------------------------
@@ -907,45 +915,11 @@ int CDisplayWindow_WXAPP::OnExit()
 // ---------------------------------------------------------------------------
 void WxSubsystem::waitWxShutdownsIfNoWindows()
 {
-#ifndef WXSHUTDOWN_DO_IT_CLEAN
-
   if (WX_SUBSYSTEM_VERBOSE)
   {
     std::cout << "[WxSubsystem::waitWxShutdownsIfNoWindows] Quick sleep and return.\n";
   }
   std::this_thread::sleep_for(100ms);
-
-#else
-
-  auto& wxd = WxSubSystemGlobalData::Instance();
-  int nOpenWnds;
-  {
-    std::lock_guard<std::mutex> lock(wxd.cs_windowCount);
-    nOpenWnds = wxd.windowCount;
-  }
-
-  if (!nOpenWnds && WxSubsystem::isConsoleApp())
-  {
-    if (WXSUBSYSTEM_VERBOSE)
-    {
-      std::cout << "[WxSubsystem::waitWxShutdownsIfNoWindows] Waiting for "
-                   "WxWidgets thread to shut down...\n";
-    }
-
-    const int maxTimeout =
-#ifdef _DEBUG
-        30000;
-#else
-        5000;
-#endif
-    if (GetWxMainThreadInstance().m_done.get_future().wait_for(
-            std::chrono::milliseconds(maxTimeout)) == std::future_status::timeout)
-    {
-      cerr << "[WxSubsystem::waitWxShutdownsIfNoWindows] Timeout waiting "
-              "for WxWidgets thread to shut down!\n";
-    }
-  }
-#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -1025,7 +999,7 @@ void wxMainThread()
       std::cout << "[wxMainThread] Finished\n";
     }
 
-    WxSubsystem::GetWxMainThreadInstance().m_done.set_value();
+    WxSubsystem::GetWxMainThreadInstance().m_done.set_value_at_thread_exit();
   }
   else
   {

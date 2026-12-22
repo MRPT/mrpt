@@ -163,8 +163,7 @@ enum class OpCode : std::uint16_t
 };
 
 /** This method must be called in the destructor of the user class FROM THE
- * MAIN THREAD, in order to wait for the shutdown of the wx thread if this
- * was the last open window.
+ * MAIN THREAD, to give the wx thread some time to delete the closed window.
  */
 void waitWxShutdownsIfNoWindows();
 
@@ -180,7 +179,7 @@ void waitWxShutdownsIfNoWindows();
 bool isConsoleApp();
 
 /** An auxiliary global object used just to launch a final request to the
- * wxSubsystem for shutdown:
+ * wxSubsystem for shutdown, and to wait (up to a limit) for its thread to end:
  */
 class CAuxWxSubsystemShutdowner
 {
@@ -239,6 +238,7 @@ struct TWxMainThreadData
   std::thread m_wxMainThreadId;
   /** This is signaled when wxMainThread is ready. */
   std::promise<void> m_semWxMainThreadReady;
+  /** This is signaled when wxMainThread has ended. */
   std::promise<void> m_done;
   /** The critical section for accessing "m_wxMainThreadId" */
   std::mutex m_csWxMainThreadId;
