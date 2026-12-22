@@ -194,9 +194,15 @@ class CFBORender:
     """
     Render 3D scenes off-screen directly to RGB and/or RGB+D images.
     """
+    @typing.overload
     def __init__(self, width: int = 800, height: int = 600) -> None:
         """
         Convenience constructor with just dimensions.
+        """
+    @typing.overload
+    def __init__(self, parameters: CFBORenderParameters) -> None:
+        """
+        Constructor with all the parameters, e.g. to enable antialiasing.
         """
     def clearCameraOverride(self) -> None:
         """

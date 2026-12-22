@@ -413,6 +413,19 @@ CFBORender::CFBORender(const Parameters& p) : m_params(p), m_samples(std::max(1U
 CFBORender::~CFBORender()
 {
 #if HAVE_FBO
+  // Release the objects in the context that owns them, then go back to the current one:
+  const EGLDisplay oldDisplay = eglGetCurrentDisplay();
+  const EGLSurface oldDraw = eglGetCurrentSurface(EGL_DRAW);
+  const EGLSurface oldRead = eglGetCurrentSurface(EGL_READ);
+  const EGLContext oldContext = eglGetCurrentContext();
+  const bool ownsContext = m_eglContext != EGL_NO_CONTEXT;
+  const bool switchContext = ownsContext && oldContext != m_eglContext;
+  if (switchContext && eglMakeCurrent(m_eglDpy, m_eglSurf, m_eglSurf, m_eglContext) == EGL_FALSE)
+  {
+    // It may be in use in another thread. Do not touch the objects of other contexts:
+    eglMakeCurrent(m_eglDpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+  }
+
   // Clear compiled scene first (releases GPU resources)
   m_compiledScene.reset();
 
@@ -439,10 +452,19 @@ CFBORender::~CFBORender()
   m_fbLinear.destroy();
   m_fb.destroy();
 
-  // Terminate EGL when finished
-  if (m_eglDpy)
+  if (ownsContext)
   {
-    eglTerminate(m_eglDpy);
+    if (switchContext && oldContext != EGL_NO_CONTEXT)
+    {
+      eglMakeCurrent(oldDisplay, oldDraw, oldRead, oldContext);
+    }
+    else
+    {
+      eglMakeCurrent(m_eglDpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    }
+    // Do not terminate the display: other renderers share it.
+    eglDestroySurface(m_eglDpy, m_eglSurf);
+    eglDestroyContext(m_eglDpy, m_eglContext);
   }
 #endif
 }
@@ -1026,7 +1048,7 @@ void CFBORender::prepareMultisample(
   m_fbMultisample.bind();
   glGenTextures(1, &m_texMultisample);
   glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m_texMultisample);
-  glTexStorage2DMultisample(
+  glTexImage2DMultisample(
       GL_TEXTURE_2D_MULTISAMPLE, static_cast<GLsizei>(m_samples),
       floatScene ? GL_RGBA16F : GL_SRGB8_ALPHA8, static_cast<GLsizei>(width),
       static_cast<GLsizei>(height), GL_TRUE);
@@ -1279,7 +1301,8 @@ void CFBORender::renderPostProcessing(
     toneCurve = static_cast<int>(m_hdr.toneCurve);
     if (m_samples > 1)
     {
-      // The later pass mixes this image with the glow:
+      // The later pass mixes this image with the glow. This is an approximation in the
+      // edges, since each sample should include the glow too.
       const float ownLight = std::max(1.0f - glow, 1e-3f);
       averageSamplesAsExposed({gains[0] * ownLight, gains[1] * ownLight, gains[2] * ownLight});
     }

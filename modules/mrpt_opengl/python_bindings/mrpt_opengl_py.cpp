@@ -107,6 +107,9 @@ PYBIND11_MODULE(_bindings, m)
           py::init<unsigned int, unsigned int>(), py::arg("width") = 800, py::arg("height") = 600,
           "Convenience constructor with just dimensions.")
       .def(
+          py::init<const CFBORender::Parameters&>(), py::arg("parameters"),
+          "Constructor with all the parameters, e.g. to enable antialiasing.")
+      .def(
           "setCamera", &CFBORender::setCamera, py::arg("camera"),
           "Set the camera to use for rendering, overriding the scene's viewport camera.")
       .def(

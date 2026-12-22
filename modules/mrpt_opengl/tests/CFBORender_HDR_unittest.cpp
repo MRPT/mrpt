@@ -827,9 +827,32 @@ TEST(CFBORender_Antialiasing, GlowDoesNotDarkenBrightAreas)
   p.glow = 0.3f;
   r->setHDR(p);
   auto plain = makeAntialiasedRenderer(1);
+  ASSERT_TRUE(plain);
   plain->setHDR(p);
   const auto expected = pixelRGB(render(*plain, *scene), RIGHT_U, MID_V);
   EXPECT_TRUE(isNear(pixelRGB(render(*r, *scene), RIGHT_U, MID_V), expected, 1));
+}
+
+TEST(CFBORender_Antialiasing, RenderersDoNotAffectOthers)
+{
+  auto first = makeAntialiasedRenderer(4);
+  auto second = makeAntialiasedRenderer(4);
+  if (!first || !second)
+  {
+    GTEST_SKIP() << "No offscreen OpenGL rendering available";
+  }
+  const auto scene = slantedPanelScene(1.0f);
+  const auto expected = render(*first, *scene);
+  EXPECT_EQ(maxDifference(expected, render(*second, *scene)), 0);
+
+  // Destroy a renderer whose context is not the current one, then one that is:
+  first.reset();
+  EXPECT_EQ(maxDifference(expected, render(*second, *scene)), 0);
+  auto third = makeAntialiasedRenderer(4);
+  ASSERT_TRUE(third);
+  EXPECT_EQ(maxDifference(expected, render(*third, *scene)), 0);
+  third.reset();
+  EXPECT_EQ(maxDifference(expected, render(*second, *scene)), 0);
 }
 
 TEST(CFBORender_Antialiasing, KeepsTheMultisampleSetting)
@@ -869,6 +892,7 @@ TEST(CFBORender_Antialiasing, SmoothEdgesOfVeryBrightAreas)
 
   // Out of the edges, images are the same as without antialiasing:
   auto plain = makeAntialiasedRenderer(1);
+  ASSERT_TRUE(plain);
   plain->setHDR(filmic);
   const auto flat = twoPanelsScene(0.7f, {1.0f, 0.5f, 0.2f});
   const auto expected = render(*plain, *flat);
