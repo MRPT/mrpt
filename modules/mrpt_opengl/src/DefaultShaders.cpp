@@ -456,10 +456,10 @@ Program::Ptr mrpt::opengl::LoadDefaultShader(const shader_id_t id)
       fragment_shader =
 #include "../shaders/fbo-rgb-postprocess.f.glsl"
           ;
-      uniforms = {"sceneTex",       "lutTex",     "useLUT",    "hdr",
-                  "linearOutput",   "gains",      "toneCurve", "glow",
-                  "glowFirstLevel", "reducedTex", "noiseStd",  "noiseSeed",
-                  "frameIndex"};
+      uniforms = {"sceneTex",       "lutTex",       "useLUT",    "hdr",
+                  "linearOutput",   "gains",        "toneCurve", "glow",
+                  "glowFirstLevel", "reducedTex",   "noiseStd",  "noiseSeed",
+                  "frameIndex",     "measuredLevel"};
       attribs = {};
       break;
 

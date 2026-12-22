@@ -179,8 +179,8 @@ class CFBORender
    * ignored: only its pose is used.
    *
    * Setting a camera without distortion is the same as clearLensDistortion().
-   * Only render_RGB() supports this: render_RGBD() and render_depth() throw
-   * while it is set.
+   * Only render_RGB() and render_RGB_linear() support this: render_RGBD() and
+   * render_depth() throw while it is set.
    *
    * \exception std::exception If the distortion is too strong, that is, if
    * the undistorted field of view is more than 3 times the image size.
@@ -242,8 +242,8 @@ class CFBORender
      * `2^exposureEV`, so larger values give brighter images. */
     float exposureEV = 0.0f;
 
-    /** ExposureMode::Automatic: the log-average luminance of the image is
-     * mapped to this value (before the tone curve). */
+    /** ExposureMode::Automatic: the log-average luminance of the image, with its
+     * glow, is mapped to this value (before the tone curve). */
     float autoKey = 0.24f;
 
     /** ExposureMode::Automatic: limits, in the same units as exposureEV. */
@@ -447,6 +447,8 @@ class CFBORender
    * are the next powers of two, for the mipmaps to be exact averages. */
   FrameBuffer m_fbReduced;
   unsigned int m_texReduced = 0;
+  FrameBuffer m_fbMeasure;  //!< Average light of blocks of the image, after the glow
+  unsigned int m_texMeasure = 0;
   FrameBuffer m_fbLinear;  //!< Output of render_RGB_linear()
   unsigned int m_texLinear = 0;
   unsigned int m_texLUT = 0;
@@ -474,7 +476,10 @@ class CFBORender
   void renderReducedImage();
 
   /** Updates the measured light from m_texReduced */
-  void measureLight(AppliedExposure& exposure);
+  void measureLight(AppliedExposure& exposure, float glow);
+
+  /** Binds the textures, and sets the glow, for the current m_postProgram */
+  void setupPostProgram(float glow);
 
   /** Internal rendering implementation */
   void internal_render_RGBD(

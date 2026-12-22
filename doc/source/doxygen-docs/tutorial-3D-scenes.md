@@ -208,8 +208,8 @@ renderer.setHDR(hdr);
 The steps are, in this order: lens distortion, glow (light spread by the lens),
 exposure and white balance, tone curve, sRGB encoding, and noise.
 
-- The automatic exposure maps the log-average luminance of each image to
-  `autoKey`, within limits. `autoAdaptation` simulates the reaction time of the
+- The automatic exposure maps the log-average luminance of each image, with its
+  glow, to `autoKey`, within limits. `autoAdaptation` simulates the reaction time of the
   camera; 0 locks the exposure, needed if several renders form one image.
 - `whiteBalance` enables an automatic white balance. By default colors are kept.
 - `lastExposureEV()` returns the exposure used in the last image.
@@ -217,7 +217,8 @@ exposure and white balance, tone curve, sRGB encoding, and noise.
   not clipped at 1, for user code with its own sensor model. It does not need HDR to be
   enabled.
 - Background colors are sRGB colors, also with HDR. Use values above 1 for a
-  bright sky.
+  bright sky: e.g. 2 is about 5 times brighter than white, and 4 about 25 times.
+- Text messages and image views are part of the image, so they are exposed too.
 - Only `CFBORender` images have HDR: GUI windows still clip the light at 1.
 - On OpenGL ES it needs the `EXT_color_buffer_float` extension.
 

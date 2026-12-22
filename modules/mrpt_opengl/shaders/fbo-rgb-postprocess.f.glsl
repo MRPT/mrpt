@@ -26,8 +26,11 @@ uniform vec3 gains;        // Exposure and white balance
 uniform int toneCurve;     // 0=clip, 1=filmic
 uniform float glow;
 uniform float glowFirstLevel;
-// The output image shrunk by 4, with mipmaps (only used if glow>0):
+// The output image shrunk by 4, with mipmaps (only used if glow>0, or to measure light):
 uniform highp sampler2D reducedTex;
+
+// If not negative, the output is the light of this mipmap level of reducedTex:
+uniform int measuredLevel;
 
 // Noise standard deviation, in [0,1] intensity units (0: disabled):
 uniform float noiseStd;
@@ -66,11 +69,11 @@ vec3 filmic(vec3 x)
 }
 
 // Light around each pixel: a sum of increasingly blurred images, with four
-// samples in each to hide their texels
-vec3 surroundingLight()
+// samples in each to hide their texels. pixel: coordinates in the output image.
+vec3 surroundingLight(vec2 pixel)
 {
     vec2 texel = 1.0 / vec2(textureSize(reducedTex, 0));
-    vec2 uv = gl_FragCoord.xy / 4.0 * texel;
+    vec2 uv = pixel / 4.0 * texel;
     vec3 sum = vec3(0.0);
     float sumWeights = 0.0;
     for (int i = 0; i < 5; i++)
@@ -93,6 +96,18 @@ void main()
     ivec2 px = ivec2(gl_FragCoord.xy);
 
     vec3 c;
+    if (measuredLevel >= 0)
+    {
+        c = texelFetch(reducedTex, px, measuredLevel).rgb;
+        if (glow > 0.0)
+        {
+            float blockSize = 4.0 * exp2(float(measuredLevel));
+            c = mix(c, surroundingLight(gl_FragCoord.xy * blockSize), glow);
+        }
+        fragColor = vec4(c, 1.0);
+        return;
+    }
+
     if (useLUT != 0)
     {
         c = texture(sceneTex, texelFetch(lutTex, px, 0).xy).rgb;
@@ -107,7 +122,7 @@ void main()
         c = (isnan(c.r) || isnan(c.g) || isnan(c.b)) ? vec3(0.0) : clamp(c, 0.0, 65000.0);
         if (glow > 0.0)
         {
-            c = mix(c, surroundingLight(), glow);
+            c = mix(c, surroundingLight(gl_FragCoord.xy), glow);
         }
         if (linearOutput != 0)
         {

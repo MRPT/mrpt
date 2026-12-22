@@ -295,6 +295,76 @@ TEST(CFBORender_HDR, AutomaticExposureCompensatesTheSceneLight)
   EXPECT_NEAR(evBright, std::log2(r->getHDR().autoKey / logAverage), 0.1);
 }
 
+TEST(CFBORender_HDR, AutomaticExposureIncludesTheGlow)
+{
+  // Most of the image is dark, except a small and very bright area. The second
+  // size is not a multiple of the blocks used to measure the light.
+  const auto scene = emptyScene({1.0f, 1.0f, 1.0f}, 20.0f);
+  addPanel(*scene, -5.0, 0.5, 5.0, {0.001f, 0.001f, 0.001f});
+  addPanel(*scene, 0.5, 0.8, 0.3, {1.0f, 1.0f, 1.0f});
+  for (const auto& [width, height] : std::vector<std::pair<int, int>>{
+           { 320, 240},
+           {1030, 590}
+  })
+  {
+    auto r = makeRenderer(width, height);
+    if (!r)
+    {
+      GTEST_SKIP() << "No offscreen OpenGL rendering available";
+    }
+    scene->getViewport()->getCamera().setProjectiveFromPinhole(pinholeCamera(width, height));
+    float evWithoutGlow = 0;
+    for (const float glow : {0.0f, 0.2f})
+    {
+      auto p = autoExposure();
+      p.glow = glow;
+      p.autoMinEV = -20.0f;
+      p.autoMaxEV = 20.0f;
+      r->setHDR(p);
+      std::vector<float> light;
+      r->render_RGB_linear(*scene, light);
+      (void)render(*r, *scene);
+
+      // The log-average of the light of complete blocks of pixels:
+      int block = 4;
+      while (std::max((width + 3) / 4 * 4, (height + 3) / 4 * 4) / block > 64)
+      {
+        block *= 2;
+      }
+      double sumLog = 0;
+      int numBlocks = 0;
+      for (int v0 = 0; v0 + block <= height; v0 += block)
+      {
+        for (int u0 = 0; u0 + block <= width; u0 += block)
+        {
+          double sum = 0;
+          for (int v = v0; v < v0 + block; v++)
+          {
+            for (int u = u0; u < u0 + block; u++)
+            {
+              sum += light[3 * (static_cast<size_t>(v) * width + u)];
+            }
+          }
+          sumLog += std::log2(1e-4 + sum / (block * block));
+          numBlocks++;
+        }
+      }
+      // Glow is only evaluated at the center of the blocks:
+      EXPECT_NEAR(
+          r->lastExposureEV(), std::log2(p.autoKey) - sumLog / numBlocks, glow > 0 ? 0.1 : 0.02)
+          << "width=" << width << " glow=" << glow;
+      if (glow == 0)
+      {
+        evWithoutGlow = r->lastExposureEV();
+      }
+      else
+      {
+        EXPECT_LT(r->lastExposureEV(), evWithoutGlow - 0.5f);
+      }
+    }
+  }
+}
+
 TEST(CFBORender_HDR, AutomaticExposureLimits)
 {
   MAKE_RENDERER_OR_SKIP(r);
@@ -563,6 +633,7 @@ TEST(CFBORender_HDR, IgnoresAndKeepsThePixelPackSettings)
 
   // E.g. those of a user program that shares its OpenGL context:
   const std::vector<std::pair<GLenum, GLint>> settings = {
+      { GL_PACK_SWAP_BYTES, 1},
       {  GL_PACK_ALIGNMENT, 8},
       { GL_PACK_ROW_LENGTH, W},
       {  GL_PACK_SKIP_ROWS, 2},
@@ -576,6 +647,8 @@ TEST(CFBORender_HDR, IgnoresAndKeepsThePixelPackSettings)
   std::vector<float> linear;
   r->render_RGB_linear(*scene, linear);
   EXPECT_TRUE(linear == expectedLinear);
+  // Rendering a scene leaves this enabled:
+  EXPECT_EQ(glIsEnabled(GL_BLEND), GL_TRUE);
   for (const auto& [name, value] : settings)
   {
     GLint now = -1;
