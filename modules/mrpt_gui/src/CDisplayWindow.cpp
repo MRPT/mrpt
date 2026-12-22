@@ -170,6 +170,12 @@ CWindowDialog::~CWindowDialog() = default;
 // OnClose event:
 void CWindowDialog::OnClose(wxCloseEvent& event)
 {
+  if (!m_win2D)
+  {
+    event.Skip();
+    return;  // Already closed, waiting for wx to delete it.
+  }
+
   // Send the event:
   bool allow_close = true;
   try
@@ -186,13 +192,17 @@ void CWindowDialog::OnClose(wxCloseEvent& event)
     return;  // Don't process this close event.
   }
 
+  // The user object may be gone before wx deletes this window, so forget it now:
+  auto* win2D = m_win2D;
+  m_win2D = nullptr;
+
   // Set the m_hwnd=nullptr in our parent object.
-  m_win2D->notifyChildWindowDestruction();
+  win2D->notifyChildWindowDestruction();
 
   // Decrement number of windows:
   WxSubsystem::CWXMainFrame::notifyWindowDestruction();
 
-  m_win2D->m_windowDestroyed.set_value();
+  win2D->m_windowDestroyed.set_value();
 
   event.Skip();  // keep processing by parent classes.
 }

@@ -246,6 +246,8 @@ mrpt_add_library(
   links wxWidgets privately; test targets need
   `target_link_libraries(... PRIVATE imp_wxwidgets)`. macOS/Windows CI builds
   with `-DDISABLE_WXWIDGETS=ON`.
+  The wx thread is not stopped with the last window but at program exit, while
+  static objects are destroyed: never destroy global data that it uses.
 * **mrpt_hwdrivers**: several `MRPT_HAS_*` macros (`MRPT_HAS_OPENCV`,
   `MRPT_HAS_ROBOPEAK_LIDAR`, `MRPT_HAS_NIDAQMX*`, `MRPT_HAS_PGR_FLYCAPTURE2`,
   `MRPT_HAS_KINECT_CL_NUI`) are never defined in 3.x, so those paths are

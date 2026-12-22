@@ -152,6 +152,12 @@ CWindowDialogPlots::CWindowDialogPlots(
 // OnClose event:
 void CWindowDialogPlots::OnClose(wxCloseEvent& event)
 {
+  if (!m_winPlots)
+  {
+    event.Skip();
+    return;  // Already closed, waiting for wx to delete it.
+  }
+
   // Send the event:
   bool allow_close = true;
   try
@@ -165,14 +171,18 @@ void CWindowDialogPlots::OnClose(wxCloseEvent& event)
   }
   if (!allow_close) return;  // Don't process this close event.
 
+  // The user object may be gone before wx deletes this window, so forget it now:
+  auto* winPlots = m_winPlots;
+  m_winPlots = nullptr;
+
   // Set the m_hwnd=nullptr in our parent object.
-  m_winPlots->notifyChildWindowDestruction();
+  winPlots->notifyChildWindowDestruction();
 
   // Decrement number of windows:
   WxSubsystem::CWXMainFrame::notifyWindowDestruction();
 
   // Signal we are destroyed:
-  m_winPlots->m_windowDestroyed.set_value();
+  winPlots->m_windowDestroyed.set_value();
 
   event.Skip();  // keep processing by parent classes.
 }

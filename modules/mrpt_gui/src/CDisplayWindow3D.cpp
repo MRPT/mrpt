@@ -204,6 +204,11 @@ void CMyGLCanvas_DisplayWindow3D::OnPreRender()
     openGLSceneRef.reset();
   }
 
+  if (!m_win3D)
+  {
+    return;
+  }
+
   Scene::Ptr& ptrScene = m_win3D->get3DSceneAndLock();
   if (ptrScene)
   {
@@ -211,7 +216,13 @@ void CMyGLCanvas_DisplayWindow3D::OnPreRender()
   }
 }
 
-void CMyGLCanvas_DisplayWindow3D::OnPostRender() { m_win3D->unlockAccess3DScene(); }
+void CMyGLCanvas_DisplayWindow3D::OnPostRender()
+{
+  if (m_win3D)
+  {
+    m_win3D->unlockAccess3DScene();
+  }
+}
 
 void CMyGLCanvas_DisplayWindow3D::OnPostRenderSwapBuffers(double At, wxPaintDC& dc)
 {
@@ -315,6 +326,12 @@ C3DWindowDialog::C3DWindowDialog(
 // OnClose event:
 void C3DWindowDialog::OnClose(wxCloseEvent& event)
 {
+  if (!m_win3D)
+  {
+    event.Skip();
+    return;  // Already closed, waiting for wx to delete it.
+  }
+
   // Send the event:
   bool allow_close = true;
   try
@@ -329,14 +346,21 @@ void C3DWindowDialog::OnClose(wxCloseEvent& event)
   if (!allow_close) return;  // Don't process this close event.
 
   //	cout << "[C3DWindowDialog::OnClose]" << "\n";
+  // The user object may be gone before wx deletes this window, so forget it now:
+  auto* win3D = m_win3D;
+  m_win3D = nullptr;
+#if MRPT_HAS_OPENGL
+  m_canvas->m_win3D = nullptr;
+#endif
+
   // Set the m_hwnd=nullptr in our parent object.
-  m_win3D->notifyChildWindowDestruction();
+  win3D->notifyChildWindowDestruction();
 
   // Decrement number of windows:
   WxSubsystem::CWXMainFrame::notifyWindowDestruction();
 
   // Signal we are destroyed:
-  m_win3D->m_windowDestroyed.set_value();
+  win3D->m_windowDestroyed.set_value();
 
   event.Skip();  // keep processing by parent classes.
 }

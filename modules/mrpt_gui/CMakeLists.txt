@@ -82,6 +82,7 @@ set(LIB_UNIT_TEST_SOURCES
   tests/CGlCanvasBase_unittest.cpp
   tests/CDisplayWindow_unittest.cpp
   tests/CDisplayWindow3D_unittest.cpp
+  tests/WxSubsystem_unittest.cpp
   tests/WxUtils_unittest.cpp
 )
 
