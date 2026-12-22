@@ -958,8 +958,8 @@ void CFBORender::setHDR(const HDRParameters& p)
 {
   const auto inUnitRange = [](float v) { return v >= 0.0f && v <= 1.0f; };
 
-  // Half precision images cannot have any light darker than 2^-24:
-  constexpr float MAX_EV = 24.0f;
+  // Half precision images lose accuracy for light darker than 2^-14:
+  constexpr float MAX_EV = 14.0f;
 
   ASSERT_(std::isfinite(p.exposureEV));
   ASSERT_LE_(p.exposureEV, MAX_EV);

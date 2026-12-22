@@ -250,7 +250,7 @@ class CFBORender
     ExposureMode exposureMode = ExposureMode::Automatic;
 
     /** Exposure in ExposureMode::Manual, in stops: the light is multiplied by
-     * `2^exposureEV`, so larger values give brighter images. */
+     * `2^exposureEV`, so larger values give brighter images. Up to 14. */
     float exposureEV = 0.0f;
 
     /** ExposureMode::Automatic: the log-average luminance of the image, with its

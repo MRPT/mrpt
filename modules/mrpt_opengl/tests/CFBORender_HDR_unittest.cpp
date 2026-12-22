@@ -320,7 +320,7 @@ TEST(CFBORender_HDR, AutomaticExposureIncludesTheGlow)
       auto p = autoExposure();
       p.glow = glow;
       p.autoMinEV = -20.0f;
-      p.autoMaxEV = 20.0f;
+      p.autoMaxEV = 14.0f;
       r->setHDR(p);
       std::vector<float> light;
       r->render_RGB_linear(*scene, light);
@@ -706,8 +706,8 @@ TEST(CFBORender_HDR, InvalidSettings)
     EXPECT_THROW(r->setHDR(p), std::exception);
   };
   expectThrow(&HDR::exposureEV, nan);
-  expectThrow(&HDR::exposureEV, 24.1f);
-  expectThrow(&HDR::autoMaxEV, 24.1f);
+  expectThrow(&HDR::exposureEV, 14.1f);
+  expectThrow(&HDR::autoMaxEV, 14.1f);
   expectThrow(&HDR::autoKey, 0.0f);
   expectThrow(&HDR::autoMinEV, 100.0f);  // above the maximum
   expectThrow(&HDR::autoAdaptation, 1.1f);
@@ -881,9 +881,14 @@ TEST(CFBORender_Antialiasing, MaximumExposure)
   {
     GTEST_SKIP() << "No offscreen OpenGL rendering available";
   }
-  r->setHDR(manualExposure(24.0f));
-  const auto image = render(*r, *twoPanelsScene(1.0f));
-  EXPECT_TRUE(isNear(pixelRGB(image, RIGHT_U, MID_V), {255, 255, 255}, 0));
+  // As bright as the same scene with 2^14 times more light:
+  const auto expected = [&]()
+  {
+    r->setHDR(manualExposure(0.0f));
+    return render(*r, *slantedPanelScene(0.5f));
+  }();
+  r->setHDR(manualExposure(14.0f));
+  EXPECT_LE(maxDifference(expected, render(*r, *slantedPanelScene(std::exp2(-15.0f)))), 2);
 }
 
 TEST(CFBORender_Antialiasing, SmoothEdgesOfVeryBrightAreas)
