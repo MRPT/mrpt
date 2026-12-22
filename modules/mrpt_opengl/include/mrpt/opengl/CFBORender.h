@@ -111,9 +111,12 @@ class CFBORender
     int deviceIndexToUse = 0;
 
     /** Antialiasing of RGB images: number of samples per pixel (1: none).
-     * Usual values are 2, 4 and 8. It is limited to what the driver supports.
-     * Depth values are never averaged: those of render_depth() do not change,
-     * and those of render_RGBD() are from one of the samples of each pixel. */
+     * Usual values are 2, 4 and 8. It is limited to what the driver supports,
+     * which may also round it up. With high dynamic range (see setHDR()), it
+     * needs OpenGL 4.5 or the extension GL_ARB_ES3_1_compatibility.
+     *
+     * Depth values do not change: render_RGBD() renders them apart.
+     * \note New in MRPT 3.9.0 */
     unsigned int samples = 1;
 
     int blueSize = 8, redSize = 8, greenSize = 8, depthSize = 24;
@@ -453,6 +456,7 @@ class CFBORender
   unsigned int m_texScene = 0;
   bool m_texSceneIsFloat = false;
   unsigned int m_samples = 1;   //!< Per pixel, if supported
+  int m_multisampleCount = 0;   //!< Actual samples per pixel of m_fbMultisample
   FrameBuffer m_fbMultisample;  //!< Scene, before averaging the samples
   unsigned int m_texMultisample = 0;
   bool m_texMultisampleIsFloat = false;
@@ -490,7 +494,7 @@ class CFBORender
   void prepareMultisample(unsigned int width, unsigned int height, bool floatScene);
 
   /** Averages the samples of m_fbMultisample into `target`, which is left bound */
-  void averageSamples(FrameBuffer& target, bool withDepth);
+  void averageSamples(FrameBuffer& target);
 
   /** Like averageSamples() for the color of m_fbScene, but averaging the samples
    * as exposed with these gains (exposure and white balance) and after the tone

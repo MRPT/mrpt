@@ -776,7 +776,79 @@ TEST(CFBORender_Antialiasing, SmoothEdges)
   auto cam = pinholeCamera();
   cam.setDistortionPlumbBob(-0.1, 0.01, 0, 0, 0);
   smooth->setLensDistortion(cam);
-  EXPECT_GT(countGrayPixels(render(*smooth, *scene)), 300);
+  plain->setLensDistortion(cam);
+  EXPECT_GT(
+      countGrayPixels(render(*smooth, *scene)), countGrayPixels(render(*plain, *scene)) + 200);
+}
+
+TEST(CFBORender_Antialiasing, AveragesLinearLight)
+{
+  const auto scene = slantedPanelScene(1.0f);
+  // Any number of samples, also those that drivers round up:
+  for (const unsigned int samples : {2U, 3U, 4U, 7U})
+  {
+    auto r = makeAntialiasedRenderer(samples);
+    if (!r)
+    {
+      GTEST_SKIP() << "No offscreen OpenGL rendering available";
+    }
+    const auto image = render(*r, *scene);
+    std::vector<float> linear;
+    r->render_RGB_linear(*scene, linear);
+    int partial = 0;
+    for (int v = 0; v < H; v++)
+    {
+      for (int u = 0; u < W; u++)
+      {
+        const float covered = linear[3 * (static_cast<size_t>(v) * W + u)];
+        const float srgb = covered <= 0.0031308f ? 12.92f * covered
+                                                 : 1.055f * std::pow(covered, 1 / 2.4f) - 0.055f;
+        ASSERT_NEAR(pixelRGB(image, u, v).r, 255.0f * srgb, 2.0f);
+        partial += (covered > 0.1f && covered < 0.9f) ? 1 : 0;
+      }
+    }
+    EXPECT_GT(partial, 200);
+
+    // And the same with high dynamic range, as nothing is brighter than white:
+    r->setHDR(manualExposure(0.0f));
+    EXPECT_LE(maxDifference(image, render(*r, *scene)), 1) << "samples=" << samples;
+  }
+}
+
+TEST(CFBORender_Antialiasing, GlowDoesNotDarkenBrightAreas)
+{
+  auto r = makeAntialiasedRenderer(4);
+  if (!r)
+  {
+    GTEST_SKIP() << "No offscreen OpenGL rendering available";
+  }
+  const auto scene = twoPanelsScene(1.5f);
+  auto p = manualExposure(0.0f);
+  p.glow = 0.3f;
+  r->setHDR(p);
+  auto plain = makeAntialiasedRenderer(1);
+  plain->setHDR(p);
+  const auto expected = pixelRGB(render(*plain, *scene), RIGHT_U, MID_V);
+  EXPECT_TRUE(isNear(pixelRGB(render(*r, *scene), RIGHT_U, MID_V), expected, 1));
+}
+
+TEST(CFBORender_Antialiasing, KeepsTheMultisampleSetting)
+{
+  auto user = makeAntialiasedRenderer(1);  // its context stands for that of the user
+  if (!user)
+  {
+    GTEST_SKIP() << "No offscreen OpenGL rendering available";
+  }
+  EXPECT_EQ(glIsEnabled(GL_MULTISAMPLE), GL_TRUE);
+  {
+    mrpt::opengl::CFBORender::Parameters p(W, H);
+    p.create_EGL_context = false;
+    p.samples = 4;
+    mrpt::opengl::CFBORender r(p);
+    EXPECT_EQ(glGetError(), static_cast<GLenum>(GL_NO_ERROR));
+    (void)render(r, *slantedPanelScene(1.0f));
+  }
+  EXPECT_EQ(glIsEnabled(GL_MULTISAMPLE), GL_TRUE);
 }
 
 TEST(CFBORender_Antialiasing, SmoothEdgesOfVeryBrightAreas)
@@ -819,7 +891,7 @@ TEST(CFBORender_Antialiasing, SmoothEdgesOfVeryBrightAreas)
   EXPECT_GT(partial, 300);
 }
 
-TEST(CFBORender_Antialiasing, DepthIsNotAveraged)
+TEST(CFBORender_Antialiasing, DepthDoesNotChange)
 {
   auto plain = makeAntialiasedRenderer(1);
   auto smooth = makeAntialiasedRenderer(4);
@@ -827,29 +899,25 @@ TEST(CFBORender_Antialiasing, DepthIsNotAveraged)
   {
     GTEST_SKIP() << "No offscreen OpenGL rendering available";
   }
-  const auto scene = slantedPanelScene(1.0f);
   mrpt::math::CMatrixFloat expected;
   mrpt::math::CMatrixFloat depth;
+  mrpt::img::CImage im;
+
+  const auto scene = slantedPanelScene(1.0f);
   plain->render_depth(*scene, expected);
+  smooth->render_RGBD(*scene, im, depth);
+  EXPECT_TRUE(depth == expected);
+  EXPECT_EQ(maxDifference(im, render(*smooth, *scene)), 0);
+
+  // Seen at an angle, so depth changes within each pixel:
+  scene->getViewport()->getCamera().setPose(
+      mrpt::poses::CPose3D::FromXYZYawPitchRoll(0, 1.5, 0, mrpt::DEG2RAD(-35.0), 0, 0));
+  plain->render_depth(*scene, expected);
+  EXPECT_GT(expected.maxCoeff() - expected.minCoeff(), 0.5f);
   smooth->render_depth(*scene, depth);
   EXPECT_TRUE(depth == expected);
-
-  // The panel is at 2 m, and there is nothing else:
-  mrpt::img::CImage im;
   smooth->render_RGBD(*scene, im, depth);
-  EXPECT_GT(countGrayPixels(im), 300);
-  int differences = 0;
-  for (int v = 0; v < H; v++)
-  {
-    for (int u = 0; u < W; u++)
-    {
-      const float d = depth(v, u);
-      EXPECT_TRUE(d == 0.0f || std::abs(d - 2.0f) < 0.02f) << "depth=" << d;
-      differences += (d == 0.0f) != (expected(v, u) == 0.0f) ? 1 : 0;
-    }
-  }
-  // Only at the edges:
-  EXPECT_LT(differences, 600);
+  EXPECT_TRUE(depth == expected);
 }
 
 #endif  // RUN_OFFSCREEN_RENDER_TESTS

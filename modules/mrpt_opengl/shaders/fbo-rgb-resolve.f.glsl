@@ -14,7 +14,7 @@ precision highp sampler2DMS;
 
 uniform sampler2DMS samplesTex;
 uniform int sampleCount;
-uniform vec3 gains;     // Exposure and white balance
+uniform vec3 gains;     // Exposure, white balance and glow
 uniform int toneCurve;  // 0=clip, 1=filmic
 
 out highp vec4 fragColor;
@@ -38,7 +38,8 @@ void main()
     vec3 sum = vec3(0.0);
     for (int i = 0; i < sampleCount; i++)
     {
-        sum += curve(texelFetch(samplesTex, px, i).rgb * gains);
+        // Colors may be extrapolated below zero in samples at the edges of triangles
+        sum += curve(max(texelFetch(samplesTex, px, i).rgb, 0.0) * gains);
     }
     fragColor = vec4(inverseCurve(sum / float(sampleCount)) / gains, 1.0);
 }

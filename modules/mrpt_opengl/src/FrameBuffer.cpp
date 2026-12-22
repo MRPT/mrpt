@@ -245,9 +245,7 @@ FrameBufferBinding FrameBuffer::RAII_Impl::bind()
 void FrameBuffer::RAII_Impl::unbind()
 {
 #if MRPT_HAS_OPENGL || MRPT_HAS_EGL
-  auto& _ = m_state.get();
-  if (_.m_Samples > 1) glDisable(GL_MULTISAMPLE);
-
+  // GL_MULTISAMPLE is not disabled: it is enabled by default in OpenGL
   glBindFramebuffer(GL_FRAMEBUFFER, 0);
   // Use non-throwing error check: context may be gone during shutdown/destroy
   CHECK_OPENGL_ERROR_IN_DEBUG();

@@ -389,12 +389,16 @@ CFBORender::CFBORender(const Parameters& p) : m_params(p), m_samples(std::max(1U
   // -------------------------------
   m_texRGB = createColorTextureForFBO(m_fb.width(), m_fb.height());
 
-  // Both color and depth must support the number of samples:
-  for (const GLenum limit : {GL_MAX_SAMPLES, GL_MAX_COLOR_TEXTURE_SAMPLES})
+  if (m_samples > 1)
   {
-    GLint maxSamples = 1;
-    glGetIntegerv(limit, &maxSamples);
-    m_samples = std::min(m_samples, static_cast<unsigned int>(std::max(1, maxSamples)));
+    // Both color and depth must support the number of samples:
+    for (const GLenum limit : {GL_MAX_SAMPLES, GL_MAX_COLOR_TEXTURE_SAMPLES})
+    {
+      GLint maxSamples = 1;
+      glGetIntegerv(limit, &maxSamples);
+      m_samples = std::min(m_samples, static_cast<unsigned int>(std::max(1, maxSamples)));
+    }
+    clearOpenGLErrors();  // If multisampled textures are not supported
   }
 
   // Unbind
@@ -595,7 +599,7 @@ void CFBORender::internal_render_RGBD(
 
   if (multisample)
   {
-    averageSamples(sceneFB, optoutDepth.has_value());
+    averageSamples(sceneFB);
   }
 
 #ifdef FBO_PROFILER
@@ -811,6 +815,13 @@ void CFBORender::render_RGB_linear(const mrpt::viz::Scene& scene, std::vector<fl
 void CFBORender::render_RGBD(
     const mrpt::viz::Scene& scene, mrpt::img::CImage& outRGB, mrpt::math::CMatrixFloat& outDepth)
 {
+  if (m_samples > 1)
+  {
+    // The depth of multisampled images is not that at the center of pixels:
+    render_depth(scene, outDepth);
+    render_RGB(scene, outRGB);
+    return;
+  }
   internal_render_RGBD(scene, outRGB, outDepth);
 }
 
@@ -1027,6 +1038,8 @@ void CFBORender::prepareMultisample(
     m_texMultisample = 0;
     THROW_EXCEPTION("This OpenGL context cannot render antialiased images");
   }
+  // Drivers may use more samples than requested:
+  glGetIntegerv(GL_SAMPLES, &m_multisampleCount);
   CHECK_OPENGL_ERROR();
   m_texMultisampleIsFloat = floatScene;
 
@@ -1034,8 +1047,7 @@ void CFBORender::prepareMultisample(
 #endif
 }
 
-void CFBORender::averageSamples(
-    [[maybe_unused]] FrameBuffer& target, [[maybe_unused]] bool withDepth)
+void CFBORender::averageSamples([[maybe_unused]] FrameBuffer& target)
 {
 #if HAVE_FBO
   MRPT_START
@@ -1051,9 +1063,7 @@ void CFBORender::averageSamples(
   glEnable(GL_FRAMEBUFFER_SRGB);
   const auto w = static_cast<GLint>(target.width());
   const auto h = static_cast<GLint>(target.height());
-  glBlitFramebuffer(
-      0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT | (withDepth ? GL_DEPTH_BUFFER_BIT : 0),
-      GL_NEAREST);
+  glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
   glDisable(GL_FRAMEBUFFER_SRGB);
   target.bind();
   CHECK_OPENGL_ERROR();
@@ -1079,7 +1089,7 @@ void CFBORender::averageSamplesAsExposed([[maybe_unused]] const std::array<float
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m_texMultisample);
     glUniform1i(prog.uniformId("samplesTex"), 0);
-    glUniform1i(prog.uniformId("sampleCount"), static_cast<GLint>(m_samples));
+    glUniform1i(prog.uniformId("sampleCount"), m_multisampleCount);
     glUniform3fv(prog.uniformId("gains"), 1, gains.data());
     glUniform1i(prog.uniformId("toneCurve"), static_cast<GLint>(m_hdr.toneCurve));
     pass.draw(m_postVAO);
@@ -1269,7 +1279,9 @@ void CFBORender::renderPostProcessing(
     toneCurve = static_cast<int>(m_hdr.toneCurve);
     if (m_samples > 1)
     {
-      averageSamplesAsExposed(gains);
+      // The later pass mixes this image with the glow:
+      const float ownLight = std::max(1.0f - glow, 1e-3f);
+      averageSamplesAsExposed({gains[0] * ownLight, gains[1] * ownLight, gains[2] * ownLight});
     }
   }
 
