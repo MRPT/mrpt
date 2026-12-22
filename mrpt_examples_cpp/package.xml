@@ -22,6 +22,25 @@
   <depend>mrpt_libapps_cli</depend>
   <depend>mrpt_libapps_gui</depend>
   <depend>mrpt_nav</depend>
+  <depend>mrpt_bayes</depend>
+  <depend>mrpt_comms</depend>
+  <depend>mrpt_containers</depend>
+  <depend>mrpt_core</depend>
+  <depend>mrpt_graphs</depend>
+  <depend>mrpt_hwdrivers</depend>
+  <depend>mrpt_io</depend>
+  <depend>mrpt_maps</depend>
+  <depend>mrpt_math</depend>
+  <depend>mrpt_obs</depend>
+  <depend>mrpt_opengl</depend>
+  <depend>mrpt_poses</depend>
+  <depend>mrpt_random</depend>
+  <depend>mrpt_rtti</depend>
+  <depend>mrpt_serialization</depend>
+  <depend>mrpt_slam</depend>
+  <depend>mrpt_system</depend>
+  <depend>mrpt_topography</depend>
+  <depend>mrpt_typemeta</depend>
 
   <depend>mrpt_data</depend>
 

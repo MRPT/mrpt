@@ -16,6 +16,13 @@
 
   <depend>mrpt_common</depend>
   <depend>mrpt_libapps_cli</depend>
+  <depend>mrpt_config</depend>
+  <depend>mrpt_hwdrivers</depend>
+  <depend>mrpt_io</depend>
+  <depend>mrpt_maps</depend>
+  <depend>mrpt_obs</depend>
+  <depend>mrpt_slam</depend>
+  <depend>mrpt_system</depend>
 
   <export>
     <build_type>cmake</build_type>
