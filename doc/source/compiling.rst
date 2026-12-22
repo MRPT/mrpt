@@ -231,7 +231,8 @@ General
        (``colcon_defaults.yaml``)
      - ``Release``, ``RelWithDebInfo`` or ``Debug``; with GCC, also ``SanitizeAddress`` and
        ``SanitizeThread``. ``Debug`` adds a ``-dbg`` suffix to the names of the C++
-       libraries.
+       libraries, but not to the Python modules: if several build types are installed to the
+       same prefix, only the Python modules of the last one are kept.
    * - ``BUILD_TESTING``
      - ``OFF``
      - Build the unit tests (see :ref:`unit_testing`). On the ROS build farm it is forced to
