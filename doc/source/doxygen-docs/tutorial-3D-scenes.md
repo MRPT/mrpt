@@ -210,7 +210,8 @@ exposure and white balance, tone curve, sRGB encoding, and noise.
 
 - The automatic exposure maps the log-average luminance of each image, with its
   glow, to `autoKey`, within limits. `autoAdaptation` simulates the reaction time of the
-  camera; 0 locks the exposure, needed if several renders form one image.
+  camera; 0 locks the exposure measured in the first image, needed if several renders
+  form one image.
 - `whiteBalance` enables an automatic white balance. By default colors are kept.
 - `lastExposureEV()` returns the exposure used in the last image.
 - `render_RGB_linear()` returns the light of each pixel as `float` values,
@@ -220,7 +221,6 @@ exposure and white balance, tone curve, sRGB encoding, and noise.
   bright sky: e.g. 2 is about 5 times brighter than white, and 4 about 25 times.
 - Text messages and image views are part of the image, so they are exposed too.
 - Only `CFBORender` images have HDR: GUI windows still clip the light at 1.
-- On OpenGL ES it needs the `EXT_color_buffer_float` extension.
 
 See \ref opengl_offscreen_render_example and \ref opengl_multithread_rendering.
 

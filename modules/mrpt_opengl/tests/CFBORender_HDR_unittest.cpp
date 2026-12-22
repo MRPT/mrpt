@@ -19,7 +19,6 @@
 #include <mrpt/opengl/CFBORender.h>
 #include <mrpt/opengl/FrameBuffer.h>
 #include <mrpt/opengl/config.h>  // for MRPT_HAS_*
-#include <mrpt/opengl/opengl_api.h>
 #include <mrpt/viz/CBox.h>
 #include <mrpt/viz/Scene.h>
 
@@ -34,6 +33,8 @@
 
 #if MRPT_HAS_OPENGL && MRPT_HAS_EGL
 #define RUN_OFFSCREEN_RENDER_TESTS
+
+#include <mrpt/opengl/opengl_api.h>
 #endif
 
 #if defined(RUN_OFFSCREEN_RENDER_TESTS)
@@ -705,6 +706,8 @@ TEST(CFBORender_HDR, InvalidSettings)
     EXPECT_THROW(r->setHDR(p), std::exception);
   };
   expectThrow(&HDR::exposureEV, nan);
+  expectThrow(&HDR::exposureEV, 128.0f);
+  expectThrow(&HDR::autoMaxEV, 128.0f);
   expectThrow(&HDR::autoKey, 0.0f);
   expectThrow(&HDR::autoMinEV, 100.0f);  // above the maximum
   expectThrow(&HDR::autoAdaptation, 1.1f);

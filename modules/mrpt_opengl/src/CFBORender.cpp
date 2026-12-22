@@ -144,7 +144,6 @@ class TightPixelPackGuard
     GLint tight;
     GLint old;
   };
-#if defined(GL_PACK_SWAP_BYTES)
   std::array<Setting, 5> m_settings = {
       {{GL_PACK_SWAP_BYTES, 0, 0},
        {GL_PACK_ALIGNMENT, 1, 4},
@@ -152,14 +151,6 @@ class TightPixelPackGuard
        {GL_PACK_SKIP_ROWS, 0, 0},
        {GL_PACK_SKIP_PIXELS, 0, 0}}
   };
-#else  // OpenGL ES
-  std::array<Setting, 4> m_settings = {
-      {{GL_PACK_ALIGNMENT, 1, 4},
-       {GL_PACK_ROW_LENGTH, 0, 0},
-       {GL_PACK_SKIP_ROWS, 0, 0},
-       {GL_PACK_SKIP_PIXELS, 0, 0}}
-  };
-#endif
 };
 
 /** (Re)creates a framebuffer and its color texture. If it fails, `tex` is 0.
@@ -910,10 +901,14 @@ void CFBORender::setHDR(const HDRParameters& p)
 {
   const auto inUnitRange = [](float v) { return v >= 0.0f && v <= 1.0f; };
 
+  constexpr float MAX_EV = 64.0f;  // The gain, 2^EV, must be a finite number
+
   ASSERT_(std::isfinite(p.exposureEV));
+  ASSERT_LE_(p.exposureEV, MAX_EV);
   ASSERT_(std::isfinite(p.autoKey) && p.autoKey > 0);
   ASSERT_(std::isfinite(p.autoMinEV) && std::isfinite(p.autoMaxEV));
   ASSERT_LE_(p.autoMinEV, p.autoMaxEV);
+  ASSERT_LE_(p.autoMaxEV, MAX_EV);
   ASSERT_(inUnitRange(p.autoAdaptation));
   ASSERT_(inUnitRange(p.whiteBalance));
   ASSERT_(inUnitRange(p.glow));
