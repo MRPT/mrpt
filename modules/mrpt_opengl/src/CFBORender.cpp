@@ -12,6 +12,7 @@
  SPDX-License-Identifier: BSD-3-Clause
 */
 
+#include <mrpt/core/bits_math.h>
 #include <mrpt/core/get_env.h>
 #include <mrpt/img/camera_geometry.h>
 #include <mrpt/opengl/CFBORender.h>
@@ -22,6 +23,7 @@
 
 #include <Eigen/Dense>
 #include <algorithm>
+#include <array>
 #include <cmath>
 
 #define FBO_USE_LUT
@@ -53,9 +55,11 @@ const thread_local bool MRPT_FBORENDER_USE_LUT =
 
 #if HAVE_FBO
 /** Creates an RGB texture and attaches it as the color buffer of the currently
- * bound framebuffer. GL_SRGB8, so GL_FRAMEBUFFER_SRGB can encode linear to
- * sRGB on write. */
-unsigned int createColorTextureForFBO(unsigned int width, unsigned int height)
+ * bound framebuffer. By default it is GL_SRGB8, so GL_FRAMEBUFFER_SRGB can
+ * encode linear to sRGB on write. Floating point textures hold linear values
+ * instead, not clipped at 1. */
+unsigned int createColorTextureForFBO(
+    unsigned int width, unsigned int height, bool floatingPoint = false)
 {
   unsigned int tex = 0;
   glGenTextures(1, &tex);
@@ -70,18 +74,180 @@ unsigned int createColorTextureForFBO(unsigned int width, unsigned int height)
   glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
   CHECK_OPENGL_ERROR_IN_DEBUG();
 
-  glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, nullptr);
+  if (floatingPoint)
+  {
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA16F, width, height, 0, GL_RGBA, GL_HALF_FLOAT, nullptr);
+  }
+  else
+  {
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_SRGB8, width, height, 0, GL_RGB, GL_UNSIGNED_BYTE, nullptr);
+  }
   CHECK_OPENGL_ERROR_IN_DEBUG();
 
   glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, tex, 0);
   CHECK_OPENGL_ERROR();
 
+  if (floatingPoint && glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+  {
+    glDeleteTextures(1, &tex);
+    THROW_EXCEPTION("This OpenGL context cannot render to floating point images (GL_RGBA16F)");
+  }
+
   return tex;
+}
+
+/** Restores the framebuffer bindings upon destruction, also if there is an
+ * exception. */
+class FrameBufferBindingGuard
+{
+ public:
+  FrameBufferBindingGuard() = default;
+  ~FrameBufferBindingGuard() { FrameBuffer::Bind(m_old); }
+  FrameBufferBindingGuard(const FrameBufferBindingGuard&) = delete;
+  FrameBufferBindingGuard& operator=(const FrameBufferBindingGuard&) = delete;
+  FrameBufferBindingGuard(FrameBufferBindingGuard&&) = delete;
+  FrameBufferBindingGuard& operator=(FrameBufferBindingGuard&&) = delete;
+
+ private:
+  const FrameBufferBinding m_old = FrameBuffer::CurrentBinding();
+};
+
+/** Makes glReadPixels() write tightly packed images, whatever the settings of
+ * the user of this OpenGL context, which are restored upon destruction. */
+class TightPixelPackGuard
+{
+ public:
+  TightPixelPackGuard()
+  {
+    for (auto& [name, tight, old] : m_settings)
+    {
+      glGetIntegerv(name, &old);
+      glPixelStorei(name, tight);
+    }
+  }
+  ~TightPixelPackGuard()
+  {
+    for (const auto& [name, tight, old] : m_settings)
+    {
+      glPixelStorei(name, old);
+    }
+  }
+  TightPixelPackGuard(const TightPixelPackGuard&) = delete;
+  TightPixelPackGuard& operator=(const TightPixelPackGuard&) = delete;
+  TightPixelPackGuard(TightPixelPackGuard&&) = delete;
+  TightPixelPackGuard& operator=(TightPixelPackGuard&&) = delete;
+
+ private:
+  struct Setting
+  {
+    GLenum name;
+    GLint tight;
+    GLint old;
+  };
+  std::array<Setting, 5> m_settings = {
+      {{GL_PACK_SWAP_BYTES, 0, 0},
+       {GL_PACK_ALIGNMENT, 1, 4},
+       {GL_PACK_ROW_LENGTH, 0, 0},
+       {GL_PACK_SKIP_ROWS, 0, 0},
+       {GL_PACK_SKIP_PIXELS, 0, 0}}
+  };
+};
+
+/** (Re)creates a framebuffer and its color texture. If it fails, `tex` is 0.
+ * The current framebuffer binding is kept. */
+void recreateFrameBuffer(
+    FrameBuffer& fb, unsigned int& tex, unsigned int width, unsigned int height, bool floatingPoint)
+{
+  const FrameBufferBindingGuard bindingGuard;
+  if (tex != 0)
+  {
+    glDeleteTextures(1, &tex);
+    tex = 0;
+  }
+  fb.destroy();
+  fb.create(width, height);
+  fb.bind();
+  tex = createColorTextureForFBO(width, height, floatingPoint);
+}
+
+/** Creates a framebuffer with a floating point color texture, if it does not
+ * exist yet with this size. */
+void ensureFloatFrameBuffer(
+    FrameBuffer& fb, unsigned int& tex, unsigned int width, unsigned int height)
+{
+  if (tex == 0 || fb.width() != width || fb.height() != height)
+  {
+    recreateFrameBuffer(fb, tex, width, height, true);
+  }
+}
+
+/** Sets the OpenGL state to draw one triangle that covers a whole image, and
+ * restores it upon destruction. */
+class FullScreenPass
+{
+ public:
+  FullScreenPass(unsigned int width, unsigned int height)
+  {
+    glGetIntegerv(GL_VIEWPORT, m_oldViewport.data());
+    glGetIntegerv(GL_CURRENT_PROGRAM, &m_oldProgram);
+    m_oldBlend = glIsEnabled(GL_BLEND);
+    glViewport(0, 0, static_cast<GLsizei>(width), static_cast<GLsizei>(height));
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+  }
+  ~FullScreenPass()
+  {
+    // The former program may be gone, if it belonged to an already deleted scene:
+    const auto oldProgram = static_cast<GLuint>(m_oldProgram);
+    glUseProgram(glIsProgram(oldProgram) == GL_TRUE ? oldProgram : 0);
+    glActiveTexture(GL_TEXTURE0);
+    glEnable(GL_DEPTH_TEST);
+    if (m_oldBlend == GL_TRUE)
+    {
+      glEnable(GL_BLEND);
+    }
+    glViewport(m_oldViewport[0], m_oldViewport[1], m_oldViewport[2], m_oldViewport[3]);
+  }
+  FullScreenPass(const FullScreenPass&) = delete;
+  FullScreenPass& operator=(const FullScreenPass&) = delete;
+  FullScreenPass(FullScreenPass&&) = delete;
+  FullScreenPass& operator=(FullScreenPass&&) = delete;
+
+  void draw(unsigned int emptyVAO) const
+  {
+    glBindVertexArray(emptyVAO);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(0);
+    CHECK_OPENGL_ERROR_IN_DEBUG();
+  }
+
+ private:
+  std::array<GLint, 4> m_oldViewport = {0, 0, 0, 0};
+  GLint m_oldProgram = 0;
+  GLboolean m_oldBlend = GL_FALSE;
+};
+
+/** Binds a texture to a unit, and a sampler of the current program to it. */
+void bindSampler(const Program& prog, const char* sampler, int unit, unsigned int texture)
+{
+  glActiveTexture(GL_TEXTURE0 + unit);
+  glBindTexture(GL_TEXTURE_2D, texture);
+  glUniform1i(prog.uniformId(sampler), unit);
+}
+
+/** Size, in both axes, of the pixel blocks averaged in the reduced image. The
+ * same value is in the shader. */
+constexpr unsigned int REDUCED_IMAGE_FACTOR = 4;
+
+/** Size of the reduced image, without the padding of its texture. */
+unsigned int reducedSize(unsigned int size)
+{
+  return (size + REDUCED_IMAGE_FACTOR - 1) / REDUCED_IMAGE_FACTOR;
 }
 #endif
 }  // namespace
 
-CFBORender::CFBORender(const Parameters& p) : m_params(p)
+CFBORender::CFBORender(const Parameters& p) : m_params(p), m_samples(std::max(1U, p.samples))
 {
 #if HAVE_FBO
 
@@ -144,6 +310,7 @@ CFBORender::CFBORender(const Parameters& p) : m_params(p)
       }
     }
 
+    ASSERT_GE_(p.deviceIndexToUse, 0);
     ASSERT_LT_(p.deviceIndexToUse, numDevices);
 
     auto eglGetPlatformDisplayEXT = reinterpret_cast<PFNEGLGETPLATFORMDISPLAYEXTPROC>(  // NOLINT
@@ -223,6 +390,18 @@ CFBORender::CFBORender(const Parameters& p) : m_params(p)
   // -------------------------------
   m_texRGB = createColorTextureForFBO(m_fb.width(), m_fb.height());
 
+  if (m_samples > 1)
+  {
+    // Both color and depth must support the number of samples:
+    for (const GLenum limit : {GL_MAX_SAMPLES, GL_MAX_COLOR_TEXTURE_SAMPLES})
+    {
+      GLint maxSamples = 1;
+      glGetIntegerv(limit, &maxSamples);
+      m_samples = std::min(m_samples, static_cast<unsigned int>(std::max(1, maxSamples)));
+    }
+    clearOpenGLErrors();  // If multisampled textures are not supported
+  }
+
   // Unbind
   FrameBuffer::Bind(oldFB);
 
@@ -235,11 +414,25 @@ CFBORender::CFBORender(const Parameters& p) : m_params(p)
 CFBORender::~CFBORender()
 {
 #if HAVE_FBO
+  // Release the objects in the context that owns them, then go back to the current one:
+  const EGLDisplay oldDisplay = eglGetCurrentDisplay();
+  const EGLSurface oldDraw = eglGetCurrentSurface(EGL_DRAW);
+  const EGLSurface oldRead = eglGetCurrentSurface(EGL_READ);
+  const EGLContext oldContext = eglGetCurrentContext();
+  const bool ownsContext = m_eglContext != EGL_NO_CONTEXT;
+  const bool switchContext = ownsContext && oldContext != m_eglContext;
+  if (switchContext && eglMakeCurrent(m_eglDpy, m_eglSurf, m_eglSurf, m_eglContext) == EGL_FALSE)
+  {
+    // It may be in use in another thread. Do not touch the objects of other EGL contexts:
+    eglMakeCurrent(m_eglDpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+  }
+
   // Clear compiled scene first (releases GPU resources)
   m_compiledScene.reset();
 
   // Delete the current textures and framebuffer objects
-  for (unsigned int tex : {m_texRGB, m_texScene, m_texLUT})
+  for (unsigned int tex :
+       {m_texRGB, m_texScene, m_texLUT, m_texReduced, m_texMeasure, m_texLinear, m_texMultisample})
   {
     if (tex != 0)
     {
@@ -251,13 +444,28 @@ CFBORender::~CFBORender()
     glDeleteVertexArrays(1, &m_postVAO);
   }
   m_postProgram.reset();
+  m_reduceProgram.reset();
+  m_resolveProgram.reset();
+  m_fbMultisample.destroy();
   m_fbScene.destroy();
+  m_fbReduced.destroy();
+  m_fbMeasure.destroy();
+  m_fbLinear.destroy();
   m_fb.destroy();
 
-  // Terminate EGL when finished
-  if (m_eglDpy)
+  if (ownsContext)
   {
-    eglTerminate(m_eglDpy);
+    if (switchContext && oldContext != EGL_NO_CONTEXT)
+    {
+      eglMakeCurrent(oldDisplay, oldDraw, oldRead, oldContext);
+    }
+    else
+    {
+      eglMakeCurrent(m_eglDpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+    }
+    // Do not terminate the display: other renderers share it.
+    eglDestroySurface(m_eglDpy, m_eglSurf);
+    eglDestroyContext(m_eglDpy, m_eglContext);
   }
 #endif
 }
@@ -284,13 +492,14 @@ void CFBORender::ensureCompiledScene(const mrpt::viz::Scene& scene)
 void CFBORender::internal_render_RGBD(
     [[maybe_unused]] const mrpt::viz::Scene& scene,
     [[maybe_unused]] const mrpt::optional_ref<mrpt::img::CImage>& optoutRGB,
-    [[maybe_unused]] const mrpt::optional_ref<mrpt::math::CMatrixFloat>& optoutDepth)
+    [[maybe_unused]] const mrpt::optional_ref<mrpt::math::CMatrixFloat>& optoutDepth,
+    [[maybe_unused]] const mrpt::optional_ref<std::vector<float>>& optoutLinearRGB)
 {
 #if HAVE_FBO
 
   MRPT_START
 
-  ASSERT_(optoutRGB.has_value() || optoutDepth.has_value());
+  ASSERT_(optoutRGB.has_value() || optoutDepth.has_value() || optoutLinearRGB.has_value());
 
 #ifdef FBO_PROFILER
   thread_local mrpt::system::CTimeLogger profiler(true, "FBO_RENDERER");
@@ -318,6 +527,10 @@ void CFBORender::internal_render_RGBD(
   // Clear any stale errors after context switch
   clearOpenGLErrors();
 
+  // The context may belong to the user:
+  const FrameBufferBindingGuard bindingGuard;
+  const TightPixelPackGuard pixelPackGuard;
+
   // Ensure compiled scene is ready
   ensureCompiledScene(scene);
 
@@ -326,12 +539,13 @@ void CFBORender::internal_render_RGBD(
       "Lens distortion is only supported by render_RGB(), not by render_RGBD() or "
       "render_depth()");
 
-  // With lens distortion or noise, the scene is rendered into m_fbScene, then
-  // post-processed into m_fb:
-  const bool postProcess = optoutRGB.has_value() && needsPostProcessing();
+  // With lens distortion, noise or HDR, the scene is rendered into m_fbScene,
+  // then post-processed into m_fb (or m_fbLinear):
+  const bool postProcess =
+      optoutLinearRGB.has_value() || (optoutRGB.has_value() && needsPostProcessing());
   if (postProcess)
   {
-    preparePostProcessing();
+    preparePostProcessing(m_hdr.enabled || optoutLinearRGB.has_value());
   }
   FrameBuffer& sceneFB = postProcess ? m_fbScene : m_fb;
 
@@ -368,8 +582,15 @@ void CFBORender::internal_render_RGBD(
     }
   }
 
+  // With antialiasing, the scene is first rendered into m_fbMultisample:
+  const bool multisample = m_samples > 1 && (optoutRGB.has_value() || optoutLinearRGB.has_value());
+  if (multisample)
+  {
+    prepareMultisample(sceneFB.width(), sceneFB.height(), postProcess && m_texSceneIsFloat);
+  }
+
   // Bind the framebuffer
-  const auto oldFBs = sceneFB.bind();
+  (multisample ? m_fbMultisample : sceneFB).bind();
 
   glBindTexture(GL_TEXTURE_2D, postProcess ? m_texScene : m_texRGB);
   CHECK_OPENGL_ERROR_IN_DEBUG();
@@ -381,6 +602,7 @@ void CFBORender::internal_render_RGBD(
   for (const auto& [_, viewport] : m_compiledScene->getViewports())
   {
     viewport->flipVerticalProjection(true);
+    viewport->linearColorTarget(postProcess && m_texSceneIsFloat);
   }
 
   // ---------------------------
@@ -395,6 +617,12 @@ void CFBORender::internal_render_RGBD(
   for (const auto& [_, viewport] : m_compiledScene->getViewports())
   {
     viewport->flipVerticalProjection(false);
+    viewport->linearColorTarget(false);
+  }
+
+  if (multisample)
+  {
+    averageSamples(sceneFB);
   }
 
 #ifdef FBO_PROFILER
@@ -452,6 +680,7 @@ void CFBORender::internal_render_RGBD(
   if (optoutRGB.has_value())
   {
     auto& outRGB = optoutRGB.value().get();
+    AppliedExposure exposure = m_exposure;
 
     if (postProcess)
     {
@@ -459,7 +688,7 @@ void CFBORender::internal_render_RGBD(
       auto tlePost = mrpt::system::CTimeLoggerEntry(profiler, sSec + ".postProcess"s);
 #endif
       m_fb.bind();
-      renderPostProcessing();
+      renderPostProcessing(false, exposure);
     }
 
     // Resize the outRGB if necessary
@@ -480,11 +709,12 @@ void CFBORender::internal_render_RGBD(
     auto tle1 = mrpt::system::CTimeLoggerEntry(profiler, sSec + ".glReadPixels_rgb"s);
 #endif
 
-    // CImage rows are tightly packed, so do not let OpenGL pad them to 4 bytes:
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(
         0, 0, m_fb.width(), m_fb.height(), GL_RGB, GL_UNSIGNED_BYTE, outRGB.ptrLine<uint8_t>(0));
     CHECK_OPENGL_ERROR();
+
+    // Only now, so failed images do not count:
+    m_exposure = exposure;
 
 #ifdef FBO_PROFILER
     tle1.stop();
@@ -492,8 +722,32 @@ void CFBORender::internal_render_RGBD(
     // No manual flip needed: flipVerticalProjection(true) already handles it.
   }
 
-  // Unbind the framebuffer object
-  FrameBuffer::Bind(oldFBs);
+  // ---------------------------
+  // Linear light output
+  // ---------------------------
+  if (optoutLinearRGB.has_value())
+  {
+    ensureFloatFrameBuffer(m_fbLinear, m_texLinear, m_fb.width(), m_fb.height());
+    m_fbLinear.bind();
+    AppliedExposure unused;
+    renderPostProcessing(true, unused);
+
+    // RGBA is the only format that OpenGL ES ensures for these images:
+    const size_t nPixels = static_cast<size_t>(m_fb.width()) * m_fb.height();
+    std::vector<float> rgba(4 * nPixels);
+    glReadPixels(0, 0, m_fb.width(), m_fb.height(), GL_RGBA, GL_FLOAT, rgba.data());
+    CHECK_OPENGL_ERROR();
+
+    auto& out = optoutLinearRGB.value().get();
+    out.resize(3 * nPixels);
+    for (size_t i = 0; i < nPixels; i++)
+    {
+      for (size_t ch = 0; ch < 3; ch++)
+      {
+        out[3 * i + ch] = rgba[4 * i + ch];
+      }
+    }
+  }
 
   MRPT_END
 #endif
@@ -576,9 +830,21 @@ void CFBORender::render_RGB(const mrpt::viz::Scene& scene, CImage& outRGB)
   internal_render_RGBD(scene, outRGB, std::nullopt);
 }
 
+void CFBORender::render_RGB_linear(const mrpt::viz::Scene& scene, std::vector<float>& outRGB)
+{
+  internal_render_RGBD(scene, std::nullopt, std::nullopt, outRGB);
+}
+
 void CFBORender::render_RGBD(
     const mrpt::viz::Scene& scene, mrpt::img::CImage& outRGB, mrpt::math::CMatrixFloat& outDepth)
 {
+  if (m_samples > 1)
+  {
+    // The depth of multisampled images is not that at the center of pixels:
+    render_depth(scene, outDepth);
+    render_RGB(scene, outRGB);
+    return;
+  }
   internal_render_RGBD(scene, outRGB, outDepth);
 }
 
@@ -688,7 +954,31 @@ void CFBORender::setRGBNoise(float stdIntensityLevels, uint32_t seed)
   m_noiseFrameIndex = 0;
 }
 
-void CFBORender::preparePostProcessing()
+void CFBORender::setHDR(const HDRParameters& p)
+{
+  const auto inUnitRange = [](float v) { return v >= 0.0f && v <= 1.0f; };
+
+  // Half precision images lose accuracy for light darker than 2^-14:
+  constexpr float MAX_EV = 14.0f;
+
+  ASSERT_(std::isfinite(p.exposureEV));
+  ASSERT_LE_(p.exposureEV, MAX_EV);
+  ASSERT_(std::isfinite(p.autoKey) && p.autoKey > 0);
+  ASSERT_(std::isfinite(p.autoMinEV) && std::isfinite(p.autoMaxEV));
+  ASSERT_LE_(p.autoMinEV, p.autoMaxEV);
+  ASSERT_LE_(p.autoMaxEV, MAX_EV);
+  ASSERT_(inUnitRange(p.autoAdaptation));
+  ASSERT_(inUnitRange(p.whiteBalance));
+  ASSERT_(inUnitRange(p.glow));
+
+  m_hdr = p;
+  if (!m_hdr.enabled)
+  {
+    m_exposure.measured.reset();
+  }
+}
+
+void CFBORender::preparePostProcessing([[maybe_unused]] bool floatScene)
 {
 #if HAVE_FBO
   MRPT_START
@@ -697,19 +987,11 @@ void CFBORender::preparePostProcessing()
   const unsigned int w = m_distortedCamera ? m_idealCamera.ncols : m_fb.width();
   const unsigned int h = m_distortedCamera ? m_idealCamera.nrows : m_fb.height();
 
-  if (!m_fbScene.initialized() || m_fbScene.width() != w || m_fbScene.height() != h)
+  if (m_texScene == 0 || m_fbScene.width() != w || m_fbScene.height() != h ||
+      m_texSceneIsFloat != floatScene)
   {
-    if (m_texScene != 0)
-    {
-      glDeleteTextures(1, &m_texScene);
-      m_texScene = 0;
-    }
-    m_fbScene.destroy();
-    m_fbScene.create(w, h);
-
-    const auto oldFB = m_fbScene.bind();
-    m_texScene = createColorTextureForFBO(w, h);
-    FrameBuffer::Bind(oldFB);
+    recreateFrameBuffer(m_fbScene, m_texScene, w, h, floatScene);
+    m_texSceneIsFloat = floatScene;
   }
 
   if (m_distortedCamera && m_distortionLUTChanged)
@@ -743,44 +1025,312 @@ void CFBORender::preparePostProcessing()
 #endif
 }
 
-void CFBORender::renderPostProcessing()
+void CFBORender::prepareMultisample(
+    [[maybe_unused]] unsigned int width,
+    [[maybe_unused]] unsigned int height,
+    [[maybe_unused]] bool floatScene)
 {
 #if HAVE_FBO
   MRPT_START
 
-  GLint oldViewport[4];
-  glGetIntegerv(GL_VIEWPORT, oldViewport);
-  GLint oldProgram = 0;
-  glGetIntegerv(GL_CURRENT_PROGRAM, &oldProgram);
-  glViewport(0, 0, static_cast<GLsizei>(m_fb.width()), static_cast<GLsizei>(m_fb.height()));
-  glDisable(GL_DEPTH_TEST);
-  glDisable(GL_BLEND);
+  if (m_texMultisample != 0 && m_fbMultisample.width() == width &&
+      m_fbMultisample.height() == height && m_texMultisampleIsFloat == floatScene)
+  {
+    return;
+  }
+  const FrameBufferBindingGuard bindingGuard;
+  if (m_texMultisample != 0)
+  {
+    glDeleteTextures(1, &m_texMultisample);
+    m_texMultisample = 0;
+  }
+  m_fbMultisample.destroy();
+  m_fbMultisample.create(width, height, static_cast<int>(m_samples));
 
+  m_fbMultisample.bind();
+  glGenTextures(1, &m_texMultisample);
+  glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m_texMultisample);
+  glTexImage2DMultisample(
+      GL_TEXTURE_2D_MULTISAMPLE, static_cast<GLsizei>(m_samples),
+      floatScene ? GL_RGBA16F : GL_SRGB8_ALPHA8, static_cast<GLsizei>(width),
+      static_cast<GLsizei>(height), GL_TRUE);
+  glFramebufferTexture2D(
+      GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D_MULTISAMPLE, m_texMultisample, 0);
+  if (glCheckFramebufferStatus(GL_FRAMEBUFFER) != GL_FRAMEBUFFER_COMPLETE)
+  {
+    glDeleteTextures(1, &m_texMultisample);
+    m_texMultisample = 0;
+    THROW_EXCEPTION("This OpenGL context cannot render antialiased images");
+  }
+  // Drivers may use more samples than requested:
+  glGetIntegerv(GL_SAMPLES, &m_multisampleCount);
+  CHECK_OPENGL_ERROR();
+  m_texMultisampleIsFloat = floatScene;
+
+  MRPT_END
+#endif
+}
+
+void CFBORender::averageSamples([[maybe_unused]] FrameBuffer& target)
+{
+#if HAVE_FBO
+  MRPT_START
+
+  target.bind();
+  const auto targetIds = FrameBuffer::CurrentBinding();
+  m_fbMultisample.bind();
+  const auto sourceIds = FrameBuffer::CurrentBinding();
+  glBindFramebuffer(GL_READ_FRAMEBUFFER, sourceIds.readFbId);
+  glBindFramebuffer(GL_DRAW_FRAMEBUFFER, targetIds.drawFbId);
+
+  // Average the light that the sRGB values stand for, not those values:
+  glEnable(GL_FRAMEBUFFER_SRGB);
+  const auto w = static_cast<GLint>(target.width());
+  const auto h = static_cast<GLint>(target.height());
+  glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+  glDisable(GL_FRAMEBUFFER_SRGB);
+  target.bind();
+  CHECK_OPENGL_ERROR();
+
+  MRPT_END
+#endif
+}
+
+void CFBORender::averageSamplesAsExposed([[maybe_unused]] const std::array<float, 3>& gains)
+{
+#if HAVE_FBO
+  MRPT_START
+
+  if (!m_resolveProgram)
+  {
+    m_resolveProgram = LoadDefaultShader(DefaultShaderID::FBO_RGB_RESOLVE);
+  }
+  const auto oldFB = m_fbScene.bind();
+  {
+    const FullScreenPass pass(m_fbScene.width(), m_fbScene.height());
+    auto& prog = *m_resolveProgram;
+    prog.use();
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D_MULTISAMPLE, m_texMultisample);
+    glUniform1i(prog.uniformId("samplesTex"), 0);
+    glUniform1i(prog.uniformId("sampleCount"), m_multisampleCount);
+    glUniform3fv(prog.uniformId("gains"), 1, gains.data());
+    glUniform1i(prog.uniformId("toneCurve"), static_cast<GLint>(m_hdr.toneCurve));
+    pass.draw(m_postVAO);
+  }
+  FrameBuffer::Bind(oldFB);
+
+  MRPT_END
+#endif
+}
+
+void CFBORender::renderReducedImage()
+{
+#if HAVE_FBO
+  MRPT_START
+
+  ensureFloatFrameBuffer(
+      m_fbReduced, m_texReduced, mrpt::round2up(reducedSize(m_fb.width())),
+      mrpt::round2up(reducedSize(m_fb.height())));
+
+  if (!m_reduceProgram)
+  {
+    m_reduceProgram = LoadDefaultShader(DefaultShaderID::FBO_RGB_REDUCE);
+  }
+
+  const auto oldFB = m_fbReduced.bind();
+  {
+    const FullScreenPass pass(m_fbReduced.width(), m_fbReduced.height());
+    auto& prog = *m_reduceProgram;
+    prog.use();
+    bindSampler(prog, "sceneTex", 0, m_texScene);
+    bindSampler(prog, "lutTex", 1, m_texLUT);
+    glUniform1i(prog.uniformId("useLUT"), m_distortedCamera ? 1 : 0);
+    glUniform2i(
+        prog.uniformId("outputSize"), static_cast<GLint>(m_fb.width()),
+        static_cast<GLint>(m_fb.height()));
+    pass.draw(m_postVAO);
+  }
+  FrameBuffer::Bind(oldFB);
+
+  glBindTexture(GL_TEXTURE_2D, m_texReduced);
+  glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+  glGenerateMipmap(GL_TEXTURE_2D);
+  CHECK_OPENGL_ERROR();
+
+  MRPT_END
+#endif
+}
+
+void CFBORender::setupPostProgram([[maybe_unused]] float glow)
+{
+#if HAVE_FBO
+  const auto& prog = *m_postProgram;
+  bindSampler(prog, "sceneTex", 0, m_texScene);
+  bindSampler(prog, "lutTex", 1, m_texLUT);
+  bindSampler(prog, "reducedTex", 2, m_texReduced);
+
+  // The same glow, relative to the image size, for all resolutions:
+  const auto size = static_cast<float>(std::max(m_fb.width(), m_fb.height()));
+  glUniform1f(prog.uniformId("glow"), glow);
+  glUniform1f(prog.uniformId("glowFirstLevel"), std::log2(size / REDUCED_IMAGE_FACTOR) - 8.0f);
+#endif
+}
+
+void CFBORender::measureLight(
+    [[maybe_unused]] AppliedExposure& exposure, [[maybe_unused]] float glow)
+{
+#if HAVE_FBO
+  MRPT_START
+
+  // Use a mipmap level small enough to be read fast, but with enough detail to
+  // tell apart the dark and bright areas. Only the texels within the image:
+  constexpr unsigned int MAX_SIZE = 64;
+  unsigned int w = reducedSize(m_fb.width());
+  unsigned int h = reducedSize(m_fb.height());
+  GLint level = 0;
+  while (std::max(w, h) > MAX_SIZE)
+  {
+    w = std::max(1U, w / 2);
+    h = std::max(1U, h / 2);
+    level++;
+  }
+
+  std::vector<float> rgba(4 * static_cast<size_t>(w) * h);
+  ensureFloatFrameBuffer(m_fbMeasure, m_texMeasure, w, h);
+  const auto oldFB = m_fbMeasure.bind();
+  {
+    const FullScreenPass pass(w, h);
+    m_postProgram->use();
+    setupPostProgram(glow);
+    glUniform1i(m_postProgram->uniformId("measuredLevel"), level);
+    pass.draw(m_postVAO);
+  }
+  glReadPixels(
+      0, 0, static_cast<GLsizei>(w), static_cast<GLsizei>(h), GL_RGBA, GL_FLOAT, rgba.data());
+  FrameBuffer::Bind(oldFB);
+  CHECK_OPENGL_ERROR();
+
+  // Exposure: from the log-average, so small bright areas (e.g. windows) do
+  // not darken the rest of the image too much.
+  constexpr double MIN_LUMINANCE = 1e-4;
+  double sumLog = 0;
+  for (size_t i = 0; i < rgba.size(); i += 4)
+  {
+    const double luminance = 0.2126 * rgba[i] + 0.7152 * rgba[i + 1] + 0.0722 * rgba[i + 2];
+    sumLog += std::log2(MIN_LUMINANCE + luminance);
+  }
+  const double logAverage = sumLog / static_cast<double>(rgba.size() / 4);
+
+  MeasuredLight now;
+  now.exposureEV = std::clamp(
+      static_cast<float>(std::log2(m_hdr.autoKey) - logAverage), m_hdr.autoMinEV, m_hdr.autoMaxEV);
+
+  // White balance: from the average color, in which areas brighter than white
+  // count as white.
+  const bool automatic = m_hdr.exposureMode == HDRParameters::ExposureMode::Automatic;
+  const float gain = std::exp2(automatic ? now.exposureEV : m_hdr.exposureEV);
+  std::array<double, 3> sumRGB = {0, 0, 0};
+  for (size_t i = 0; i < rgba.size(); i++)
+  {
+    if (const size_t ch = i % 4; ch < 3)
+    {
+      sumRGB[ch] += std::min(gain * rgba[i], 1.0f);
+    }
+  }
+  constexpr double MAX_WHITE_BALANCE_EV = 2.0;
+  constexpr double MIN_SUM = 1e-6;
+  for (size_t ch = 0; ch < 3; ch++)
+  {
+    const double ev = std::log2((sumRGB[1] + MIN_SUM) / (sumRGB[ch] + MIN_SUM));
+    now.whiteBalanceEV[ch] =
+        static_cast<float>(std::clamp(ev, -MAX_WHITE_BALANCE_EV, MAX_WHITE_BALANCE_EV));
+  }
+
+  if (!exposure.measured)
+  {
+    exposure.measured = now;
+    return;
+  }
+  const auto adapt = [this](float& value, float target)
+  { value += m_hdr.autoAdaptation * (target - value); };
+  adapt(exposure.measured->exposureEV, now.exposureEV);
+  for (size_t ch = 0; ch < 3; ch++)
+  {
+    adapt(exposure.measured->whiteBalanceEV[ch], now.whiteBalanceEV[ch]);
+  }
+
+  MRPT_END
+#endif
+}
+
+void CFBORender::renderPostProcessing(
+    [[maybe_unused]] bool linearLight, [[maybe_unused]] AppliedExposure& exposure)
+{
+#if HAVE_FBO
+  MRPT_START
+
+  const float glow = m_hdr.enabled ? m_hdr.glow : 0.0f;
+  std::array<float, 3> gains = {1.0f, 1.0f, 1.0f};
+  int toneCurve = static_cast<int>(HDRParameters::ToneCurve::Clip);
+
+  // Exposure and white balance. Nothing to measure if they are fixed or locked:
+  const bool develop = m_hdr.enabled && !linearLight;
+  const bool autoExposure = m_hdr.exposureMode == HDRParameters::ExposureMode::Automatic;
+  const bool measure = develop && (autoExposure || m_hdr.whiteBalance > 0) &&
+                       (!exposure.measured || m_hdr.autoAdaptation > 0);
+  if (measure || glow > 0)
+  {
+    renderReducedImage();
+  }
+  if (measure)
+  {
+    measureLight(exposure, glow);
+  }
+  if (develop)
+  {
+    // The limits may have changed after the exposure was measured:
+    exposure.EV = autoExposure
+                      ? std::clamp(exposure.measured->exposureEV, m_hdr.autoMinEV, m_hdr.autoMaxEV)
+                      : m_hdr.exposureEV;
+    for (size_t ch = 0; ch < 3; ch++)
+    {
+      const float balanceEV = m_hdr.whiteBalance > 0
+                                  ? m_hdr.whiteBalance * exposure.measured->whiteBalanceEV[ch]
+                                  : 0.0f;
+      gains[ch] = std::exp2(exposure.EV + balanceEV);
+    }
+    toneCurve = static_cast<int>(m_hdr.toneCurve);
+    if (m_samples > 1)
+    {
+      // The later pass mixes this image with the glow. This is an approximation in the
+      // edges, since each sample should include the glow too.
+      const float ownLight = std::max(1.0f - glow, 1e-3f);
+      averageSamplesAsExposed({gains[0] * ownLight, gains[1] * ownLight, gains[2] * ownLight});
+    }
+  }
+
+  const FullScreenPass pass(m_fb.width(), m_fb.height());
   auto& prog = *m_postProgram;
   prog.use();
 
-  glActiveTexture(GL_TEXTURE0);
-  glBindTexture(GL_TEXTURE_2D, m_texScene);
-  glUniform1i(prog.uniformId("sceneTex"), 0);
-
-  glActiveTexture(GL_TEXTURE1);
-  glBindTexture(GL_TEXTURE_2D, m_texLUT);
-  glUniform1i(prog.uniformId("lutTex"), 1);
+  setupPostProgram(glow);
+  glUniform1i(prog.uniformId("measuredLevel"), -1);
   glUniform1i(prog.uniformId("useLUT"), m_distortedCamera ? 1 : 0);
 
-  glUniform1f(prog.uniformId("noiseStd"), m_noiseStd / 255.0f);
+  glUniform1i(prog.uniformId("hdr"), m_texSceneIsFloat ? 1 : 0);
+  glUniform1i(prog.uniformId("linearOutput"), linearLight ? 1 : 0);
+  glUniform3fv(prog.uniformId("gains"), 1, gains.data());
+  glUniform1i(prog.uniformId("toneCurve"), toneCurve);
+  glUniform1f(prog.uniformId("noiseStd"), linearLight ? 0.0f : m_noiseStd / 255.0f);
   glUniform1ui(prog.uniformId("noiseSeed"), m_noiseSeed);
-  glUniform1ui(prog.uniformId("frameIndex"), m_noiseFrameIndex++);
+  glUniform1ui(prog.uniformId("frameIndex"), m_noiseFrameIndex);
+  if (!linearLight)
+  {
+    m_noiseFrameIndex++;
+  }
 
-  glBindVertexArray(m_postVAO);
-  glDrawArrays(GL_TRIANGLES, 0, 3);
-  glBindVertexArray(0);
-  CHECK_OPENGL_ERROR_IN_DEBUG();
-
-  glUseProgram(static_cast<GLuint>(oldProgram));
-  glActiveTexture(GL_TEXTURE0);
-  glEnable(GL_DEPTH_TEST);
-  glViewport(oldViewport[0], oldViewport[1], oldViewport[2], oldViewport[3]);
+  pass.draw(m_postVAO);
 
   MRPT_END
 #endif

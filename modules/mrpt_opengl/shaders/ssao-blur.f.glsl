@@ -8,7 +8,7 @@ precision mediump float;
 
 in mediump vec2 frag_UV;
 
-out float fragBlurred;
+out vec4 fragBlurred;  // Only red is stored. With alpha=1, blending has no effect
 
 uniform mediump sampler2D ssaoInput;
 
@@ -24,6 +24,6 @@ void main()
             result += texture(ssaoInput, frag_UV + offset).r;
         }
     }
-    fragBlurred = result / 25.0;
+    fragBlurred = vec4(vec3(result / 25.0), 1.0);
 }
 )XXX"

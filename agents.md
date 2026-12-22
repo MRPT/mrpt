@@ -209,7 +209,9 @@ mrpt_add_library(
   identity outside instanced draws).
   Texture units are fixed in `DefaultShaders.h`; every sampler a shader
   declares must be set to a unit even when unused, never one used by a sampler
-  of another type (a GL error); disabled `sampler2D`s may point to unit 0. The cube face convention of point light
+  of another type (a GL error); disabled `sampler2D`s may point to unit 0.
+  `irradiance-volume.f.glsl` and `mrpt::viz::CIrradianceVolume::lightAt()` do
+  the same math: change both. The cube face convention of point light
   shadow maps is duplicated in `CompiledViewport.cpp` and
   `shadow-calculation.f.glsl`: change both. So is the choice of the light with
   cascaded shadows (the first directional one), in
@@ -226,6 +228,10 @@ mrpt_add_library(
   (u,v) at the corner of pixel (u,v), not its center: rendered objects appear
   0.5 px up-left of `camera_geometry` projections. `CFBORender` lens
   distortion follows the same convention.
+  `CFBORender::setHDR()` renders the scene into a `GL_RGBA16F` image: fragment
+  shaders must not clamp lit colors, nor output them as `lowp` (up to 2.0 in ES).
+  `glGenerateMipmap()` is only an exact average for power-of-two sizes; in others,
+  each driver shifts or drops texels.
 * **mrpt_imgui**: the shared framework of the ImGui apps (app shell with
   docking, background scene, timeline, image/plot/log panels, file dialogs,
   `AsyncTask`). It links Dear ImGui + ImPlot PUBLIC from `mrpt_imgui_vendor`

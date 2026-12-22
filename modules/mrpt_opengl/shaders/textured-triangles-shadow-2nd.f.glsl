@@ -7,10 +7,11 @@ R"XXX(// #version 300 es (already in the included header)
 // This file will be merged with shadow-calculation.f.glsl
 // Light uniforms (num_lights, light_type[], etc.) are declared there.
 
-out lowp vec4 color;
+out mediump vec4 color;
 
 uniform bool ssao_enabled;
 uniform mediump sampler2D ssaoTexture;
+uniform highp vec2 ssao_viewport_origin; // Pixels: ssaoTexture only covers the viewport
 uniform mediump float ssao_power;
 uniform mediump float ssao_ambient_floor;
 
@@ -20,7 +21,7 @@ uniform highp vec3 cam_position;
 uniform highp vec3 cam_ortho_view_dir;
 uniform lowp float materialSpecular;  //  [0,1]
 uniform highp float materialSpecularExponent;
-uniform lowp vec3 materialEmissive;
+uniform mediump vec3 materialEmissive;
 
 uniform lowp sampler2D textureSampler;
 uniform mediump float alphaCutoff; // >0: cutout, <0: opaque, 0: blend
@@ -79,10 +80,19 @@ void main()
 
     // Hemisphere ambient
     mediump vec3 ambientColor = mix(ambient_ground_color, ambient_sky_color, 0.5 + 0.5 * normal.z);
-    mediump float ao_raw = ssao_enabled ? pow(texture(ssaoTexture, gl_FragCoord.xy / vec2(textureSize(ssaoTexture, 0))).r, ssao_power) : 1.0;
+    mediump float ao_raw = ssao_enabled ? pow(texture(ssaoTexture, (gl_FragCoord.xy - ssao_viewport_origin) / vec2(textureSize(ssaoTexture, 0))).r, ssao_power) : 1.0;
     mediump float ao = mix(ssao_ambient_floor, 1.0, ao_raw);
     mediump vec3 totalDiffuse = ao * light_ambient * ambientColor;
     mediump vec3 totalSpecular = vec3(0.0);
+
+    // Precomputed light, instead of the ambient one:
+    highp vec3 bakedDiffuse;
+    highp vec3 bakedReflection;
+    if (PrecomputedLight(frag_position, N, normal, viewDirection, bakedDiffuse, bakedReflection))
+    {
+        totalDiffuse = ao * bakedDiffuse;
+        totalSpecular = ao * materialSpecular * bakedReflection;
+    }
 
     bool primaryLightFound = false;
     for (int i = 0; i < num_lights; i++)

@@ -77,11 +77,11 @@ void TLight::readFromStream(mrpt::serialization::CArchive& in)
 
 void TLightParameters::writeToStream(mrpt::serialization::CArchive& out) const
 {
-  const uint8_t version = 11;
+  const uint8_t version = 12;
   out << version;
 
   // v5: multi-light format, v6: + hemisphere ambient, v7: + fog, v8: + CSM, v9: + SSAO,
-  // v10: + shadow distance, v11: + point light shadows
+  // v10: + shadow distance, v11: + point light shadows, v12: + irradiance volume
   out << ambient;
   out << shadow_bias << shadow_bias_cam2frag << shadow_bias_normal;
   out << eyeDistance2lightShadowExtension << minimum_shadow_map_extension_ratio;
@@ -100,6 +100,8 @@ void TLightParameters::writeToStream(mrpt::serialization::CArchive& out) const
   out << shadow_max_distance;
   // v11:
   out << point_shadow_map_size;
+  // v12:
+  out.WriteObject(irradiance_volume.get());
 }
 
 void TLightParameters::readFromStream(mrpt::serialization::CArchive& in)
@@ -107,6 +109,7 @@ void TLightParameters::readFromStream(mrpt::serialization::CArchive& in)
   uint8_t version;
   in >> version;
 
+  irradiance_volume.reset();
   switch (version)
   {
     case 0:
@@ -151,6 +154,7 @@ void TLightParameters::readFromStream(mrpt::serialization::CArchive& in)
     case 9:
     case 10:
     case 11:
+    case 12:
     {
       in >> ambient;
       in >> shadow_bias >> shadow_bias_cam2frag >> shadow_bias_normal;
@@ -197,6 +201,10 @@ void TLightParameters::readFromStream(mrpt::serialization::CArchive& in)
       else
       {
         point_shadow_map_size = 512;
+      }
+      if (version >= 12)
+      {
+        irradiance_volume = in.ReadObject<CIrradianceVolume>();
       }
     }
     break;

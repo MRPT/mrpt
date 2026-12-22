@@ -53,8 +53,12 @@ struct DefaultShaderID
   static constexpr shader_id_t SSAO_COMPUTE = 41;   //!< Hemisphere AO computation
   static constexpr shader_id_t SSAO_BLUR = 42;      //!< Box blur on raw AO result
 
-  /// CFBORender lens distortion and pixel noise of RGB images
+  /// CFBORender lens distortion, high dynamic range, and pixel noise of RGB images
   static constexpr shader_id_t FBO_RGB_POSTPROCESS = 50;
+  /// CFBORender image shrunk by 4, for the exposure and glow of high dynamic range images
+  static constexpr shader_id_t FBO_RGB_REDUCE = 51;
+  /// CFBORender average of the samples of antialiased high dynamic range images
+  static constexpr shader_id_t FBO_RGB_RESOLVE = 52;
 };
 
 /** Loads a set of OpenGL Vertex+Fragment shaders from the default library
@@ -91,6 +95,11 @@ static constexpr int DETAIL_MAP_TEXTURE_UNIT = 7;
 
 // Use GL_TEXTURE8 for detail (tiled) normal maps of textured triangles:
 static constexpr int DETAIL_NORMAL_MAP_TEXTURE_UNIT = 8;
+
+// Use GL_TEXTURE9 to GL_TEXTURE11 for the light of the red, green and blue
+// channels in irradiance volumes, and GL_TEXTURE12 for the data of its probes:
+static constexpr int IRRADIANCE_TEXTURE_UNIT = 9;
+static constexpr int IRRADIANCE_PROBES_TEXTURE_UNIT = 12;
 
 /** First of the 4 consecutive vertex attribute locations of the per-instance
  * model matrix (a mat4, one column per location) of the triangle shaders.

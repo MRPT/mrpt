@@ -48,6 +48,12 @@ namespace
 {
 const bool NO_INSTANCING = mrpt::get_env<bool>("MRPT_OPENGL_NO_INSTANCING", false);
 
+/** Linear light of an sRGB color component, also defined above 1 */
+float srgbToLinear(float c)
+{
+  return c <= 0.04045f ? c / 12.92f : std::pow((c + 0.055f) / 1.055f, 2.4f);
+}
+
 /** Whether the rotation/scale part of a model matrix is a rotation times a
  * uniform scale, the only transformations that instanced draws support (their
  * normals are transformed by that same matrix, not its inverse transpose). */
@@ -60,6 +66,29 @@ bool isSimilarityTransform(const CMatrixFloat44& M)
   return s2 > 0 && std::abs(dot(1, 1) - s2) <= tol && std::abs(dot(2, 2) - s2) <= tol &&
          std::abs(dot(0, 1)) <= tol && std::abs(dot(0, 2)) <= tol && std::abs(dot(1, 2)) <= tol &&
          M(3, 0) == 0 && M(3, 1) == 0 && M(3, 2) == 0 && M(3, 3) == 1;
+}
+
+/** Packs the data of a probe that irradiance-volume.f.glsl needs to know if it
+ * is visible: 6 x 5 bits with the free distances, in 1/31 of the grid step (31
+ * means nothing up to the next probe); bit 30: valid probe; bit 31: clear cell
+ * (see CIrradianceVolume::isClearCell()). */
+uint32_t packProbeVisibility(const CIrradianceVolume::Probe& p, float step, bool clearCell)
+{
+  uint32_t bits = 0;
+  for (size_t i = 0; i < p.freeDistance.size(); i++)
+  {
+    const float d = std::clamp(p.freeDistance[i] / step, 0.0f, 1.0f);
+    bits |= static_cast<uint32_t>(31.0f * d) << (5 * i);
+  }
+  if (p.valid)
+  {
+    bits |= 1U << 30;
+  }
+  if (clearCell)
+  {
+    bits |= 1U << 31;
+  }
+  return bits;
 }
 
 // Cube shadow map faces (+X,-X,+Y,-Y,+Z,-Z): view direction and "up" vector.
@@ -305,6 +334,8 @@ CompiledViewport::~CompiledViewport()
   clearProxies();
   ssaoDestroy();
   releaseShadowMaps();
+  m_lightParams.irradiance_volume.reset();
+  updateIrradianceTextures();
 }
 
 void CompiledViewport::updateFromVizViewport(const mrpt::viz::Viewport& vizVp)
@@ -745,6 +776,12 @@ void CompiledViewport::computePixelViewport(
   m_pixelY = offsetY + startFromRatio(m_viewY, windowHeight);
   m_pixelWidth = sizeFromRatio(m_pixelX, m_viewWidth, windowWidth);
   m_pixelHeight = sizeFromRatio(m_pixelY, m_viewHeight, windowHeight);
+  if (m_flipYProjection)
+  {
+    // Rows go from top to bottom, but viewport positions are always given from
+    // the bottom:
+    m_pixelY = 2 * offsetY + windowHeight - m_pixelY - m_pixelHeight;
+  }
 }
 int CompiledViewport::startFromRatio(double frac, int dimension)
 {
@@ -917,8 +954,10 @@ void CompiledViewport::render(
   {
     GLfloat prevColor[4];
     glGetFloatv(GL_COLOR_CLEAR_VALUE, prevColor);
+    const auto component = [this](float c) { return m_linearColorTarget ? srgbToLinear(c) : c; };
     glClearColor(
-        m_backgroundColor.R, m_backgroundColor.G, m_backgroundColor.B, m_backgroundColor.A);
+        component(m_backgroundColor.R), component(m_backgroundColor.G),
+        component(m_backgroundColor.B), m_backgroundColor.A);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 
     glClearColor(prevColor[0], prevColor[1], prevColor[2], prevColor[3]);
@@ -1046,12 +1085,15 @@ void CompiledViewport::renderImageView(ShaderProgramManager& shaderManager)
           p00 /= s;
           p11 /= s;
         }
-
-        matrices.pmv_matrix.asEigen() =
-            matrices.p_matrix.asEigen() * matrices.v_matrix.asEigen() * matrices.m_matrix.asEigen();
       }
     }
   }
+  if (m_flipYProjection)
+  {
+    matrices.p_matrix(1, 1) *= -1.0f;
+  }
+  matrices.pmv_matrix.asEigen() =
+      matrices.p_matrix.asEigen() * matrices.v_matrix.asEigen() * matrices.m_matrix.asEigen();
 
   // Render the textured quad
   auto shaderProg = shaderManager.getProgram(DefaultShaderID::TEXTURED_TRIANGLES_NO_LIGHT);
@@ -1903,6 +1945,11 @@ void CompiledViewport::setupShaderForPass(
     }
   }
 
+  if (shader.hasUniform("irradiance_enabled"))
+  {
+    setupIrradiance(shader);
+  }
+
   // Bind SSAO blur texture for lit shaders (all shaders that declare ssao_enabled)
   if (shader.hasUniform("ssao_enabled"))
   {
@@ -1916,6 +1963,12 @@ void CompiledViewport::setupShaderForPass(
       {
         glUniform1i(shader.uniformId("ssaoTexture"), SSAO_TEXTURE_UNIT);
       }
+      if (shader.hasUniform("ssao_viewport_origin"))
+      {
+        glUniform2f(
+            shader.uniformId("ssao_viewport_origin"), static_cast<float>(m_pixelX),
+            static_cast<float>(m_pixelY));
+      }
       if (shader.hasUniform("ssao_power"))
       {
         glUniform1f(shader.uniformId("ssao_power"), m_lightParams.ssao_power);
@@ -1926,6 +1979,115 @@ void CompiledViewport::setupShaderForPass(
       }
     }
   }
+#endif
+}
+
+void CompiledViewport::updateIrradianceTextures()
+{
+#if MRPT_HAS_OPENGL || MRPT_HAS_EGL
+  const auto& volume = m_lightParams.irradiance_volume;
+  if (volume == m_uploadedIrradiance)
+  {
+    return;
+  }
+  if (m_irradianceTex[0] != 0)
+  {
+    glDeleteTextures(static_cast<GLsizei>(m_irradianceTex.size()), m_irradianceTex.data());
+    m_irradianceTex.fill(0);
+  }
+  m_uploadedIrradiance.reset();
+  if (!volume || volume->empty())
+  {
+    m_uploadedIrradiance = volume;
+    return;
+  }
+
+  const auto [nx, ny, nz] = volume->size();
+  const auto& probes = volume->probes();
+  glGenTextures(static_cast<GLsizei>(m_irradianceTex.size()), m_irradianceTex.data());
+
+  const auto createTexture =
+      [&, w = static_cast<GLsizei>(nx), h = static_cast<GLsizei>(ny), d = static_cast<GLsizei>(nz)](
+          size_t index, GLint internalFormat, GLenum format, GLenum type, GLint filter,
+          const void* pixels)
+  {
+    glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + IRRADIANCE_TEXTURE_UNIT + index));
+    glBindTexture(GL_TEXTURE_3D, m_irradianceTex[index]);
+    glTexImage3D(GL_TEXTURE_3D, 0, internalFormat, w, h, d, 0, format, type, pixels);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MIN_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_MAG_FILTER, filter);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    glTexParameteri(GL_TEXTURE_3D, GL_TEXTURE_WRAP_R, GL_CLAMP_TO_EDGE);
+  };
+
+  constexpr float MAX_LIGHT = 65000.0f;  // The largest half float is 65504
+  std::vector<float> light(4 * probes.size());
+  for (size_t ch = 0; ch < 3; ch++)
+  {
+    for (size_t i = 0; i < probes.size(); i++)
+    {
+      for (size_t k = 0; k < 4; k++)
+      {
+        light[4 * i + k] = std::clamp(probes[i].light[ch][k], -MAX_LIGHT, MAX_LIGHT);
+      }
+    }
+    createTexture(ch, GL_RGBA16F, GL_RGBA, GL_FLOAT, GL_LINEAR, light.data());
+  }
+
+  std::vector<uint32_t> visibility;
+  visibility.reserve(probes.size());
+  for (size_t iz = 0; iz < nz; iz++)
+  {
+    for (size_t iy = 0; iy < ny; iy++)
+    {
+      for (size_t ix = 0; ix < nx; ix++)
+      {
+        visibility.push_back(packProbeVisibility(
+            volume->probe(ix, iy, iz), volume->step(), volume->isClearCell(ix, iy, iz)));
+      }
+    }
+  }
+  createTexture(3, GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT, GL_NEAREST, visibility.data());
+  CHECK_OPENGL_ERROR();
+  m_uploadedIrradiance = volume;  // Only now, to try again after any error
+#endif
+}
+
+void CompiledViewport::setupIrradiance([[maybe_unused]] Program& shader)
+{
+#if MRPT_HAS_OPENGL || MRPT_HAS_EGL
+  // Samplers of different types must not share a texture unit, even if unused:
+  static const std::array<const char*, 4> samplers = {
+      "irradianceR", "irradianceG", "irradianceB", "irradianceProbes"};
+  static_assert(IRRADIANCE_PROBES_TEXTURE_UNIT == IRRADIANCE_TEXTURE_UNIT + 3);
+  for (size_t i = 0; i < samplers.size(); i++)
+  {
+    if (shader.hasUniform(samplers[i]))
+    {
+      glUniform1i(shader.uniformId(samplers[i]), static_cast<GLint>(IRRADIANCE_TEXTURE_UNIT + i));
+    }
+  }
+
+  updateIrradianceTextures();
+  const bool enabled = m_irradianceTex[0] != 0;
+  glUniform1i(shader.uniformId("irradiance_enabled"), enabled ? 1 : 0);
+  if (!enabled)
+  {
+    return;
+  }
+  for (size_t i = 0; i < m_irradianceTex.size(); i++)
+  {
+    glActiveTexture(static_cast<GLenum>(GL_TEXTURE0 + IRRADIANCE_TEXTURE_UNIT + i));
+    glBindTexture(GL_TEXTURE_3D, m_irradianceTex[i]);
+  }
+  const auto& volume = *m_uploadedIrradiance;
+  glUniform3f(
+      shader.uniformId("irradiance_origin"), volume.origin().x, volume.origin().y,
+      volume.origin().z);
+  glUniform1f(shader.uniformId("irradiance_step"), volume.step());
+  glUniform1f(
+      shader.uniformId("irradiance_lookup_offset"), mrpt::viz::CIrradianceVolume::LOOKUP_OFFSET);
 #endif
 }
 
@@ -2103,6 +2265,20 @@ void CompiledViewport::processRenderQueue(
   MRPT_END
 }
 
+mrpt::math::CMatrixFloat44 CompiledViewport::pixelProjectionMatrix() const
+{
+  // MRPT matrices are row-major: upload them to OpenGL as transposed.
+  const float ySign = m_flipYProjection ? -1.0f : 1.0f;
+  mrpt::math::CMatrixFloat44 ortho = mrpt::math::CMatrixFloat44::Zero();
+  ortho(0, 0) = 2.0f / static_cast<float>(m_pixelWidth);
+  ortho(1, 1) = ySign * 2.0f / static_cast<float>(m_pixelHeight);
+  ortho(2, 2) = -1.0f;
+  ortho(0, 3) = -1.0f;
+  ortho(1, 3) = -ySign;
+  ortho(3, 3) = 1.0f;
+  return ortho;
+}
+
 void CompiledViewport::renderBorder(ShaderProgramManager& shaderManager)
 {
   MRPT_START
@@ -2118,19 +2294,9 @@ void CompiledViewport::renderBorder(ShaderProgramManager& shaderManager)
   }
   shader->use();
 
-  // Build an orthographic projection: (0,0) bottom-left to (w,h) top-right
   const float w = static_cast<float>(m_pixelWidth);
   const float h = static_cast<float>(m_pixelHeight);
-
-  // Orthographic projection matrix (column-major for OpenGL, but MRPT
-  // matrices are row-major and uploaded with GL_TRUE transpose)
-  mrpt::math::CMatrixFloat44 ortho = mrpt::math::CMatrixFloat44::Zero();
-  ortho(0, 0) = 2.0f / w;
-  ortho(1, 1) = 2.0f / h;
-  ortho(2, 2) = -1.0f;
-  ortho(0, 3) = -1.0f;
-  ortho(1, 3) = -1.0f;
-  ortho(3, 3) = 1.0f;
+  const mrpt::math::CMatrixFloat44 ortho = pixelProjectionMatrix();
 
   // Identity model-view matrix
   mrpt::math::CMatrixFloat44 identity = mrpt::math::CMatrixFloat44::Identity();
@@ -2224,18 +2390,10 @@ void CompiledViewport::renderTextOverlays(ShaderProgramManager& shaderManager)
   }
   shader->use();
 
-  // Orthographic projection: (0,0) bottom-left to (w,h) top-right.
   // The pmv_matrix is the only uniform used by this shader.
   const float w = static_cast<float>(m_pixelWidth);
   const float h = static_cast<float>(m_pixelHeight);
-
-  mrpt::math::CMatrixFloat44 ortho = mrpt::math::CMatrixFloat44::Zero();
-  ortho(0, 0) = 2.0f / w;
-  ortho(1, 1) = 2.0f / h;
-  ortho(2, 2) = -1.0f;
-  ortho(0, 3) = -1.0f;
-  ortho(1, 3) = -1.0f;
-  ortho(3, 3) = 1.0f;
+  const mrpt::math::CMatrixFloat44 ortho = pixelProjectionMatrix();
 
   const auto IS_TRANSPOSED = GL_TRUE;
 

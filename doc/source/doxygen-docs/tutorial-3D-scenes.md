@@ -187,6 +187,42 @@ For each viewport:
 - RGB images can simulate a real camera with lens distortion
   (`setLensDistortion()`) and pixel noise (`setRGBNoise()`), applied on the
   GPU in a second pass (`FBO_RGB_POSTPROCESS` shader).
+- They can also simulate its exposure, in scenes with very bright and dark
+  areas: see high dynamic range below.
+- Antialiasing (smooth edges) is enabled with `CFBORender::Parameters::samples`,
+  e.g. 4. Depth values are never averaged.
+
+### High dynamic range (HDR)
+
+By default, light above 1 (white) is clipped: a window cannot be brighter than
+a white wall. With `setHDR()`, the scene is rendered into a floating point image
+(`GL_RGBA16F`), and then converted to 8 bits as a camera does:
+
+```cpp
+mrpt::opengl::CFBORender::HDRParameters hdr;
+hdr.enabled = true;
+// Optional, defaults to an automatic exposure:
+hdr.exposureMode = mrpt::opengl::CFBORender::HDRParameters::ExposureMode::Manual;
+hdr.exposureEV = -2.0f;  // 2 stops darker: light x 1/4
+renderer.setHDR(hdr);
+```
+
+The steps are, in this order: lens distortion, glow (light spread by the lens),
+exposure and white balance, tone curve, sRGB encoding, and noise.
+
+- The automatic exposure maps the log-average luminance of each image, with its
+  glow, to `autoKey`, within limits. `autoAdaptation` simulates the reaction time of the
+  camera; 0 locks the exposure measured in the first image, needed if several renders
+  form one image.
+- `whiteBalance` enables an automatic white balance. By default colors are kept.
+- `lastExposureEV()` returns the exposure used in the last image.
+- `render_RGB_linear()` returns the light of each pixel as `float` values,
+  not clipped at 1, for user code with its own sensor model. It does not need HDR to be
+  enabled.
+- Background colors are sRGB colors, also with HDR. Use values above 1 for a
+  bright sky: e.g. 2 is about 5 times brighter than white, and 4 about 25 times.
+- Text messages and image views are part of the image, so they are exposed too.
+- Only `CFBORender` images have HDR: GUI windows still clip the light at 1.
 
 See \ref opengl_offscreen_render_example and \ref opengl_multithread_rendering.
 
@@ -260,8 +296,13 @@ OpenGL ES 3.0 and WebGL2; source files live in `modules/mrpt_opengl/shaders/`):
   noise texture.
 - **SSAO_BLUR** (ID 42): SSAO blur pass. A 5x5 box blur of the raw
   per-pixel AO result, to suppress noise before it is used by lit shaders.
-- **FBO_RGB_POSTPROCESS** (ID 50): Lens distortion and pixel noise of the
-  RGB images of CFBORender.
+- **FBO_RGB_POSTPROCESS** (ID 50): Lens distortion, high dynamic range and
+  pixel noise of the RGB images of CFBORender.
+- **FBO_RGB_REDUCE** (ID 51): Shrinks the image of CFBORender by 4, to measure
+  its exposure and to draw the glow (only with high dynamic range).
+- **FBO_RGB_RESOLVE** (ID 52): Averages the samples of the images of CFBORender
+  with both antialiasing and high dynamic range, so edges next to very bright
+  areas are smooth too. It is GLSL ES 3.10, for its multisampled texture.
 
 ### Custom shaders
 
@@ -583,6 +624,8 @@ sRGB-to-linear decode that would distort the encoded normal directions.
 | 6 | `POINT_SHADOW_MAP_TEXTURE_UNIT` | Cube shadow maps of point/spot lights |
 | 7 | `DETAIL_MAP_TEXTURE_UNIT` | Detail (tiled) color map |
 | 8 | `DETAIL_NORMAL_MAP_TEXTURE_UNIT` | Detail (tiled) normal map |
+| 9-11 | `IRRADIANCE_TEXTURE_UNIT` | Precomputed indirect light (R, G, B) |
+| 12 | `IRRADIANCE_PROBES_TEXTURE_UNIT` | Visibility of its probes |
 
 Every sampler a shader declares is set to a texture unit, even when unused:
 samplers of different types (e.g. a shadow sampler and a color one) must not
@@ -762,6 +805,34 @@ hemisphere ambient lighting: the color blends from `ambientGroundColor`
 (surfaces facing down) to `ambientSkyColor` (facing up); both default to
 white (flat ambient). It is optionally attenuated by SSAO.
 
+### Precomputed indirect light
+
+The ambient light above is the same in the whole scene. For static scenes,
+`TLightParameters::irradiance_volume` replaces it with a
+mrpt::viz::CIrradianceVolume: a 3D grid of probes with the light arriving from
+all directions, computed beforehand by the user (e.g. with a path tracer).
+
+```cpp
+auto volume = mrpt::viz::CIrradianceVolume::Create();
+volume->setGrid({20, 30, 8} /*probes*/, {-5.0f, -7.5f, 0.1f} /*first one*/, 0.5f /*step*/);
+for (...)
+{
+  auto& probe = volume->probe(ix, iy, iz);
+  probe.light = ...;         // First-order spherical harmonics, per channel
+  probe.freeDistance = ...;  // To the closest wall along each axis
+}
+scene->getViewport()->lightParameters().irradiance_volume = volume;
+```
+
+- It holds everything except the direct light of `TLightParameters::lights`,
+  which is still added by the shaders.
+- The free distances of each probe prevent light from going through thin walls.
+- Surfaces also get a reflection of this light, stronger at grazing angles.
+- Out of the volume, the usual ambient light applies.
+- The volume must not change after being assigned: assign a new one instead.
+- `CIrradianceVolume::lightAt()` gives the same light on the CPU. Keep it in
+  sync with `irradiance-volume.f.glsl`.
+
 Lit shaders also implement distance fog (`TLightParameters::fog_enabled`,
 `fog_color`, and `fog_mode`: linear between `fog_near` and `fog_far`, or
 exponential / squared exponential with `fog_density`).
@@ -816,7 +887,8 @@ Lighting is computed in linear color space. Color textures are stored as
 sampling, and `GL_FRAMEBUFFER_SRGB` is enabled while rendering, so it encodes
 the output back to sRGB. This is controlled by
 `TLightParameters::gamma_correction` (default: `true`). The color attachment
-of `CFBORender` is `GL_SRGB8` too, so off-screen images match on-screen ones.
+of `CFBORender` is `GL_SRGB8` too, so off-screen images match on-screen ones
+(except in its high dynamic range mode, always linear until its last step).
 Data textures (normal maps, detail maps) are uploaded as linear data.
 
 ## 2.12 Hiding back-facing points

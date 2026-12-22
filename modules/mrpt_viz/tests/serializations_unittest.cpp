@@ -43,6 +43,7 @@
 #include <mrpt/viz/CGeneralizedEllipsoidTemplate.h>
 #include <mrpt/viz/CGridPlaneXY.h>
 #include <mrpt/viz/CGridPlaneXZ.h>
+#include <mrpt/viz/CIrradianceVolume.h>
 #include <mrpt/viz/CLight.h>
 #include <mrpt/viz/CMesh.h>
 #include <mrpt/viz/CMesh3D.h>
@@ -107,6 +108,7 @@ TEST(SerializeTestOpenGL, WriteReadToMem)
       CLASS_ID(CLight),
       CLASS_ID(CEllipsoid3D),
       CLASS_ID(CGridPlaneXZ),
+      CLASS_ID(CIrradianceVolume),
       CLASS_ID(Scene),
       CLASS_ID(CSetOfObjects),
       CLASS_ID(CSimpleLine),
