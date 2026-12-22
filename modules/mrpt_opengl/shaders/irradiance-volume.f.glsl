@@ -63,7 +63,7 @@ bool interpolateIrradiance(highp vec3 position, highp vec3 surfaceNormal, out hi
         highp float weight = (1.0 - fromProbe.x) * (1.0 - fromProbe.y) * (1.0 - fromProbe.z);
 
         // Neither those behind the surface:
-        highp float visibility = clamp(dot(vec3(probe) - surface, surfaceNormal) / VISIBILITY_RAMP, 0.0, 1.0);
+        highp float visibility = clamp(1.0 + dot(vec3(probe) - surface, surfaceNormal) / VISIBILITY_RAMP, 0.0, 1.0);
         for (int axis = 0; axis < 3; axis++)
         {
             highp uint freeDistance = (bits >> uint(5 * (2 * axis + upper[axis]))) & 31u;

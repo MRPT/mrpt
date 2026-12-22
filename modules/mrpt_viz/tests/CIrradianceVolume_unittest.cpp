@@ -22,6 +22,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <memory>
 #include <vector>
 
@@ -184,6 +185,32 @@ TEST(CIrradianceVolume, NoLightLeaksThroughThinWalls)
   EXPECT_GT(leaky.lightRange(true).second, DARK + 0.1f);
 }
 
+TEST(CIrradianceVolume, NoStepsNextToCellsWithWalls)
+{
+  // A floor, wherever it is with respect to the lowest probes:
+  const float step = 0.5f;
+  for (const float height : {0.0f, 0.01f, 0.025f, 0.04f, 0.1f, 0.3f})
+  {
+    CIrradianceVolume vol;
+    vol.setGrid({4, 4, 4}, {0, 0, height}, step);
+    for (size_t i = 0; i < vol.probes().size(); i++)
+    {
+      auto& p = vol.probe(i, 0, 0);
+      const auto iz = static_cast<float>(i / 16);
+      p.light[0] = {1.0f + 0.4f * iz, 0, 0, 0};
+      p.freeDistance[5] = height + step * iz;
+    }
+    // And a wall in one of the cells:
+    vol.probe(2, 1, 0).freeDistance[0] = 0.3f;
+    EXPECT_TRUE(vol.isClearCell(1, 1, 0));
+    EXPECT_FALSE(vol.isClearCell(2, 1, 0));
+    const auto before = vol.lightAt({2 * step - 1e-3f, 0.7f, 0}, {0, 0, 1});
+    const auto after = vol.lightAt({2 * step + 1e-3f, 0.7f, 0}, {0, 0, 1});
+    ASSERT_TRUE(before.has_value() && after.has_value());
+    EXPECT_NEAR(before->R, after->R, 0.01f) << "height=" << height;
+  }
+}
+
 TEST(CIrradianceVolume, InterpolatesInOpenSpace)
 {
   CIrradianceVolume vol;
@@ -284,6 +311,12 @@ TEST(CIrradianceVolume, Serialization)
   CIrradianceVolume fromFile;
   EXPECT_TRUE(fromFile.loadFromFile(file));
   expectEqual(fromFile);
+
+  // Invalid files do not change the volume:
+  std::filesystem::resize_file(file, std::filesystem::file_size(file) / 2);
+  EXPECT_FALSE(fromFile.loadFromFile(file));
+  expectEqual(fromFile);
   mrpt::system::deleteFile(file);
   EXPECT_FALSE(fromFile.loadFromFile(file));
+  expectEqual(fromFile);
 }

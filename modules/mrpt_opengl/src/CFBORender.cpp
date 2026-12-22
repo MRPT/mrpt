@@ -423,7 +423,7 @@ CFBORender::~CFBORender()
   const bool switchContext = ownsContext && oldContext != m_eglContext;
   if (switchContext && eglMakeCurrent(m_eglDpy, m_eglSurf, m_eglSurf, m_eglContext) == EGL_FALSE)
   {
-    // It may be in use in another thread. Do not touch the objects of other contexts:
+    // It may be in use in another thread. Do not touch the objects of other EGL contexts:
     eglMakeCurrent(m_eglDpy, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
   }
 

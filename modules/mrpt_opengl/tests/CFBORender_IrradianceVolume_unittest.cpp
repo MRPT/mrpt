@@ -149,9 +149,7 @@ CIrradianceVolume::Ptr makeRandomVolume(bool withWalls)
       p.valid = unit(rng) > 0.1f;
       for (auto& d : p.freeDistance)
       {
-        // Multiples of the resolution of the shader
-        d = unit(rng) < 0.3f ? 0.2f * std::floor(unit(rng) * 31.0f) / 31.0f + 1e-5f
-                             : CIrradianceVolume::FAR_AWAY;
+        d = unit(rng) < 0.3f ? 0.2f * unit(rng) : CIrradianceVolume::FAR_AWAY;
       }
     }
   }

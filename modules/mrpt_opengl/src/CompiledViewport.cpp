@@ -1995,9 +1995,10 @@ void CompiledViewport::updateIrradianceTextures()
     glDeleteTextures(static_cast<GLsizei>(m_irradianceTex.size()), m_irradianceTex.data());
     m_irradianceTex.fill(0);
   }
-  m_uploadedIrradiance = volume;
+  m_uploadedIrradiance.reset();
   if (!volume || volume->empty())
   {
+    m_uploadedIrradiance = volume;
     return;
   }
 
@@ -2049,6 +2050,7 @@ void CompiledViewport::updateIrradianceTextures()
   }
   createTexture(3, GL_R32UI, GL_RED_INTEGER, GL_UNSIGNED_INT, GL_NEAREST, visibility.data());
   CHECK_OPENGL_ERROR();
+  m_uploadedIrradiance = volume;  // Only now, to try again after any error
 #endif
 }
 

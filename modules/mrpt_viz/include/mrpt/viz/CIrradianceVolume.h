@@ -38,7 +38,10 @@ namespace mrpt::viz
  * Light does not go through thin walls, even if both sides are within the same
  * grid cell: each probe has the free distance along the axes, and it does not
  * light points farther than that. This is exact for axis-aligned walls, and an
- * approximation for others.
+ * approximation for others. Limitations, to choose the grid step:
+ * - Walls must be thicker than 5% of the step.
+ * - Places without any probe in sight, e.g. closed cupboards or gaps smaller than
+ *   the step, get the light of all the closest probes, even through walls.
  *
  * Light is static: moving objects receive it, but do not change it.
  *
@@ -134,7 +137,7 @@ class CIrradianceVolume : public mrpt::serialization::CSerializable
   bool saveToFile(const std::string& fileName) const;
 
   /** Loads from a file written with saveToFile().
-   * \return false on any I/O or format error. */
+   * \return false on any I/O or format error; the volume does not change then. */
   bool loadFromFile(const std::string& fileName);
 
  private:

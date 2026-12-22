@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <cmath>
 #include <iostream>
+#include <utility>
 
 using namespace mrpt::viz;
 
@@ -28,7 +29,7 @@ IMPLEMENTS_SERIALIZABLE(CIrradianceVolume, CSerializable, mrpt::viz)
 namespace
 {
 constexpr size_t MAX_SIZE_PER_AXIS = 2048;  // Guaranteed for OpenGL 3D textures in most GPUs
-constexpr size_t MAX_PROBES = size_t(1) << 28;
+constexpr uint64_t MAX_PROBES = uint64_t(1) << 28;
 
 // Width of the transition between visible and hidden probes, in grid steps. The
 // shader uses the same value.
@@ -40,7 +41,7 @@ void CIrradianceVolume::setGrid(
     const std::array<size_t, 3>& size, const mrpt::math::TPoint3Df& origin, float step)
 {
   ASSERT_GT_(step, 0.0f);
-  size_t count = 1;
+  uint64_t count = 1;
   for (const size_t n : size)
   {
     ASSERT_GE_(n, 2U);
@@ -52,7 +53,7 @@ void CIrradianceVolume::setGrid(
   m_size = size;
   m_origin = origin;
   m_step = step;
-  m_probes.assign(count, Probe());
+  m_probes.assign(static_cast<size_t>(count), Probe());
 }
 
 mrpt::math::TPoint3Df CIrradianceVolume::probePosition(size_t ix, size_t iy, size_t iz) const
@@ -142,7 +143,11 @@ std::optional<mrpt::img::TColorf> CIrradianceVolume::lightAt(
 
       heightOverSurface += (probeCoord - surface[axis]) * surfaceNormal[axis];
 
-      const float free = p.freeDistance[2 * axis + upper[axis]] / m_step;
+      // Rounded as in the GPU, which has 5 bits for each distance:
+      const float free =
+          std::floor(
+              31.0f * std::clamp(p.freeDistance[2 * axis + upper[axis]] / m_step, 0.0f, 1.0f)) /
+          31.0f;
       if (free < 1.0f)
       {
         visibility = std::min(
@@ -153,7 +158,8 @@ std::optional<mrpt::img::TColorf> CIrradianceVolume::lightAt(
     if (!clear)
     {
       // Neither those behind the surface. If no probe is visible, use them all:
-      visibility *= std::clamp(heightOverSurface / VISIBILITY_RAMP, 0.0f, 1.0f);
+      visibility =
+          std::min(visibility, std::clamp(1.0f + heightOverSurface / VISIBILITY_RAMP, 0.0f, 1.0f));
       weight *= std::max(visibility, 1e-6f);
     }
 
@@ -203,7 +209,9 @@ bool CIrradianceVolume::loadFromFile(const std::string& fileName)
   try
   {
     mrpt::io::CCompressedInputStream f(fileName);
-    mrpt::serialization::archiveFrom(f) >> *this;
+    CIrradianceVolume volume;  // Keep the current one if the file is not valid
+    mrpt::serialization::archiveFrom(f) >> volume;
+    *this = std::move(volume);
     return true;
   }
   catch (const std::exception& e)
