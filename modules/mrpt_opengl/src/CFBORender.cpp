@@ -377,6 +377,10 @@ CFBORender::CFBORender(const Parameters& p) : m_params(p), m_samples(std::max(1U
       EGLint err = eglGetError();
       THROW_EXCEPTION_FMT("eglMakeCurrent failed: 0x%X", err);
     }
+
+    // With some drivers, the first commands of a context may be lost if it is created in a
+    // new thread. Wait until the context works, so none of them belongs to an image:
+    glFinish();
   }
 
   // -------------------------------
