@@ -47,7 +47,6 @@ CWindowDialog::wxMRPTImageControl::wxMRPTImageControl(
   this->Create(parent, winID, wxPoint(x, y), wxSize(width, height));
 
   Bind(wxEVT_PAINT, &CWindowDialog::wxMRPTImageControl::OnPaint, this);
-  Bind(wxEVT_MOTION, &CWindowDialog::wxMRPTImageControl::OnMouseMove, this);
   Bind(wxEVT_LEFT_DOWN, &CWindowDialog::wxMRPTImageControl::OnMouseClick, this);
   Bind(wxEVT_CHAR, &CWindowDialog::wxMRPTImageControl::OnChar, this, wxID_ANY);
   Bind(wxEVT_CHAR, &CWindowDialog::wxMRPTImageControl::OnChar, this);
@@ -57,12 +56,6 @@ CWindowDialog::wxMRPTImageControl::~wxMRPTImageControl()
 {
   std::lock_guard<std::mutex> lock(m_img_cs);
   if (m_img) m_img.reset();
-}
-
-void CWindowDialog::wxMRPTImageControl::OnMouseMove(wxMouseEvent& ev)
-{
-  // std::lock_guard<std::mutex>	lock( m_mouse_cs);
-  m_last_mouse_point = ev.GetPosition();
 }
 
 void CWindowDialog::wxMRPTImageControl::OnMouseClick(wxMouseEvent& ev)
@@ -167,6 +160,15 @@ CWindowDialog::CWindowDialog(
 
 // Destructor
 CWindowDialog::~CWindowDialog() = default;
+
+void CWindowDialog::forgetUserWindow()
+{
+  m_win2D = nullptr;
+
+  // Decrement number of windows:
+  WxSubsystem::CWXMainFrame::notifyWindowDestruction();
+}
+
 // OnClose event:
 void CWindowDialog::OnClose(wxCloseEvent& event)
 {
@@ -194,15 +196,10 @@ void CWindowDialog::OnClose(wxCloseEvent& event)
 
   // The user object may be gone before wx deletes this window, so forget it now:
   auto* win2D = m_win2D;
-  m_win2D = nullptr;
+  forgetUserWindow();
 
-  // Set the m_hwnd=nullptr in our parent object.
+  // Set the m_hwnd=nullptr in our parent object, and signal we are destroyed:
   win2D->notifyChildWindowDestruction();
-
-  // Decrement number of windows:
-  WxSubsystem::CWXMainFrame::notifyWindowDestruction();
-
-  win2D->m_windowDestroyed.set_value();
 
   event.Skip();  // keep processing by parent classes.
 }
@@ -274,6 +271,12 @@ void CWindowDialog::OnMouseDown(wxMouseEvent& event)
 
 void CWindowDialog::OnMouseMove(wxMouseEvent& event)
 {
+  if (m_win2D)
+  {
+    auto lck = mrpt::lockHelper(m_win2D->m_mtx);
+    m_image->m_last_mouse_point = event.GetPosition();
+  }
+
   // Send the event:
   if (m_win2D && m_win2D->hasSubscribers())
   {

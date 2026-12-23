@@ -30,6 +30,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <cstdlib>
 #include <future>
 #include <memory>
 #include <thread>
@@ -204,6 +205,67 @@ TYPED_TEST(WindowThreads, pending_requests_are_discarded_with_the_window)
   ASSERT_TRUE(runInWxThread([]() {}));
   EXPECT_FALSE(*executed);
 }
+
+TEST(WindowThreads3D, destruction_waits_for_the_running_request)
+{
+  SKIP_IF_NO_GUI();
+
+  auto win = std::make_unique<CDisplayWindow3D>("unit test running", 200, 150);
+
+  // The user closes the window, and the object is destroyed, while the wx thread
+  // is still running a function sent by that window:
+  std::atomic_bool finished{false};
+  win->sendFunctionToRunOnGUIThread(
+      [&]()
+      {
+        frameOf(*win)->Close();
+        std::this_thread::sleep_for(500ms);
+        finished = true;
+      });
+  while (win->isOpen())
+  {
+    std::this_thread::sleep_for(1ms);
+  }
+  win.reset();
+  EXPECT_TRUE(finished);
+  EXPECT_TRUE(runInWxThread([]() {}));
+}
+
+#ifndef _WIN32  // setenv()
+TYPED_TEST(WindowThreads, windows_are_closed_even_if_the_wx_thread_is_late)
+{
+  SKIP_IF_NO_GUI();
+
+  auto win = std::make_unique<TypeParam>("unit test late", 200, 150);
+  const wxFrame* frame = frameOf(*win);
+
+  // Destroy the object while the wx thread is busy for longer than the timeout:
+  std::promise<void> started;
+  std::promise<void> objectDestroyed;
+  auto busy = postToWxThread(
+      [&]()
+      {
+        started.set_value();
+        objectDestroyed.get_future().wait_for(MAX_WAIT);
+      });
+  started.get_future().wait();
+
+  ::setenv("MRPT_WXSUBSYS_TIMEOUT_MS", "100", 1);
+  win.reset();
+  ::unsetenv("MRPT_WXSUBSYS_TIMEOUT_MS");
+  objectDestroyed.set_value();
+  busy.wait();
+
+  // wx deletes closed windows later on, when idle:
+  bool exists = true;
+  for (int i = 0; i < 100 && exists; i++)
+  {
+    ASSERT_TRUE(runInWxThread([&]() { exists = wxTopLevelWindows.Find(frame) != nullptr; }));
+    std::this_thread::sleep_for(20ms);
+  }
+  EXPECT_FALSE(exists);
+}
+#endif
 
 TYPED_TEST(WindowThreads, closed_windows_can_still_be_used)
 {

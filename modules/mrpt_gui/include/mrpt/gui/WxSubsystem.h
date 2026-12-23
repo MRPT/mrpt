@@ -19,6 +19,7 @@
 #include <mrpt/math/TPoint2D.h>
 #include <mrpt/viz/opengl_fonts.h>
 
+#include <chrono>
 #include <future>
 #include <map>
 #include <memory>
@@ -96,7 +97,8 @@ enum class OpCode : std::uint16_t
   WIN2D_SET_SIZE = 203,
   /** Change window title to str. */
   WIN2D_SET_TITLE = 204,
-  /** Destroy 2D window. */
+  /** Destroy 2D window: that of source2D or, if its object no longer exists,
+   * voidPtr=CWindowDialog*. */
   WIN2D_DESTROY = 299,
 
   // ---- CDisplayWindow3D ----
@@ -111,7 +113,8 @@ enum class OpCode : std::uint16_t
   WIN3D_SET_TITLE = 304,
   /** Force a repaint of the 3D window. */
   WIN3D_FORCE_REPAINT = 350,
-  /** Destroy 3D window. */
+  /** Destroy 3D window: that of source3D or, if its object no longer exists,
+   * voidPtr=C3DWindowDialog*. */
   WIN3D_DESTROY = 399,
 
   // ---- CDisplayWindowPlots ----
@@ -124,7 +127,8 @@ enum class OpCode : std::uint16_t
   PLOTS_SET_SIZE = 403,
   /** Change window title to str. */
   PLOTS_SET_TITLE = 404,
-  /** Destroy Plots window. */
+  /** Destroy Plots window: that of sourcePlots or, if its object no longer
+   * exists, voidPtr=CWindowDialogPlots*. */
   PLOTS_DESTROY = 499,
   /** Enable/disable mouse pan+zoom according to boolVal. */
   PLOTS_SET_MOUSE_PANZOOM = 410,
@@ -299,9 +303,10 @@ void PushPendingWxRequest(std::unique_ptr<TRequestToWxMainThread>&& data);
 
 /** Thread-safe method to remove all the pending requests of one window (a
  * CDisplayWindow, CDisplayWindow3D or CDisplayWindowPlots), to be called before
- * destroying it.
+ * destroying it. If one of them is being processed right now, it waits for its
+ * end, up to the given time.
  */
-void DiscardPendingWxRequests(const void* window);
+void DiscardPendingWxRequests(const void* window, std::chrono::milliseconds maxWait);
 
 /** Thread-safe method to create one single instance of the main wxWidgets
  * thread: it will create the thread only if it is not running yet.
@@ -351,7 +356,6 @@ class CWindowDialog : public wxFrame
     void GetBitmap(wxBitmap& bmp);
 
     void OnPaint(wxPaintEvent& ev);
-    void OnMouseMove(wxMouseEvent& ev);
     void OnMouseClick(wxMouseEvent& ev);
     void OnChar(wxKeyEvent& ev);
 
@@ -372,6 +376,9 @@ class CWindowDialog : public wxFrame
   WxSubsystem::CWXMainFrame* m_mainFrame{nullptr};
 
   wxMRPTImageControl* m_image{nullptr};
+
+  /** Stop using m_win2D, before closing this window. */
+  void forgetUserWindow();
 
   static const wxWindowID ID_IMAGE_BITMAP;
 
@@ -405,6 +412,9 @@ class C3DWindowDialog : public wxFrame
   WxSubsystem::CWXMainFrame* m_mainFrame{nullptr};
 
   CMyGLCanvas_DisplayWindow3D* m_canvas{nullptr};
+
+  /** Stop using m_win3D, before closing this window. */
+  void forgetUserWindow();
 
  private:
   void OnClose(wxCloseEvent& event);
@@ -445,6 +455,9 @@ class CWindowDialogPlots : public wxFrame
   mrpt::math::TPoint2D m_curCursorPos;
   /** Current cursor position in pixels. */
   wxPoint m_last_mouse_point;
+
+  /** Stop using m_winPlots, before closing this window. */
+  void forgetUserWindow();
 
   void OnMenuSelected(wxCommandEvent& ev);
   void OnMouseMove(wxMouseEvent& event);

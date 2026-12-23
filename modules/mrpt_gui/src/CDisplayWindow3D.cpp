@@ -325,6 +325,17 @@ C3DWindowDialog::C3DWindowDialog(
   // this->Iconize(false);
 }
 
+void C3DWindowDialog::forgetUserWindow()
+{
+  m_win3D = nullptr;
+#if MRPT_HAS_OPENGL
+  m_canvas->m_win3D = nullptr;
+#endif
+
+  // Decrement number of windows:
+  WxSubsystem::CWXMainFrame::notifyWindowDestruction();
+}
+
 // OnClose event:
 void C3DWindowDialog::OnClose(wxCloseEvent& event)
 {
@@ -353,19 +364,10 @@ void C3DWindowDialog::OnClose(wxCloseEvent& event)
   //	cout << "[C3DWindowDialog::OnClose]" << "\n";
   // The user object may be gone before wx deletes this window, so forget it now:
   auto* win3D = m_win3D;
-  m_win3D = nullptr;
-#if MRPT_HAS_OPENGL
-  m_canvas->m_win3D = nullptr;
-#endif
+  forgetUserWindow();
 
-  // Set the m_hwnd=nullptr in our parent object.
+  // Set the m_hwnd=nullptr in our parent object, and signal we are destroyed:
   win3D->notifyChildWindowDestruction();
-
-  // Decrement number of windows:
-  WxSubsystem::CWXMainFrame::notifyWindowDestruction();
-
-  // Signal we are destroyed:
-  win3D->m_windowDestroyed.set_value();
 
   event.Skip();  // keep processing by parent classes.
 }

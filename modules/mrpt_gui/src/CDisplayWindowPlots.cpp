@@ -149,6 +149,14 @@ CWindowDialogPlots::CWindowDialogPlots(
 #endif
 }
 
+void CWindowDialogPlots::forgetUserWindow()
+{
+  m_winPlots = nullptr;
+
+  // Decrement number of windows:
+  WxSubsystem::CWXMainFrame::notifyWindowDestruction();
+}
+
 // OnClose event:
 void CWindowDialogPlots::OnClose(wxCloseEvent& event)
 {
@@ -176,16 +184,10 @@ void CWindowDialogPlots::OnClose(wxCloseEvent& event)
 
   // The user object may be gone before wx deletes this window, so forget it now:
   auto* winPlots = m_winPlots;
-  m_winPlots = nullptr;
+  forgetUserWindow();
 
-  // Set the m_hwnd=nullptr in our parent object.
+  // Set the m_hwnd=nullptr in our parent object, and signal we are destroyed:
   winPlots->notifyChildWindowDestruction();
-
-  // Decrement number of windows:
-  WxSubsystem::CWXMainFrame::notifyWindowDestruction();
-
-  // Signal we are destroyed:
-  winPlots->m_windowDestroyed.set_value();
 
   event.Skip();  // keep processing by parent classes.
 }
@@ -284,8 +286,11 @@ void CWindowDialogPlots::OnMouseMove(wxMouseEvent& event)
   event.GetPosition(&X, &Y);
   m_curCursorPos.x = m_plot->p2x(X);
   m_curCursorPos.y = m_plot->p2y(Y);
-  m_last_mouse_point.x = X;
-  m_last_mouse_point.y = Y;
+  if (m_winPlots)
+  {
+    auto lck = mrpt::lockHelper(m_winPlots->m_mtx);
+    m_last_mouse_point = wxPoint(X, Y);
+  }
 
   // Send the event:
   if (m_winPlots && m_winPlots->hasSubscribers())

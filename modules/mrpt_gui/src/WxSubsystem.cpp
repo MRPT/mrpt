@@ -28,6 +28,7 @@
 #endif
 
 #include <algorithm>
+#include <condition_variable>
 #include <deque>
 #include <iterator>
 #include <vector>
@@ -70,6 +71,10 @@ class WxSubSystemGlobalData
   std::mutex cs_windowCount;
 
   std::deque<std::unique_ptr<WxSubsystem::TRequestToWxMainThread>> listPendingWxRequests;
+  /** The window that sent the request being processed now, if any. */
+  const void* runningRequestSource{nullptr};
+  std::condition_variable requestDone;
+  /** Protects all the fields about requests. */
   std::mutex cs_listPendingWxRequests;
 
  private:
@@ -272,10 +277,31 @@ int WxSubsystem::CWXMainFrame::notifyWindowDestruction()
 // ---------------------------------------------------------------------------
 // Request queue helpers
 // ---------------------------------------------------------------------------
+namespace
+{
+/** The window that sent a request, or nullptr if none. */
+const void* sourceOf(const WxSubsystem::TRequestToWxMainThread& r)
+{
+  if (r.source2D != nullptr)
+  {
+    return r.source2D;
+  }
+  if (r.source3D != nullptr)
+  {
+    return r.source3D;
+  }
+  return r.sourcePlots;
+}
+}  // namespace
+
 std::unique_ptr<WxSubsystem::TRequestToWxMainThread> WxSubsystem::PopPendingWxRequest()
 {
   auto& wxd = WxSubSystemGlobalData::Instance();
   std::lock_guard<std::mutex> locker(wxd.cs_listPendingWxRequests);
+
+  // Asking for the next request means that the previous one is done:
+  wxd.runningRequestSource = nullptr;
+  wxd.requestDone.notify_all();
 
   if (wxd.listPendingWxRequests.empty())
   {
@@ -284,6 +310,7 @@ std::unique_ptr<WxSubsystem::TRequestToWxMainThread> WxSubsystem::PopPendingWxRe
 
   auto ret = std::move(wxd.listPendingWxRequests.front());
   wxd.listPendingWxRequests.pop_front();
+  wxd.runningRequestSource = sourceOf(*ret);
   return ret;
 }
 
@@ -304,7 +331,7 @@ void WxSubsystem::PushPendingWxRequest(std::unique_ptr<TRequestToWxMainThread>&&
   wxd.listPendingWxRequests.emplace_back(std::move(data));
 }
 
-void WxSubsystem::DiscardPendingWxRequests(const void* window)
+void WxSubsystem::DiscardPendingWxRequests(const void* window, std::chrono::milliseconds maxWait)
 {
   auto& wxd = WxSubSystemGlobalData::Instance();
 
@@ -312,16 +339,22 @@ void WxSubsystem::DiscardPendingWxRequests(const void* window)
   // functions may own any kind of object:
   std::vector<std::unique_ptr<TRequestToWxMainThread>> discarded;
 
-  std::lock_guard<std::mutex> locker(wxd.cs_listPendingWxRequests);
+  std::unique_lock<std::mutex> locker(wxd.cs_listPendingWxRequests);
   auto& requests = wxd.listPendingWxRequests;
 
   const auto itFirst = std::stable_partition(
-      requests.begin(), requests.end(),
-      [window](const auto& r)
-      { return r->source2D != window && r->source3D != window && r->sourcePlots != window; });
+      requests.begin(), requests.end(), [window](const auto& r) { return sourceOf(*r) != window; });
 
   std::move(itFirst, requests.end(), std::back_inserter(discarded));
   requests.erase(itFirst, requests.end());
+
+  // The wx thread would be waiting for itself:
+  if (wxIsMainThread())
+  {
+    return;
+  }
+  wxd.requestDone.wait_for(
+      locker, maxWait, [&wxd, window]() { return wxd.runningRequestSource != window; });
 }
 
 // ---------------------------------------------------------------------------
@@ -444,6 +477,11 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
               wnd->Close(true /*force*/);
             }
           }
+          else if (auto* orphan = static_cast<CWindowDialog*>(msg->voidPtr); orphan != nullptr)
+          {
+            orphan->forgetUserWindow();
+            orphan->Close(true /*force*/);
+          }
         }
         break;
 
@@ -527,6 +565,11 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
             {
               wnd->Close(true /*force*/);
             }
+          }
+          else if (auto* orphan = static_cast<C3DWindowDialog*>(msg->voidPtr); orphan != nullptr)
+          {
+            orphan->forgetUserWindow();
+            orphan->Close(true /*force*/);
           }
         }
         break;
@@ -738,6 +781,11 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
             {
               wnd->Close(true /*force*/);
             }
+          }
+          else if (auto* orphan = static_cast<CWindowDialogPlots*>(msg->voidPtr); orphan != nullptr)
+          {
+            orphan->forgetUserWindow();
+            orphan->Close(true /*force*/);
           }
         }
         break;

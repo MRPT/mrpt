@@ -26,6 +26,7 @@
 #include <functional>
 #include <future>
 #include <memory>
+#include <mutex>
 
 namespace mrpt::test
 {
@@ -48,10 +49,33 @@ inline std::future<void> postToWxThread(const std::function<void()>& f)
   return done->get_future();
 }
 
-/** Runs a function in the wx thread. Returns false on timeout. */
+/** Runs a function in the wx thread. Returns false on timeout: the function will
+ * not be run after that, so it can safely use local variables of the caller. */
 [[nodiscard]] inline bool runInWxThread(const std::function<void()>& f)
 {
-  return postToWxThread(f).wait_for(MAX_WAIT) == std::future_status::ready;
+  struct State
+  {
+    std::mutex mtx;
+    bool canceled = false;
+  };
+  auto state = std::make_shared<State>();
+
+  auto done = postToWxThread(
+      [f, state]()
+      {
+        std::lock_guard<std::mutex> lck(state->mtx);
+        if (!state->canceled)
+        {
+          f();
+        }
+      });
+  if (done.wait_for(MAX_WAIT) == std::future_status::ready)
+  {
+    return true;
+  }
+  std::lock_guard<std::mutex> lck(state->mtx);
+  state->canceled = true;
+  return false;
 }
 }  // namespace mrpt::test
 
