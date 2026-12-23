@@ -131,10 +131,12 @@ void CMyGLCanvas_DisplayWindow3D::display3D_processKeyEvent(
   const int code = ev.GetKeyCode();
   const mrptKeyModifier mod = mrpt::gui::keyEventToMrptKeyModifier(ev);
 
-  auto lck = mrpt::lockHelper(m_win3D->m_mtx);
-  m_win3D->m_keyPushedCode = code;
-  m_win3D->m_keyPushedModifier = mod;
-  m_win3D->m_keyPushed = true;
+  {
+    auto lck = mrpt::lockHelper(m_win3D->m_mtx);
+    m_win3D->m_keyPushedCode = code;
+    m_win3D->m_keyPushedModifier = mod;
+    m_win3D->m_keyPushed = true;
+  }
 
   // Send the event:
   try
@@ -323,6 +325,21 @@ C3DWindowDialog::C3DWindowDialog(
   // this->Iconize(false);
 }
 
+void C3DWindowDialog::forgetUserWindow()
+{
+  if (m_win3D == nullptr)
+  {
+    return;  // Already done
+  }
+  m_win3D = nullptr;
+#if MRPT_HAS_OPENGL
+  m_canvas->m_win3D = nullptr;
+#endif
+
+  // Decrement number of windows:
+  WxSubsystem::CWXMainFrame::notifyWindowDestruction();
+}
+
 // OnClose event:
 void C3DWindowDialog::OnClose(wxCloseEvent& event)
 {
@@ -343,24 +360,18 @@ void C3DWindowDialog::OnClose(wxCloseEvent& event)
   catch (...)
   {
   }
-  if (!allow_close) return;  // Don't process this close event.
+  if (!allow_close && event.CanVeto())
+  {
+    return;  // Don't process this close event.
+  }
 
   //	cout << "[C3DWindowDialog::OnClose]" << "\n";
   // The user object may be gone before wx deletes this window, so forget it now:
   auto* win3D = m_win3D;
-  m_win3D = nullptr;
-#if MRPT_HAS_OPENGL
-  m_canvas->m_win3D = nullptr;
-#endif
+  forgetUserWindow();
 
-  // Set the m_hwnd=nullptr in our parent object.
+  // Set the m_hwnd=nullptr in our parent object, and signal we are destroyed:
   win3D->notifyChildWindowDestruction();
-
-  // Decrement number of windows:
-  WxSubsystem::CWXMainFrame::notifyWindowDestruction();
-
-  // Signal we are destroyed:
-  win3D->m_windowDestroyed.set_value();
 
   event.Skip();  // keep processing by parent classes.
 }
@@ -514,7 +525,7 @@ void CDisplayWindow3D::unlockAccess3DScene() { m_csAccess3DScene.unlock(); }
 void CDisplayWindow3D::forceRepaint()
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
-  if (auto* win = static_cast<C3DWindowDialog*>(m_hwnd.get()); win)
+  if (isOpen())
   {
     // Send refresh request:
     auto REQ = std::make_unique<WxSubsystem::TRequestToWxMainThread>();
@@ -531,6 +542,7 @@ void CDisplayWindow3D::forceRepaint()
 void CDisplayWindow3D::setCameraElevationDeg([[maybe_unused]] float deg)
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   auto* win = static_cast<C3DWindowDialog*>(m_hwnd.get());
   if (win != nullptr)
   {
@@ -542,6 +554,7 @@ void CDisplayWindow3D::setCameraElevationDeg([[maybe_unused]] float deg)
 void CDisplayWindow3D::useCameraFromScene([[maybe_unused]] bool useIt)
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   auto* win = static_cast<C3DWindowDialog*>(m_hwnd.get());
   if (win != nullptr)
   {
@@ -556,6 +569,7 @@ void CDisplayWindow3D::useCameraFromScene([[maybe_unused]] bool useIt)
 void CDisplayWindow3D::setCameraAzimuthDeg([[maybe_unused]] float deg)
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   auto* win = static_cast<C3DWindowDialog*>(m_hwnd.get());
   if (win != nullptr)
   {
@@ -571,6 +585,7 @@ void CDisplayWindow3D::setCameraPointingToPoint(
     [[maybe_unused]] float x, [[maybe_unused]] float y, [[maybe_unused]] float z)
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   auto* win = static_cast<C3DWindowDialog*>(m_hwnd.get());
   if (win != nullptr)
   {
@@ -585,6 +600,7 @@ void CDisplayWindow3D::setCameraPointingToPoint(
 void CDisplayWindow3D::setCameraZoom([[maybe_unused]] float zoom)
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   auto* win = static_cast<C3DWindowDialog*>(m_hwnd.get());
   if (win != nullptr)
   {
@@ -599,6 +615,7 @@ void CDisplayWindow3D::setCameraZoom([[maybe_unused]] float zoom)
 void CDisplayWindow3D::setProjectiveModel([[maybe_unused]] bool isProjective)
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   auto* win = static_cast<C3DWindowDialog*>(m_hwnd.get());
   if (win != nullptr)
   {
@@ -609,6 +626,7 @@ void CDisplayWindow3D::setProjectiveModel([[maybe_unused]] bool isProjective)
 
 void CDisplayWindow3D::setMinRange(float new_min)
 {
+  std::lock_guard<std::recursive_timed_mutex> lck(m_csAccess3DScene);
   if (m_3Dscene)
   {
     mrpt::viz::Viewport::Ptr gl_view = m_3Dscene->getViewport("main");
@@ -623,6 +641,7 @@ void CDisplayWindow3D::setMinRange(float new_min)
 }
 void CDisplayWindow3D::setMaxRange(float new_max)
 {
+  std::lock_guard<std::recursive_timed_mutex> lck(m_csAccess3DScene);
   if (m_3Dscene)
   {
     mrpt::viz::Viewport::Ptr gl_view = m_3Dscene->getViewport("main");
@@ -639,6 +658,7 @@ void CDisplayWindow3D::setMaxRange(float new_max)
 float CDisplayWindow3D::getFOV() const
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   const auto* win = static_cast<const C3DWindowDialog*>(m_hwnd.get());
   if (win != nullptr)
   {
@@ -651,6 +671,7 @@ float CDisplayWindow3D::getFOV() const
 void CDisplayWindow3D::setFOV(float v)
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   const auto* win = static_cast<const C3DWindowDialog*>(m_hwnd.get());
   if (win != nullptr)
   {
@@ -667,6 +688,7 @@ void CDisplayWindow3D::setFOV(float v)
 float CDisplayWindow3D::getCameraElevationDeg() const
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   const auto* win = static_cast<const C3DWindowDialog*>(m_hwnd.get());
   return win != nullptr ? win->m_canvas->orbitCameraController().getElevationDegrees() : 0;
 #else
@@ -680,6 +702,7 @@ float CDisplayWindow3D::getCameraElevationDeg() const
 float CDisplayWindow3D::getCameraAzimuthDeg() const
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   const auto* win = static_cast<const C3DWindowDialog*>(m_hwnd.get());
   return win != nullptr ? win->m_canvas->orbitCameraController().getAzimuthDegrees() : 0;
 #else
@@ -694,6 +717,7 @@ void CDisplayWindow3D::getCameraPointingToPoint(
     [[maybe_unused]] float& x, [[maybe_unused]] float& y, [[maybe_unused]] float& z) const
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   const auto* win = static_cast<const C3DWindowDialog*>(m_hwnd.get());
   if (win != nullptr)
   {
@@ -714,6 +738,7 @@ void CDisplayWindow3D::getCameraPointingToPoint(
 float CDisplayWindow3D::getCameraZoom() const
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   const auto* win = static_cast<const C3DWindowDialog*>(m_hwnd.get());
   return win != nullptr ? win->m_canvas->orbitCameraController().getZoomDistance() : 0;
 #else
@@ -727,6 +752,7 @@ float CDisplayWindow3D::getCameraZoom() const
 bool CDisplayWindow3D::isCameraProjective() const
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   const auto* win = static_cast<const C3DWindowDialog*>(m_hwnd.get());
   return win != nullptr ? win->m_canvas->orbitCameraController().isProjectiveModel() : true;
 #else
@@ -740,6 +766,7 @@ bool CDisplayWindow3D::isCameraProjective() const
 std::optional<mrpt::img::TPixelCoord> CDisplayWindow3D::getLastMousePosition() const
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   const auto* win = static_cast<const C3DWindowDialog*>(m_hwnd.get());
   if (win == nullptr)
   {
@@ -776,12 +803,23 @@ std::optional<mrpt::math::TLine3D> CDisplayWindow3D::getLastMousePositionRay() c
 void CDisplayWindow3D::setCursorCross([[maybe_unused]] bool cursorIsCross)
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
-  const auto* win = static_cast<const C3DWindowDialog*>(m_hwnd.get());
-  if (win == nullptr)
+  if (!isOpen())
   {
     return;
   }
-  win->m_canvas->SetCursor(*(cursorIsCross ? wxCROSS_CURSOR : wxSTANDARD_CURSOR));
+
+  // wx windows can only be modified from the wx thread:
+  auto REQ = std::make_unique<WxSubsystem::TRequestToWxMainThread>();
+  REQ->source3D = this;
+  REQ->OPCODE = WxSubsystem::OpCode::RUN_USER_FUNCTION;
+  REQ->userFunction = [this, cursorIsCross]()
+  {
+    if (auto* win = static_cast<C3DWindowDialog*>(getWxObject()); win != nullptr)
+    {
+      win->m_canvas->SetCursor(*(cursorIsCross ? wxCROSS_CURSOR : wxSTANDARD_CURSOR));
+    }
+  };
+  WxSubsystem::PushPendingWxRequest(std::move(REQ));
 #endif
 }
 
@@ -901,13 +939,11 @@ CDisplayWindow3DLocker::~CDisplayWindow3DLocker() { m_win.unlockAccess3DScene();
 void CDisplayWindow3D::sendFunctionToRunOnGUIThread(const std::function<void(void)>& f)
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
-  auto* win = static_cast<C3DWindowDialog*>(m_hwnd.get());
-  if (win == nullptr)
+  if (!isOpen())
   {
     return;
   }
 
-  // Send refresh request:
   auto REQ = std::make_unique<WxSubsystem::TRequestToWxMainThread>();
   REQ->source3D = this;
   REQ->OPCODE = WxSubsystem::OpCode::RUN_USER_FUNCTION;
@@ -945,6 +981,7 @@ void CDisplayWindow3D::sendFunctionWithShaderManager(
 bool CDisplayWindow3D::is_GL_context_created() const
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   const auto* win = static_cast<const C3DWindowDialog*>(m_hwnd.get());
   if (win == nullptr || win->m_canvas == nullptr)
   {

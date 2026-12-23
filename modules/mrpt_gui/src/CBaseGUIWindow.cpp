@@ -12,6 +12,7 @@
  SPDX-License-Identifier: BSD-3-Clause
 */
 
+#include <mrpt/core/get_env.h>
 #include <mrpt/core/lock_helper.h>
 #include <mrpt/gui/CBaseGUIWindow.h>
 #include <mrpt/gui/WxSubsystem.h>
@@ -23,6 +24,23 @@ using namespace mrpt;
 using namespace mrpt::gui;
 using namespace mrpt::system;
 using namespace std;
+
+#if MRPT_HAS_WXWIDGETS
+namespace
+{
+/** The maximum time to wait for the wx thread. It can be changed with the
+ * environment variable MRPT_WXSUBSYS_TIMEOUT_MS. */
+std::chrono::milliseconds maxWaitForWx()
+{
+#ifdef _DEBUG
+  constexpr int defaultMs = 30000;
+#else
+  constexpr int defaultMs = 6000;
+#endif
+  return std::chrono::milliseconds(mrpt::get_env<int>("MRPT_WXSUBSYS_TIMEOUT_MS", defaultMs));
+}
+}  // namespace
+#endif
 
 /*---------------------------------------------------------------
           Ctor
@@ -73,22 +91,8 @@ void CBaseGUIWindow::createWxWindow(
     std::this_thread::sleep_for(20ms);  // Force at least 1-2 timer ticks for processing the event:
     wxApp::GetInstance()->Yield(true);
   }
-  int maxTimeout =
-#ifdef _DEBUG
-      30000;
-#else
-      6000;
-#endif
-  // If we have an "MRPT_WXSUBSYS_TIMEOUT_MS" environment variable, use that
-  // timeout instead:
-  if (const char* envVal = getenv("MRPT_WXSUBSYS_TIMEOUT_MS"); envVal != nullptr)
-  {
-    maxTimeout = atoi(envVal);
-  }
-
   auto future = m_threadReady.get_future();
-  if (future.wait_for(std::chrono::milliseconds(maxTimeout)) ==
-      std::future_status::timeout)  // 2 secs should be enough...
+  if (future.wait_for(maxWaitForWx()) == std::future_status::timeout)
   {
     cerr << "[CBaseGUIWindow::ctor] Timeout waiting window creation."
          << "\n";
@@ -111,7 +115,7 @@ void CBaseGUIWindow::destroyWxWindow()
   MRPT_START
 #if MRPT_HAS_WXWIDGETS
   // Send close request:
-  if (m_hwnd.get())
+  if (isOpen())
   {
     auto REQ = std::make_unique<WxSubsystem::TRequestToWxMainThread>();
     REQ->OPCODE = static_cast<WxSubsystem::OpCode>(m_CMD_DESTROY_WIN);
@@ -129,18 +133,22 @@ void CBaseGUIWindow::destroyWxWindow()
       // event:
       wxApp::GetInstance()->Yield(true);
     }
-    const int maxTimeout =
-#ifdef _DEBUG
-        30000;
-#else
-        6000;
-#endif
-    if (m_windowDestroyed.get_future().wait_for(std::chrono::milliseconds(maxTimeout)) ==
-        std::future_status::timeout)
+    if (m_windowDestroyed.get_future().wait_for(maxWaitForWx()) == std::future_status::timeout)
     {
       cerr << "[CBaseGUIWindow::dtor] Timeout waiting window destruction."
            << "\n";
     }
+  }
+  // There may be requests sent just before the user closed the window:
+  WxSubsystem::DiscardPendingWxRequests(m_winobj_voidptr, maxWaitForWx());
+
+  // If the wx thread was too busy, it must close the window without this object:
+  if (void* win = getWxObject(); win != nullptr)
+  {
+    auto REQ = std::make_unique<WxSubsystem::TRequestToWxMainThread>();
+    REQ->OPCODE = static_cast<WxSubsystem::OpCode>(m_CMD_DESTROY_WIN);
+    REQ->voidPtr = win;
+    WxSubsystem::PushPendingWxRequest(std::move(REQ));
   }
   WxSubsystem::waitWxShutdownsIfNoWindows();
 #endif
@@ -155,8 +163,10 @@ void* CBaseGUIWindow::getWxObject()
 
 void CBaseGUIWindow::notifyChildWindowDestruction()
 {
+  // Both under the lock, since this object may be deleted right after it:
   auto lck = mrpt::lockHelper(m_mtx);
   m_hwnd = nullptr;
+  m_windowDestroyed.set_value();
 }
 
 int CBaseGUIWindow::waitForKey(bool ignoreControlKeys, mrptKeyModifier* out_pushModifier)
@@ -232,6 +242,6 @@ int CBaseGUIWindow::getPushedKey(mrptKeyModifier* out_pushModifier)
   return k;
 }
 
-bool CBaseGUIWindow::isOpen() { return m_hwnd != nullptr; }
+bool CBaseGUIWindow::isOpen() { return getWxObject() != nullptr; }
 
 void CBaseGUIWindow::notifySemThreadReady() { m_threadReady.set_value(); }
