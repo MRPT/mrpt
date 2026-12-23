@@ -105,7 +105,8 @@ jobs:
         run: |
           # `xvfb-run` provides the virtual display the mrpt_gui tests need;
           # every other test is unaffected by it.
-          xvfb-run -a --server-args="-screen 0 1280x1024x24" \
+          # `-noreset`: it must keep running after the last window is closed.
+          xvfb-run -a --server-args="-screen 0 1280x1024x24 -noreset" \
             colcon test \
               --event-handlers console_direct+ \
               --return-code-on-test-failure
