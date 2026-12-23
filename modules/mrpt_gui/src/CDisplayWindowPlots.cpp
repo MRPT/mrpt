@@ -661,6 +661,8 @@ void CWindowDialogPlots::image(
   {
     // Create it:
     theLayer = new mpBitmapLayer();
+    theLayer->SetName(lyName);
+    theLayer->ShowName(false);
     m_plot->AddLayer(theLayer);
   }
 

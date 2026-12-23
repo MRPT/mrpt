@@ -18,6 +18,7 @@
 #include <mrpt/gui/config.h>
 
 #include "gui_test_common.h"
+#include "wx_thread_test_utils.h"
 
 #if MRPT_HAS_WXWIDGETS
 
@@ -29,42 +30,17 @@
 
 #include <atomic>
 #include <chrono>
-#include <functional>
 #include <future>
 #include <memory>
 #include <thread>
 #include <type_traits>
 
 using namespace mrpt::gui;
+using namespace mrpt::test;
 using namespace std::chrono_literals;
 
 namespace
 {
-constexpr auto MAX_WAIT = 5s;
-
-/** Queues a function to be run in the wx thread. */
-std::future<void> postToWxThread(const std::function<void()>& f)
-{
-  auto done = std::make_shared<std::promise<void>>();
-
-  auto req = std::make_unique<WxSubsystem::TRequestToWxMainThread>();
-  req->OPCODE = WxSubsystem::OpCode::RUN_USER_FUNCTION;
-  req->userFunction = [f, done]()
-  {
-    f();
-    done->set_value();
-  };
-  WxSubsystem::PushPendingWxRequest(std::move(req));
-
-  return done->get_future();
-}
-
-/** Runs a function in the wx thread. Returns false on timeout. */
-[[nodiscard]] bool runInWxThread(const std::function<void()>& f)
-{
-  return postToWxThread(f).wait_for(MAX_WAIT) == std::future_status::ready;
-}
-
 wxFrame* frameOf(CBaseGUIWindow& win) { return static_cast<wxFrame*>(win.getWxObject()); }
 
 /** To be called from the wx thread. */
