@@ -187,7 +187,7 @@ void CWindowDialog::OnClose(wxCloseEvent& event)
   catch (...)
   {
   }
-  if (!allow_close)
+  if (!allow_close && event.CanVeto())
   {
     return;  // Don't process this close event.
   }
@@ -219,10 +219,12 @@ void CWindowDialog::OnChar(wxKeyEvent& event)
     const int code = event.GetKeyCode();
     const mrptKeyModifier mod = mrpt::gui::keyEventToMrptKeyModifier(event);
 
-    auto lck = mrpt::lockHelper(m_win2D->m_mtx);
-    m_win2D->m_keyPushedCode = code;
-    m_win2D->m_keyPushedModifier = mod;
-    m_win2D->m_keyPushed = true;
+    {
+      auto lck = mrpt::lockHelper(m_win2D->m_mtx);
+      m_win2D->m_keyPushedCode = code;
+      m_win2D->m_keyPushedModifier = mod;
+      m_win2D->m_keyPushed = true;
+    }
 
     // Send the event:
     try
@@ -343,12 +345,23 @@ CDisplayWindow::~CDisplayWindow() { CBaseGUIWindow::destroyWxWindow(); }
 void CDisplayWindow::setCursorCross([[maybe_unused]] bool cursorIsCross)
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
-  const auto* win = static_cast<const CWindowDialog*>(m_hwnd.get());
-  if (!win)
+  if (!isOpen())
   {
     return;
   }
-  win->m_image->SetCursor(*(cursorIsCross ? wxCROSS_CURSOR : wxSTANDARD_CURSOR));
+
+  // wx windows can only be modified from the wx thread:
+  auto REQ = std::make_unique<WxSubsystem::TRequestToWxMainThread>();
+  REQ->source2D = this;
+  REQ->OPCODE = WxSubsystem::OpCode::RUN_USER_FUNCTION;
+  REQ->userFunction = [this, cursorIsCross]()
+  {
+    if (auto* win = static_cast<CWindowDialog*>(getWxObject()); win != nullptr)
+    {
+      win->m_image->SetCursor(*(cursorIsCross ? wxCROSS_CURSOR : wxSTANDARD_CURSOR));
+    }
+  };
+  WxSubsystem::PushPendingWxRequest(std::move(REQ));
 #endif
 }
 
@@ -358,6 +371,7 @@ void CDisplayWindow::setCursorCross([[maybe_unused]] bool cursorIsCross)
 std::optional<mrpt::img::TPixelCoord> CDisplayWindow::getLastMousePosition() const
 {
 #if MRPT_HAS_WXWIDGETS && MRPT_HAS_OPENGL
+  auto lck = mrpt::lockHelper(m_mtx);
   const auto* win = static_cast<const CWindowDialog*>(m_hwnd.get());
   if (!win)
   {
@@ -378,16 +392,16 @@ void CDisplayWindow::showImage([[maybe_unused]] const CImage& img)
 {
 #if MRPT_HAS_WXWIDGETS
   MRPT_START
+  if (!isOpen())
+  {
+    return;
+  }
 
   // Send message of new image:
-  wxImage* newImg = mrpt::gui::MRPTImage2wxImage(img);
-
-  // Send a request to destroy this object:
   auto REQ = std::make_unique<WxSubsystem::TRequestToWxMainThread>();
   REQ->source2D = this;
   REQ->OPCODE = WxSubsystem::OpCode::WIN2D_UPDATE_IMAGE;
-  REQ->voidPtr = m_hwnd.get();
-  REQ->voidPtr2 = newImg;
+  REQ->image.reset(mrpt::gui::MRPTImage2wxImage(img));
   WxSubsystem::PushPendingWxRequest(std::move(REQ));
 
   MRPT_END

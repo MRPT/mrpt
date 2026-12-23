@@ -64,7 +64,10 @@ class CBaseGUIWindow : public mrpt::system::CObservable
   /** This semaphore will be signaled when the wx window is destroyed. */
   mutable std::promise<void> m_windowDestroyed;
 
-  mutable std::mutex m_mtx;  //!< this protects access to the fields below
+  /** This protects access to the fields below. Holding it also prevents the wx
+   * thread from deleting the window in m_hwnd. It must not be locked while
+   * publishing events, since their handlers may use this window. */
+  mutable std::mutex m_mtx;
 
   /** The caption of the window */
   std::string m_caption;
@@ -150,11 +153,19 @@ class CBaseGUIWindow : public mrpt::system::CObservable
    * new key being pushed.
    * \sa waitForKey, clearKeyHitFlag
    */
-  bool keyHit() const { return m_keyPushed; }
+  bool keyHit() const
+  {
+    std::lock_guard<std::mutex> lck(m_mtx);
+    return m_keyPushed;
+  }
   /** Assure that "keyHit" will return false until the next pushed key.
    * \sa keyHit, waitForKey
    */
-  void clearKeyHitFlag() { m_keyPushed = false; }
+  void clearKeyHitFlag()
+  {
+    std::lock_guard<std::mutex> lck(m_mtx);
+    m_keyPushed = false;
+  }
   /** Returns the latest pushed key, or 0 if there is no new key stroke.
    * \param out_pushModifier If set to !=nullptr, the modifiers of the key
    * stroke will be saved here.

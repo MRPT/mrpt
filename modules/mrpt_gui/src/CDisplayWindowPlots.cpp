@@ -169,7 +169,10 @@ void CWindowDialogPlots::OnClose(wxCloseEvent& event)
   catch (...)
   {
   }
-  if (!allow_close) return;  // Don't process this close event.
+  if (!allow_close && event.CanVeto())
+  {
+    return;  // Don't process this close event.
+  }
 
   // The user object may be gone before wx deletes this window, so forget it now:
   auto* winPlots = m_winPlots;
@@ -194,10 +197,12 @@ void CWindowDialogPlots::OnChar(wxKeyEvent& event)
     const int code = event.GetKeyCode();
     const mrptKeyModifier mod = mrpt::gui::keyEventToMrptKeyModifier(event);
 
-    auto lck = mrpt::lockHelper(m_winPlots->m_mtx);
-    m_winPlots->m_keyPushedCode = code;
-    m_winPlots->m_keyPushedModifier = mod;
-    m_winPlots->m_keyPushed = true;
+    {
+      auto lck = mrpt::lockHelper(m_winPlots->m_mtx);
+      m_winPlots->m_keyPushedCode = code;
+      m_winPlots->m_keyPushedModifier = mod;
+      m_winPlots->m_keyPushed = true;
+    }
     // Send the event:
     try
     {
@@ -624,7 +629,7 @@ void CWindowDialogPlots::plotEllipse(
 }
 
 void CWindowDialogPlots::image(
-    void* theWxImage, float x0, float y0, float w, float h, const std::string& plotName)
+    const wxImage& img, float x0, float y0, float w, float h, const std::string& plotName)
 {
   mpBitmapLayer* theLayer;
 
@@ -660,11 +665,7 @@ void CWindowDialogPlots::image(
   }
 
   // Set data:
-  auto* ii = static_cast<wxImage*>(theWxImage);
-  theLayer->SetBitmap(*ii, x0, y0, w, h);
-
-  delete ii;
-  theWxImage = nullptr;
+  theLayer->SetBitmap(img, x0, y0, w, h);
 
   if (updateAtTheEnd) m_plot->Refresh();
 }
@@ -700,12 +701,23 @@ CDisplayWindowPlots::~CDisplayWindowPlots() { CBaseGUIWindow::destroyWxWindow();
 void CDisplayWindowPlots::setCursorCross([[maybe_unused]] bool cursorIsCross)
 {
 #if MRPT_HAS_WXWIDGETS
-  const auto* win = static_cast<const CWindowDialogPlots*>(m_hwnd.get());
-  if (!win)
+  if (!isOpen())
   {
     return;
   }
-  win->m_plot->SetCursor(*(cursorIsCross ? wxCROSS_CURSOR : wxSTANDARD_CURSOR));
+
+  // wx windows can only be modified from the wx thread:
+  auto REQ = std::make_unique<WxSubsystem::TRequestToWxMainThread>();
+  REQ->sourcePlots = this;
+  REQ->OPCODE = WxSubsystem::OpCode::RUN_USER_FUNCTION;
+  REQ->userFunction = [this, cursorIsCross]()
+  {
+    if (auto* win = static_cast<CWindowDialogPlots*>(getWxObject()); win != nullptr)
+    {
+      win->m_plot->SetCursor(*(cursorIsCross ? wxCROSS_CURSOR : wxSTANDARD_CURSOR));
+    }
+  };
+  WxSubsystem::PushPendingWxRequest(std::move(REQ));
 #endif
 }
 
@@ -715,6 +727,7 @@ void CDisplayWindowPlots::setCursorCross([[maybe_unused]] bool cursorIsCross)
 std::optional<mrpt::img::TPixelCoord> CDisplayWindowPlots::getLastMousePosition() const
 {
 #if MRPT_HAS_WXWIDGETS
+  auto lck = mrpt::lockHelper(m_mtx);
   const auto* win = static_cast<const CWindowDialogPlots*>(m_hwnd.get());
   if (!win)
   {
@@ -1078,8 +1091,7 @@ void CDisplayWindowPlots::image(
   REQ->OPCODE = WxSubsystem::OpCode::PLOTS_ADD_BITMAP;
 
   // 422: Add/update a bitmap: plot name =plotName, vector_x[0,1]:X/Y corner,
-  // vector_x[2,3]: X/Y widths, voidPtr2: pointer to a newly created wxImage
-  // with the bitmap.
+  // vector_x[2,3]: X/Y widths, image: the bitmap.
   REQ->plotName = plotName + holdon_post;
 
   REQ->vector_x.resize(4);
@@ -1088,7 +1100,7 @@ void CDisplayWindowPlots::image(
   REQ->vector_x[2] = x_width;
   REQ->vector_x[3] = y_height;
 
-  REQ->voidPtr2 = mrpt::gui::MRPTImage2wxImage(img);
+  REQ->image.reset(mrpt::gui::MRPTImage2wxImage(img));
 
   WxSubsystem::PushPendingWxRequest(std::move(REQ));
   MRPT_END

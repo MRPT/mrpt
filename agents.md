@@ -248,6 +248,9 @@ mrpt_add_library(
   with `-DDISABLE_WXWIDGETS=ON`.
   The wx thread is not stopped with the last window but at program exit, while
   static objects are destroyed: never destroy global data that it uses.
+  wx windows can only be modified from the wx thread: other threads must send
+  requests (`PushPendingWxRequest()`), and lock `CBaseGUIWindow::m_mtx` to read
+  from the window. Never hold it while publishing events.
 * **mrpt_hwdrivers**: several `MRPT_HAS_*` macros (`MRPT_HAS_OPENCV`,
   `MRPT_HAS_ROBOPEAK_LIDAR`, `MRPT_HAS_NIDAQMX*`, `MRPT_HAS_PGR_FLYCAPTURE2`,
   `MRPT_HAS_KINECT_CL_NUI`) are never defined in 3.x, so those paths are

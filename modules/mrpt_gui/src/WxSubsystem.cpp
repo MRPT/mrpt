@@ -27,7 +27,10 @@
 #include <mathplot/mathplot.h>
 #endif
 
-#include <queue>
+#include <algorithm>
+#include <deque>
+#include <iterator>
+#include <vector>
 
 namespace
 {
@@ -66,7 +69,7 @@ class WxSubSystemGlobalData
   int windowCount{0};
   std::mutex cs_windowCount;
 
-  std::queue<std::unique_ptr<WxSubsystem::TRequestToWxMainThread>> listPendingWxRequests;
+  std::deque<std::unique_ptr<WxSubsystem::TRequestToWxMainThread>> listPendingWxRequests;
   std::mutex cs_listPendingWxRequests;
 
  private:
@@ -280,7 +283,7 @@ std::unique_ptr<WxSubsystem::TRequestToWxMainThread> WxSubsystem::PopPendingWxRe
   }
 
   auto ret = std::move(wxd.listPendingWxRequests.front());
-  wxd.listPendingWxRequests.pop();
+  wxd.listPendingWxRequests.pop_front();
   return ret;
 }
 
@@ -298,7 +301,27 @@ void WxSubsystem::PushPendingWxRequest(std::unique_ptr<TRequestToWxMainThread>&&
 
   auto& wxd = WxSubSystemGlobalData::Instance();
   std::lock_guard<std::mutex> locker(wxd.cs_listPendingWxRequests);
-  wxd.listPendingWxRequests.emplace(std::move(data));
+  wxd.listPendingWxRequests.emplace_back(std::move(data));
+}
+
+void WxSubsystem::DiscardPendingWxRequests(const void* window)
+{
+  auto& wxd = WxSubSystemGlobalData::Instance();
+
+  // Declared before the lock to destroy the requests without it, since user
+  // functions may own any kind of object:
+  std::vector<std::unique_ptr<TRequestToWxMainThread>> discarded;
+
+  std::lock_guard<std::mutex> locker(wxd.cs_listPendingWxRequests);
+  auto& requests = wxd.listPendingWxRequests;
+
+  const auto itFirst = std::stable_partition(
+      requests.begin(), requests.end(),
+      [window](const auto& r)
+      { return r->source2D != window && r->source3D != window && r->sourcePlots != window; });
+
+  std::move(itFirst, requests.end(), std::back_inserter(discarded));
+  requests.erase(itFirst, requests.end());
 }
 
 // ---------------------------------------------------------------------------
@@ -349,28 +372,23 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
         {
           if (msg->source2D != nullptr)
           {
-            auto* wnd = static_cast<CWindowDialog*>(msg->voidPtr);
-            if (wnd == nullptr)
+            auto* wnd = static_cast<CWindowDialog*>(msg->source2D->getWxObject());
+            if (wnd == nullptr || !msg->image)
             {
               break;
             }
-            auto* img = static_cast<wxImage*>(msg->voidPtr2);
-            if (img == nullptr)
-            {
-              break;
-            }
+            const wxImage& img = *msg->image;
 
-            wnd->m_image->AssignImage(new wxBitmap(*img));
+            wnd->m_image->AssignImage(new wxBitmap(img));
 
-            if (wnd->m_image->GetSize().GetX() != img->GetWidth() &&
-                wnd->m_image->GetSize().GetY() != img->GetHeight())
+            if (wnd->m_image->GetSize().GetX() != img.GetWidth() &&
+                wnd->m_image->GetSize().GetY() != img.GetHeight())
             {
-              wnd->m_image->SetSize(img->GetWidth(), img->GetHeight());
-              wnd->m_image->SetMinSize(wxSize(img->GetWidth(), img->GetHeight()));
-              wnd->m_image->SetMaxSize(wxSize(img->GetWidth(), img->GetHeight()));
+              wnd->m_image->SetSize(img.GetWidth(), img.GetHeight());
+              wnd->m_image->SetMinSize(wxSize(img.GetWidth(), img.GetHeight()));
+              wnd->m_image->SetMaxSize(wxSize(img.GetWidth(), img.GetHeight()));
               wnd->Fit();
             }
-            delete img;
             wnd->m_image->Refresh(false);  // false: don't erase bg (avoids flicker)
             wnd->m_image->Update();
           }
@@ -423,7 +441,7 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
             auto* wnd = static_cast<CWindowDialog*>(msg->source2D->getWxObject());
             if (wnd != nullptr)
             {
-              wnd->Close();
+              wnd->Close(true /*force*/);
             }
           }
         }
@@ -507,7 +525,7 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
             auto* wnd = static_cast<C3DWindowDialog*>(msg->source3D->getWxObject());
             if (wnd != nullptr)
             {
-              wnd->Close();
+              wnd->Close(true /*force*/);
             }
           }
         }
@@ -675,10 +693,10 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
           if (msg->sourcePlots != nullptr)
           {
             auto* wnd = static_cast<CWindowDialogPlots*>(msg->sourcePlots->getWxObject());
-            if (wnd != nullptr)
+            if (wnd != nullptr && msg->image)
             {
               wnd->image(
-                  msg->voidPtr2, msg->vector_x[0], msg->vector_x[1], msg->vector_x[2],
+                  *msg->image, msg->vector_x[0], msg->vector_x[1], msg->vector_x[2],
                   msg->vector_x[3], msg->plotName);
             }
           }
@@ -718,7 +736,7 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
             auto* wnd = static_cast<CWindowDialogPlots*>(msg->sourcePlots->getWxObject());
             if (wnd != nullptr)
             {
-              wnd->Close();
+              wnd->Close(true /*force*/);
             }
           }
         }

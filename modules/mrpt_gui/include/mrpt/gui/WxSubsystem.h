@@ -21,6 +21,7 @@
 
 #include <future>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <thread>
 
@@ -87,8 +88,7 @@ enum class OpCode : std::uint16_t
   /** Create a new 2D window. caption=str, size=(x,y).
    *  voidPtr must point to a void* that will receive the new wxFrame*. */
   WIN2D_CREATE = 200,
-  /** Update the displayed image. voidPtr=CWindowDialog*, voidPtr2=wxImage* (ownership
-     transferred). */
+  /** Update the displayed image, given in the field "image". */
   WIN2D_UPDATE_IMAGE = 201,
   /** Set window position to (x,y). */
   WIN2D_SET_POS = 202,
@@ -145,7 +145,7 @@ enum class OpCode : std::uint16_t
   PLOTS_ADD_ELLIPSE = 421,
   /** Add/update a bitmap image layer.
    *  plotName=layer name, vector_x[0,1]=X/Y corner, vector_x[2,3]=W/H,
-   *  voidPtr2=newly-created wxImage* (ownership transferred). */
+   *  image=contents. */
   PLOTS_ADD_BITMAP = 422,
   /** Insert a submenu entry into the popup menu.
    *  plotName=label, x=user-defined integer ID. */
@@ -281,6 +281,9 @@ struct TRequestToWxMainThread
 
   /** Callable invoked in the GUI thread when OPCODE == RUN_USER_FUNCTION. */
   std::function<void(void)> userFunction;
+
+  /** Image parameter; meaning depends on OPCODE. */
+  std::unique_ptr<wxImage> image;
 };
 
 /** Thread-safe method to return the next pending request, or nullptr if
@@ -293,6 +296,12 @@ std::unique_ptr<TRequestToWxMainThread> PopPendingWxRequest();
  *  \a data must have been allocated with \c new (single object).
  */
 void PushPendingWxRequest(std::unique_ptr<TRequestToWxMainThread>&& data);
+
+/** Thread-safe method to remove all the pending requests of one window (a
+ * CDisplayWindow, CDisplayWindow3D or CDisplayWindowPlots), to be called before
+ * destroying it.
+ */
+void DiscardPendingWxRequests(const void* window);
 
 /** Thread-safe method to create one single instance of the main wxWidgets
  * thread: it will create the thread only if it is not running yet.
@@ -456,7 +465,7 @@ class CWindowDialogPlots : public wxFrame
       bool showName = false);
 
   /** Redirected from CDisplayWindowPlots::image */
-  void image(void* theWxImage, float x0, float y0, float w, float h, const std::string& plotName);
+  void image(const wxImage& img, float x0, float y0, float w, float h, const std::string& plotName);
 
  private:
   void OnClose(wxCloseEvent& event);

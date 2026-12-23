@@ -111,7 +111,7 @@ void CBaseGUIWindow::destroyWxWindow()
   MRPT_START
 #if MRPT_HAS_WXWIDGETS
   // Send close request:
-  if (m_hwnd.get())
+  if (isOpen())
   {
     auto REQ = std::make_unique<WxSubsystem::TRequestToWxMainThread>();
     REQ->OPCODE = static_cast<WxSubsystem::OpCode>(m_CMD_DESTROY_WIN);
@@ -142,6 +142,8 @@ void CBaseGUIWindow::destroyWxWindow()
            << "\n";
     }
   }
+  // There may be requests sent just before the user closed the window:
+  WxSubsystem::DiscardPendingWxRequests(m_winobj_voidptr);
   WxSubsystem::waitWxShutdownsIfNoWindows();
 #endif
   MRPT_END
@@ -232,6 +234,6 @@ int CBaseGUIWindow::getPushedKey(mrptKeyModifier* out_pushModifier)
   return k;
 }
 
-bool CBaseGUIWindow::isOpen() { return m_hwnd != nullptr; }
+bool CBaseGUIWindow::isOpen() { return getWxObject() != nullptr; }
 
 void CBaseGUIWindow::notifySemThreadReady() { m_threadReady.set_value(); }
