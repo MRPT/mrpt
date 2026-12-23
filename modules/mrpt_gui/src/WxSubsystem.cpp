@@ -292,6 +292,20 @@ const void* sourceOf(const WxSubsystem::TRequestToWxMainThread& r)
   }
   return r.sourcePlots;
 }
+
+/** Closes a window whose user object no longer exists. */
+template <class FRAME>
+void closeWithoutUserWindow(void* voidPtr)
+{
+  auto* frame = static_cast<FRAME*>(voidPtr);
+  // It may have been closed and deleted in the meantime:
+  if (frame == nullptr || wxTopLevelWindows.Find(frame) == nullptr)
+  {
+    return;
+  }
+  frame->forgetUserWindow();
+  frame->Close(true /*force*/);
+}
 }  // namespace
 
 std::unique_ptr<WxSubsystem::TRequestToWxMainThread> WxSubsystem::PopPendingWxRequest()
@@ -477,10 +491,9 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
               wnd->Close(true /*force*/);
             }
           }
-          else if (auto* orphan = static_cast<CWindowDialog*>(msg->voidPtr); orphan != nullptr)
+          else
           {
-            orphan->forgetUserWindow();
-            orphan->Close(true /*force*/);
+            closeWithoutUserWindow<CWindowDialog>(msg->voidPtr);
           }
         }
         break;
@@ -566,10 +579,9 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
               wnd->Close(true /*force*/);
             }
           }
-          else if (auto* orphan = static_cast<C3DWindowDialog*>(msg->voidPtr); orphan != nullptr)
+          else
           {
-            orphan->forgetUserWindow();
-            orphan->Close(true /*force*/);
+            closeWithoutUserWindow<C3DWindowDialog>(msg->voidPtr);
           }
         }
         break;
@@ -782,10 +794,9 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
               wnd->Close(true /*force*/);
             }
           }
-          else if (auto* orphan = static_cast<CWindowDialogPlots*>(msg->voidPtr); orphan != nullptr)
+          else
           {
-            orphan->forgetUserWindow();
-            orphan->Close(true /*force*/);
+            closeWithoutUserWindow<CWindowDialogPlots>(msg->voidPtr);
           }
         }
         break;

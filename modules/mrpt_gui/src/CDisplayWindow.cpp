@@ -163,6 +163,10 @@ CWindowDialog::~CWindowDialog() = default;
 
 void CWindowDialog::forgetUserWindow()
 {
+  if (m_win2D == nullptr)
+  {
+    return;  // Already done
+  }
   m_win2D = nullptr;
 
   // Decrement number of windows:

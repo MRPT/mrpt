@@ -151,6 +151,10 @@ CWindowDialogPlots::CWindowDialogPlots(
 
 void CWindowDialogPlots::forgetUserWindow()
 {
+  if (m_winPlots == nullptr)
+  {
+    return;  // Already done
+  }
   m_winPlots = nullptr;
 
   // Decrement number of windows:

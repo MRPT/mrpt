@@ -327,6 +327,10 @@ C3DWindowDialog::C3DWindowDialog(
 
 void C3DWindowDialog::forgetUserWindow()
 {
+  if (m_win3D == nullptr)
+  {
+    return;  // Already done
+  }
   m_win3D = nullptr;
 #if MRPT_HAS_OPENGL
   m_canvas->m_win3D = nullptr;

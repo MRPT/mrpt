@@ -57,6 +57,28 @@ bool hasCrossCursor(const wxFrame& frame)
   return false;
 }
 
+/** wx deletes closed windows later on, when idle. Returns false on timeout. */
+[[nodiscard]] bool waitUntilDeleted(const wxFrame* frame)
+{
+  bool exists = true;
+  for (int i = 0; i < 100 && exists; i++)
+  {
+    if (!runInWxThread([&]() { exists = wxTopLevelWindows.Find(frame) != nullptr; }))
+    {
+      return false;
+    }
+    std::this_thread::sleep_for(20ms);
+  }
+  return !exists;
+}
+
+/** To be called from the wx thread. */
+int countWindows()
+{
+  WxSubsystem::CWXMainFrame::notifyWindowCreation();
+  return WxSubsystem::CWXMainFrame::notifyWindowDestruction();
+}
+
 /** Uses the window from its own key events. */
 class KeyObserver : public mrpt::system::CObserver
 {
@@ -256,16 +278,47 @@ TYPED_TEST(WindowThreads, windows_are_closed_even_if_the_wx_thread_is_late)
   objectDestroyed.set_value();
   busy.wait();
 
-  // wx deletes closed windows later on, when idle:
-  bool exists = true;
-  for (int i = 0; i < 100 && exists; i++)
-  {
-    ASSERT_TRUE(runInWxThread([&]() { exists = wxTopLevelWindows.Find(frame) != nullptr; }));
-    std::this_thread::sleep_for(20ms);
-  }
-  EXPECT_FALSE(exists);
+  EXPECT_TRUE(waitUntilDeleted(frame));
 }
 #endif
+
+TYPED_TEST(WindowThreads, late_close_requests_are_ignored_if_already_closed)
+{
+  SKIP_IF_NO_GUI();
+
+  TypeParam win("unit test closed twice", 200, 150);
+  wxFrame* frame = frameOf(win);
+
+  const auto sendCloseRequest = [ptr = win.getWxObject()]()
+  {
+    auto req = std::make_unique<WxSubsystem::TRequestToWxMainThread>();
+    req->OPCODE = std::is_same_v<TypeParam, CDisplayWindow> ? WxSubsystem::OpCode::WIN2D_DESTROY
+                  : std::is_same_v<TypeParam, CDisplayWindow3D>
+                      ? WxSubsystem::OpCode::WIN3D_DESTROY
+                      : WxSubsystem::OpCode::PLOTS_DESTROY;
+    req->voidPtr = ptr;
+    WxSubsystem::PushPendingWxRequest(std::move(req));
+  };
+
+  // Closed, but not deleted yet:
+  int numBefore = 0;
+  ASSERT_TRUE(runInWxThread(
+      [&]()
+      {
+        numBefore = countWindows();
+        frame->Close();
+        sendCloseRequest();
+      }));
+  int numAfter = 0;
+  ASSERT_TRUE(runInWxThread([&]() { numAfter = countWindows(); }));
+  EXPECT_EQ(numAfter, numBefore - 1);
+
+  // Already deleted:
+  ASSERT_TRUE(waitUntilDeleted(frame));
+  sendCloseRequest();
+  ASSERT_TRUE(runInWxThread([&]() { numAfter = countWindows(); }));
+  EXPECT_EQ(numAfter, numBefore - 1);
+}
 
 TYPED_TEST(WindowThreads, closed_windows_can_still_be_used)
 {
