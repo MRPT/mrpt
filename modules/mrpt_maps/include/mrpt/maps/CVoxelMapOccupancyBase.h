@@ -250,8 +250,11 @@ class CVoxelMapOccupancyBase :
   void updateCell_fast_occupied(
       const Bonxai::CoordT& coord, const occupancy_t logodd_obs, const occupancy_t thres)
   {
+    markAsChanged();
     if (voxel_node_t* cell = base_t::m_impl->accessor.value(coord, true /*create*/); cell)
+    {
       updateCell_fast_occupied(cell, logodd_obs, thres);
+    }
   }
 
   /** Performs Bayesian fusion of a new observation of a cell.
@@ -290,8 +293,11 @@ class CVoxelMapOccupancyBase :
   void updateCell_fast_free(
       const Bonxai::CoordT& coord, const occupancy_t logodd_obs, const occupancy_t thres)
   {
+    markAsChanged();
     if (voxel_node_t* cell = base_t::m_impl->accessor.value(coord, true /*create*/); cell)
+    {
       updateCell_fast_free(cell, logodd_obs, thres);
+    }
   }
 
   /** Lookup tables for log-odds */

@@ -317,6 +317,26 @@ TEST(CVoxelMap, FirstOccupiedVoxelsFromSeveralThreads)
 }
 
 // =========================================================================
+//  The cached point cloud follows all the kinds of updates
+// =========================================================================
+
+TEST(CVoxelMap, UpdatesByCellCoordinatesChangeOccupiedVoxels)
+{
+  CVoxelMap m(0.1);
+  m.updateVoxel(0.05, 0.05, 0.05, true);
+  EXPECT_EQ(m.getOccupiedVoxels()->size(), 1U);
+
+  const auto logoddHit = CVoxelMap::p2l(0.9f);
+  const auto minLogodd = CVoxelMap::p2l(0.05f);
+  m.updateCell_fast_occupied({5, 0, 0}, logoddHit, minLogodd);
+  EXPECT_EQ(m.getOccupiedVoxels()->size(), 2U);
+
+  const auto maxLogodd = CVoxelMap::p2l(0.95f);
+  m.updateCell_fast_free({0, 0, 0}, logoddHit, maxLogodd);
+  EXPECT_EQ(m.getOccupiedVoxels()->size(), 1U);
+}
+
+// =========================================================================
 //  clear
 // =========================================================================
 
