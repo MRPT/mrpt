@@ -1034,6 +1034,7 @@ class KDTreeCapable
     m_kdtree3d_data.m_num_points = N;
     m_kdtree3d_data.m_dim = 3;
     m_kdtree3d_data.index = std::move(newIndex);
+    m_kdtree3d_data.isBuilt = N != 0;
     m_kdtree_is_uptodate = true;
 #else
     THROW_EXCEPTION("kdtree_load_index_3D() requires nanoflann >= v1.5.0.");
@@ -1104,6 +1105,7 @@ class KDTreeCapable
     m_kdtree2d_data.m_num_points = N;
     m_kdtree2d_data.m_dim = 2;
     m_kdtree2d_data.index = std::move(newIndex);
+    m_kdtree2d_data.isBuilt = N != 0;
     m_kdtree_is_uptodate = true;
 #else
     THROW_EXCEPTION("kdtree_load_index_2D() requires nanoflann >= v1.5.0.");
@@ -1180,12 +1182,20 @@ class KDTreeCapable
     }
 
     /** Free memory (if allocated)  */
-    void clear() noexcept { index.reset(); }
+    void clear() noexcept
+    {
+      isBuilt = false;
+      index.reset();
+    }
     using kdtree_index_t =
         nanoflann::KDTreeSingleIndexAdaptor<metric_t, Derived, _DIM, std::size_t /*index*/>;
 
     /** nullptr or the up-to-date index */
     std::unique_ptr<kdtree_index_t> index;
+
+    /** Set once `index` is complete: only then it can be used without locking the mutex. The
+     * index for the other dimensionality may be in use already while this one is built. */
+    std::atomic_bool isBuilt{false};
 
     /** Dimensionality. typ: 2,3 */
     size_t m_dim = _DIM;
@@ -1217,7 +1227,7 @@ class KDTreeCapable
   /// asking the child class for the data points.
   void rebuild_kdTree_2D() const
   {
-    if (m_kdtree_is_uptodate && m_kdtree2d_data.index)
+    if (m_kdtree_is_uptodate && m_kdtree2d_data.isBuilt)
     {
       return;
     }
@@ -1231,7 +1241,7 @@ class KDTreeCapable
       m_kdtree3d_data.clear();
     }
 
-    if (!m_kdtree2d_data.index)
+    if (!m_kdtree2d_data.isBuilt)
     {
       // Erase previous tree:
       m_kdtree2d_data.clear();
@@ -1245,6 +1255,7 @@ class KDTreeCapable
             2, derived(),
             nanoflann::KDTreeSingleIndexAdaptorParams(kdtree_search_params.leaf_max_size));
         m_kdtree2d_data.index->buildIndex();
+        m_kdtree2d_data.isBuilt = true;
       }
       m_kdtree_is_uptodate = true;
     }
@@ -1254,7 +1265,7 @@ class KDTreeCapable
   /// asking the child class for the data points.
   void rebuild_kdTree_3D() const
   {
-    if (m_kdtree_is_uptodate && m_kdtree3d_data.index)
+    if (m_kdtree_is_uptodate && m_kdtree3d_data.isBuilt)
     {
       return;
     }
@@ -1268,7 +1279,7 @@ class KDTreeCapable
       m_kdtree3d_data.clear();
     }
 
-    if (!m_kdtree3d_data.index)
+    if (!m_kdtree3d_data.isBuilt)
     {
       // Erase previous tree:
       m_kdtree3d_data.clear();
@@ -1282,6 +1293,7 @@ class KDTreeCapable
             3, derived(),
             nanoflann::KDTreeSingleIndexAdaptorParams(kdtree_search_params.leaf_max_size));
         m_kdtree3d_data.index->buildIndex();
+        m_kdtree3d_data.isBuilt = true;
       }
       m_kdtree_is_uptodate = true;
     }
