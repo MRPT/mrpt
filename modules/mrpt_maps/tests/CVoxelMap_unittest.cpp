@@ -26,8 +26,11 @@
 #include <mrpt/viz/COctoMapVoxels.h>
 
 #include <algorithm>
+#include <atomic>
 #include <limits>
 #include <sstream>
+#include <thread>
+#include <vector>
 
 using mrpt::maps::CVoxelMap;
 using mrpt::maps::CVoxelMapRGB;
@@ -50,6 +53,32 @@ mrpt::obs::CObservation3DRangeScan makeRangeImageScan()
   o.rangeImage.fill(2000);  // 2000 * rangeUnits = 2.0 m depth
   o.sensorPose = mrpt::poses::CPose3D::Identity();
   return o;
+}
+
+/** Runs the same function in several threads at once */
+template <typename FUNCTION>
+void runInSeveralThreads(const FUNCTION& f)
+{
+  constexpr int numThreads = 4;
+  std::atomic_int numReady{0};
+  std::vector<std::thread> threads;
+  for (int i = 0; i < numThreads; i++)
+  {
+    threads.emplace_back(
+        [&]()
+        {
+          numReady++;
+          while (numReady < numThreads)
+          {
+            std::this_thread::yield();
+          }
+          f();
+        });
+  }
+  for (auto& t : threads)
+  {
+    t.join();
+  }
 }
 }  // namespace
 
@@ -214,8 +243,95 @@ TEST(CVoxelMap, GetOccupiedVoxels)
 }
 
 // =========================================================================
+//  Queries do not interfere with updates, nor with other queries
+// =========================================================================
+
+TEST(CVoxelMap, UpdateNextToAnUnknownVoxelJustQueried)
+{
+  CVoxelMap m(0.1);
+
+  double prob = 0.0;
+  EXPECT_FALSE(m.getPointOccupancy(1.05, 1.05, 1.05, prob));
+
+  m.updateVoxel(1.05, 1.05, 1.05, true);
+  EXPECT_TRUE(m.getPointOccupancy(1.05, 1.05, 1.05, prob));
+  EXPECT_GT(prob, 0.5);
+}
+
+TEST(CVoxelMap, OccupancyQueriesFromSeveralThreads)
+{
+  // Occupied and free voxels, in alternate blocks:
+  constexpr int numBlocks = 50;
+  constexpr double blockSize = 0.8;
+  CVoxelMap m(0.1);
+  for (int i = 0; i < numBlocks; i++)
+  {
+    m.updateVoxel(blockSize * i + 0.05, 0.05, 0.05, i % 2 == 0);
+  }
+
+  std::atomic_int numWrong{0};
+  runInSeveralThreads(
+      [&]()
+      {
+        for (int k = 0; k < 20000; k++)
+        {
+          const int i = k % numBlocks;
+          double prob = 0.0;
+          const bool found = m.getPointOccupancy(blockSize * i + 0.05, 0.05, 0.05, prob);
+          if (!found || (prob > 0.5) != (i % 2 == 0))
+          {
+            numWrong++;
+          }
+        }
+      });
+  EXPECT_EQ(numWrong, 0);
+}
+
+// The point cloud and the bounding box are computed by the first query:
+TEST(CVoxelMap, FirstOccupiedVoxelsFromSeveralThreads)
+{
+  constexpr int numVoxels = 2000;
+  for (int round = 0; round < 50; round++)
+  {
+    CVoxelMap m(0.1);
+    for (int i = 0; i < numVoxels; i++)
+    {
+      m.updateVoxel(0.1 * i + 0.05, 0.05, 0.05, true);
+    }
+
+    std::atomic_int numWrong{0};
+    runInSeveralThreads(
+        [&]()
+        {
+          const mrpt::maps::CSimplePointsMap::ConstPtr occupied =
+              static_cast<const CVoxelMap&>(m).getOccupiedVoxels();
+          const auto bb = m.boundingBox();
+          if (occupied->size() != static_cast<size_t>(numVoxels) ||
+              std::abs(bb.max.x - bb.min.x - 0.1f * (numVoxels - 1)) > 1e-2f)
+          {
+            numWrong++;
+          }
+        });
+    ASSERT_EQ(numWrong, 0) << "round=" << round;
+  }
+}
+
+// =========================================================================
 //  clear
 // =========================================================================
+
+TEST(CVoxelMap, UpdateAfterClear)
+{
+  CVoxelMap m(0.1);
+  m.updateVoxel(0.05, 0.05, 0.05, true);
+  m.clear();
+  m.updateVoxel(0.05, 0.05, 0.05, false);
+
+  EXPECT_FALSE(m.isEmpty());
+  double prob = 0.0;
+  EXPECT_TRUE(m.getPointOccupancy(0.05, 0.05, 0.05, prob));
+  EXPECT_LT(prob, 0.5);
+}
 
 TEST(CVoxelMap, Clear)
 {
