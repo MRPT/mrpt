@@ -2,6 +2,11 @@
 Changelog for package mrpt_imgui
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* package.xml: declare all the MRPT packages used directly (`#1554 <https://github.com/MRPT/mrpt/issues/1554>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

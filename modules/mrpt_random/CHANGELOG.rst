@@ -2,6 +2,11 @@
 Changelog for package mrpt_random
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* MT19937 and CRandomGenerator can be seeded from a key of any length (`#1537 <https://github.com/MRPT/mrpt/issues/1537>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 
