@@ -33,6 +33,7 @@
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -1227,6 +1228,169 @@ TEST(CSimplePointsMapTests, insertAnotherMapAppliesPoseTransform)
   EXPECT_NEAR(z, demo9_zs[0], 1e-5f);
 }
 
+namespace
+{
+/** Some points, with NaN coordinates and points at the origin in between, also at both ends */
+CGenericPointsMap mapWithHolesAndAllFieldTypes(size_t n)
+{
+  CGenericPointsMap m;
+  m.registerField_float("normal_x");
+  m.registerField_float("normal_y");
+  m.registerField_float("normal_z");
+  m.registerField_float("intensity");
+  m.registerField_double("stamp");
+  m.registerField_uint16("ring");
+  m.registerField_uint8("tag");
+  m.registerField_uint32("color");
+
+  for (size_t i = 0; i < n; i++)
+  {
+    const auto v = static_cast<float>(i);
+    if (i == 0 || i % 7 == 3 || i % 7 == 4)
+    {
+      m.insertPointFast(std::numeric_limits<float>::quiet_NaN(), v, v);
+    }
+    else if (i + 1 == n || i % 5 == 2)
+    {
+      m.insertPointFast(0, 0, 0);
+    }
+    else
+    {
+      m.insertPointFast(0.37f * v, -0.11f * v, 5.0f - v);
+    }
+    m.insertPointField_float("normal_x", std::cos(v));
+    m.insertPointField_float("normal_y", std::sin(v));
+    m.insertPointField_float("normal_z", 0.5f);
+    m.insertPointField_float("intensity", 2.0f * v);
+    m.insertPointField_double("stamp", 1e-3 * static_cast<double>(i));
+    m.insertPointField_uint16("ring", static_cast<uint16_t>(i % 16));
+    m.insertPointField_uint8("tag", static_cast<uint8_t>(i));
+    m.insertPointField_uint32("color", static_cast<uint32_t>(1000000 + i));
+  }
+  return m;
+}
+
+/** insertAnotherMap(), point by point */
+void insertOneByOne(
+    CGenericPointsMap& dst, const CPointsMap& src, const CPose3D& pose, bool skipPointsAtZero)
+{
+  dst.registerPointFieldsFrom(src);
+  const auto ctx = dst.prepareForInsertPointsFrom(src);
+  const auto R = pose.getRotationMatrix();
+  for (size_t i = 0; i < src.size(); i++)
+  {
+    mrpt::math::TPoint3Df pt;
+    src.getPointFast(i, pt.x, pt.y, pt.z);
+    if (std::isnan(pt.x) || (skipPointsAtZero && pt == mrpt::math::TPoint3Df(0, 0, 0)))
+    {
+      continue;
+    }
+    dst.insertPointFrom(i, ctx);
+    const size_t k = dst.size() - 1;
+    if (pose == CPose3D::Identity())
+    {
+      continue;
+    }
+    const auto g = pose.composePoint(mrpt::math::TPoint3D(pt)).cast<float>();
+    dst.setPointFast(k, g.x, g.y, g.z);
+
+    const double nx = dst.getPointField_float(k, "normal_x");
+    const double ny = dst.getPointField_float(k, "normal_y");
+    const double nz = dst.getPointField_float(k, "normal_z");
+    int row = 0;
+    for (const char* name : {"normal_x", "normal_y", "normal_z"})
+    {
+      dst.setPointField_float(
+          k, name, static_cast<float>(R(row, 0) * nx + R(row, 1) * ny + R(row, 2) * nz));
+      row++;
+    }
+  }
+}
+
+void expectSamePoints(const CGenericPointsMap& a, const CGenericPointsMap& b)
+{
+  ASSERT_EQ(a.size(), b.size());
+  EXPECT_EQ(a.getPointsBufferRef_x(), b.getPointsBufferRef_x());
+  EXPECT_EQ(a.getPointsBufferRef_y(), b.getPointsBufferRef_y());
+  EXPECT_EQ(a.getPointsBufferRef_z(), b.getPointsBufferRef_z());
+
+  const auto compare = [](const auto& names, const auto& bufferA, const auto& bufferB)
+  {
+    for (const auto& name : names)
+    {
+      const auto* fa = bufferA(name);
+      const auto* fb = bufferB(name);
+      ASSERT_TRUE(fa && fb) << name;
+      EXPECT_EQ(*fa, *fb) << name;
+    }
+  };
+  EXPECT_EQ(a.getPointFieldNames_float(), b.getPointFieldNames_float());
+  compare(
+      a.getPointFieldNames_float_except_xyz(),
+      [&](const auto& n) { return a.getPointsBufferRef_float_field(n); },
+      [&](const auto& n) { return b.getPointsBufferRef_float_field(n); });
+  compare(
+      a.getPointFieldNames_double(),
+      [&](const auto& n) { return a.getPointsBufferRef_double_field(n); },
+      [&](const auto& n) { return b.getPointsBufferRef_double_field(n); });
+  compare(
+      a.getPointFieldNames_uint16(),
+      [&](const auto& n) { return a.getPointsBufferRef_uint16_field(n); },
+      [&](const auto& n) { return b.getPointsBufferRef_uint16_field(n); });
+  compare(
+      a.getPointFieldNames_uint8(),
+      [&](const auto& n) { return a.getPointsBufferRef_uint8_field(n); },
+      [&](const auto& n) { return b.getPointsBufferRef_uint8_field(n); });
+  compare(
+      a.getPointFieldNames_uint32(),
+      [&](const auto& n) { return a.getPointsBufferRef_uint32_field(n); },
+      [&](const auto& n) { return b.getPointsBufferRef_uint32_field(n); });
+}
+}  // namespace
+
+TEST(CGenericPointsMapTests, insertAnotherMapSameAsPointByPoint)
+{
+  for (const size_t n : {0, 1, 2, 100})
+  {
+    const auto src = mapWithHolesAndAllFieldTypes(n);
+    for (const auto& pose : {CPose3D(), CPose3D(1.0, -2.0, 0.5, 0.3, -0.2, 0.1)})
+    {
+      for (const bool skipPointsAtZero : {false, true})
+      {
+        // The first map has a field that the source lacks, and lacks others:
+        CGenericPointsMap a;
+        a.registerField_float("curvature");
+        a.registerField_uint16("ring");
+        a.insertPointFast(1, 2, 3);
+        a.insertPointField_float("curvature", 4.0f);
+        a.insertPointField_uint16("ring", 5);
+        CGenericPointsMap b = a;
+
+        a.insertAnotherMap(&src, pose, skipPointsAtZero);
+        insertOneByOne(b, src, pose, skipPointsAtZero);
+        expectSamePoints(a, b);
+      }
+    }
+  }
+}
+
+TEST(CGenericPointsMapTests, insertAnotherMapFromItself)
+{
+  const auto original = mapWithHolesAndAllFieldTypes(50);
+
+  CGenericPointsMap a;
+  a.insertAnotherMap(&original, CPose3D::Identity(), true);
+  const CGenericPointsMap valid = a;
+  CGenericPointsMap b = a;
+
+  const CPose3D pose(1.0, -2.0, 0.5, 0.3, -0.2, 0.1);
+  a.insertAnotherMap(&a, pose);
+  b.insertAnotherMap(&valid, pose);
+
+  EXPECT_EQ(a.size(), 2 * valid.size());
+  expectSamePoints(a, b);
+}
+
 TEST(CSimplePointsMapTests, fuseWithMergesCloseAndAddsNewPoints)
 {
   CSimplePointsMap mapA;
@@ -1557,6 +1721,50 @@ TEST(CGenericPointsMapTests, reserveAppliesGrowthFactor)
   pnt.reserve(cap1 + 1);
   const size_t cap2 = pnt.getPointsBufferRef_x().capacity();
   EXPECT_GE(cap2, cap1 * 2);
+}
+
+TEST(CGenericPointsMapTests, fieldsKeepTheCapacityOfTheCoordinates)
+{
+  const auto src = mapWithHolesAndAllFieldTypes(100);
+
+  // Fields registered after reserving room for many points: none of the buffers may be
+  // reallocated until there are that many.
+  CGenericPointsMap pnt;
+  pnt.reserve(10000);
+  pnt.insertAnotherMap(&src, CPose3D::Identity());
+
+  const auto* x = pnt.getPointsBufferRef_x().data();
+  const auto* intensity = pnt.getPointsBufferRef_float_field("intensity")->data();
+  const auto* stamp = pnt.getPointsBufferRef_double_field("stamp")->data();
+  const auto* ring = pnt.getPointsBufferRef_uint16_field("ring")->data();
+  const auto* tag = pnt.getPointsBufferRef_uint8_field("tag")->data();
+  const auto* color = pnt.getPointsBufferRef_uint32_field("color")->data();
+
+  while (pnt.size() + src.size() <= 10000)
+  {
+    pnt.insertAnotherMap(&src, CPose3D::Identity());
+  }
+  EXPECT_EQ(x, pnt.getPointsBufferRef_x().data());
+  EXPECT_EQ(intensity, pnt.getPointsBufferRef_float_field("intensity")->data());
+  EXPECT_EQ(stamp, pnt.getPointsBufferRef_double_field("stamp")->data());
+  EXPECT_EQ(ring, pnt.getPointsBufferRef_uint16_field("ring")->data());
+  EXPECT_EQ(tag, pnt.getPointsBufferRef_uint8_field("tag")->data());
+  EXPECT_EQ(color, pnt.getPointsBufferRef_uint32_field("color")->data());
+}
+
+TEST(CGenericPointsMapTests, reserveGrowsEachFieldByItsOwnCapacity)
+{
+  CGenericPointsMap pnt;
+  pnt.reserve(10000);
+  pnt.registerField_float("intensity");
+  pnt.getPointsBufferRef_float_field("intensity")->shrink_to_fit();
+
+  pnt.reserveField_float("intensity", 100);
+  const size_t cap1 = pnt.getPointsBufferRef_float_field("intensity")->capacity();
+
+  // The coordinates have room already, but this field has not:
+  pnt.reserve(cap1 + 1);
+  EXPECT_GE(pnt.getPointsBufferRef_float_field("intensity")->capacity(), cap1 * 2);
 }
 
 TEST(CGenericPointsMapTests, resizeAppliesGrowthFactor)

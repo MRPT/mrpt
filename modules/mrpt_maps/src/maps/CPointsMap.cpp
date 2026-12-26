@@ -41,7 +41,9 @@
 #include <mrpt/viz/CSetOfObjects.h>
 
 #include <Eigen/Dense>
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 
@@ -1553,23 +1555,25 @@ void CPointsMap::PLY_export_get_vertex(
 
 namespace
 {
-/** Appends the elements [first, last) of each source field to its destination, or zeros if the
- * source lacks that field. */
+/** Appends the elements [first, last) of `src` to `dst`, or zeros if there is no `src`. Both may be
+ * the same buffer. */
+template <typename VECTOR>
+void appendRange(VECTOR& dst, const VECTOR* src, size_t first, size_t last)
+{
+  const size_t n = dst.size();
+  dst.resize(n + (last - first), 0);
+  if (src)
+  {
+    std::copy(src->data() + first, src->data() + last, dst.data() + n);
+  }
+}
+
 template <typename FIELDS>
 void appendFieldRange(const FIELDS& fields, size_t first, size_t last)
 {
   for (const auto& f : fields)
   {
-    if (f.src_buf)
-    {
-      f.dst_buf->insert(
-          f.dst_buf->end(), f.src_buf->begin() + static_cast<std::ptrdiff_t>(first),
-          f.src_buf->begin() + static_cast<std::ptrdiff_t>(last));
-    }
-    else
-    {
-      f.dst_buf->resize(f.dst_buf->size() + (last - first), 0);
-    }
+    appendRange(*f.dst_buf, f.src_buf, first, last);
   }
 }
 }  // namespace
@@ -1642,11 +1646,9 @@ void CPointsMap::insertAnotherMap(
       last++;
     }
 
-    const auto f = static_cast<std::ptrdiff_t>(first);
-    const auto l = static_cast<std::ptrdiff_t>(last);
-    m_x.insert(m_x.end(), xs.begin() + f, xs.begin() + l);
-    m_y.insert(m_y.end(), ys.begin() + f, ys.begin() + l);
-    m_z.insert(m_z.end(), zs.begin() + f, zs.begin() + l);
+    appendRange(m_x, &xs, first, last);
+    appendRange(m_y, &ys, first, last);
+    appendRange(m_z, &zs, first, last);
     appendFieldRange(ctx.float_fields, first, last);
     appendFieldRange(ctx.double_fields, first, last);
     appendFieldRange(ctx.uint16_fields, first, last);
