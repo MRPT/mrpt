@@ -1563,16 +1563,26 @@ void CPointsMap::PLY_export_get_vertex(
 
 namespace
 {
-/** Appends the elements [first, last) of `src` to `dst`, or zeros if there is no `src`. Both may be
- * the same buffer. */
+/** Appends the elements of `src` in the given runs [first, last) to `dst`, or zeros if there is no
+ * `src`. Both may be the same buffer.
+ * \param count The number of elements in all the runs */
 template <typename VECTOR>
-void appendRange(VECTOR& dst, const VECTOR* src, size_t first, size_t last)
+void appendRuns(
+    VECTOR& dst,
+    const VECTOR* src,
+    const std::vector<std::pair<size_t, size_t>>& runs,
+    size_t count)
 {
   const size_t n = dst.size();
-  dst.resize(n + (last - first), 0);
+  dst.resize(n + count, 0);
   if (src)
   {
-    std::copy(src->data() + first, src->data() + last, dst.data() + n);
+    const auto* in = src->data();
+    auto* out = dst.data() + n;
+    for (const auto& [first, last] : runs)
+    {
+      out = std::copy(in + first, in + last, out);
+    }
   }
 }
 
@@ -1695,15 +1705,12 @@ void CPointsMap::insertAnotherMap(
       numValid += i - first;
     }
 
-    // Copying each run at once only pays off if they are long enough:
-    constexpr size_t minMeanRunLength = 12;
+    // Copying each run at once only pays off if they are long enough. In any case, all the points
+    // of the block are copied for one buffer before going to the next one:
+    constexpr size_t minMeanRunLength = 8;
     if (numValid >= minMeanRunLength * runs.size())
     {
-      for (const auto& run : runs)
-      {
-        forEachBuffer([&run](auto& dst, const auto* src)
-                      { appendRange(dst, src, run.first, run.second); });
-      }
+      forEachBuffer([&](auto& dst, const auto* src) { appendRuns(dst, src, runs, numValid); });
       continue;
     }
     indices.clear();
