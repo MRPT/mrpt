@@ -258,6 +258,9 @@ bool CVoxelMapRGB::internal_insertObservation(
   // Remove distant voxel option?
   if (insertionOptions.remove_voxels_farther_than > 0)
   {
+    // Even if the observation turns out to have no points:
+    markAsChanged();
+
     mrpt::math::TPoint3D sensorPt;
     const mrpt::poses::CPose3D localSensorPose = obs.getSensorPose();
     if (robotPose)

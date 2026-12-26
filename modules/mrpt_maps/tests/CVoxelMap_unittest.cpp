@@ -353,6 +353,16 @@ TEST(CVoxelMap, UpdateAfterClear)
   EXPECT_LT(prob, 0.5);
 }
 
+TEST(CVoxelMap, ClearKeepsTheParametersOfTheGrid)
+{
+  CVoxelMap m(0.2, 3, 2);
+  m.updateVoxel(0.05, 0.05, 0.05, true);
+  m.clear();
+  EXPECT_EQ(m.grid().resolution, 0.2);
+  EXPECT_EQ(m.grid().INNER_BITS, 3U);
+  EXPECT_EQ(m.grid().LEAF_BITS, 2U);
+}
+
 TEST(CVoxelMap, Clear)
 {
   CVoxelMap m(0.1);
@@ -930,6 +940,21 @@ TEST(CVoxelMapRGB, RemoveVoxelsFartherThanResetsFarVoxels)
   double probAfter = 0;
   ASSERT_TRUE(m.getPointOccupancy(5.0, 0.0, 0.0, probAfter));
   EXPECT_NEAR(probAfter, 0.5, 1e-3);
+}
+
+// Also if the observation has no points, the cached point cloud must follow the removed voxels:
+TEST(CVoxelMapRGB, RemoveVoxelsFartherThanWithoutNewPoints)
+{
+  CVoxelMapRGB m(0.1);
+  m.insertionOptions.remove_voxels_farther_than = 0.5;
+  m.updateVoxel(5.0, 0.0, 0.0, true);
+  EXPECT_EQ(m.getOccupiedVoxels()->size(), 1U);
+
+  mrpt::obs::CObservation3DRangeScan noPoints;
+  noPoints.hasPoints3D = false;
+  noPoints.hasRangeImage = false;
+  EXPECT_FALSE(m.insertObservation(noPoints));
+  EXPECT_EQ(m.getOccupiedVoxels()->size(), 0U);
 }
 
 TEST(CVoxelMapRGB, InsertGenericObservationAsEndPoints)
