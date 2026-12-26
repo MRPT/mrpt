@@ -1136,15 +1136,20 @@ TEST(CSimplePointsMapTests, pointsAddedAfterBoundingBoxOfEmptyMap)
   }
 }
 
+namespace
+{
+/** As those that nanoflann asks for */
+struct Interval
+{
+  float low = 0;
+  float high = 0;
+};
+}  // namespace
+
 // The k-d trees must not depend on a bounding box that was asked for before adding points without
 // telling it: with a wrong box they are other trees, and building them may even crash.
 TEST(CSimplePointsMapTests, kdTreeDoesNotUseAnOutdatedBoundingBox)
 {
-  struct Interval
-  {
-    float low = 0;
-    float high = 0;
-  };
   constexpr size_t numPoints = 500;
 
   for (const size_t numBefore : {0, 3, 20})
@@ -1161,18 +1166,16 @@ TEST(CSimplePointsMapTests, kdTreeDoesNotUseAnOutdatedBoundingBox)
       pts.insertPointFast(1.0f + k, 2.0f + static_cast<float>((37 * i) % numPoints), -5.0f - k);
     }
 
-    // If the map gives a box to build the trees with, it must be the right one:
+    // The box that the trees are built with:
     std::array<Interval, 3> box;
-    if (pts.kdtree_get_bbox(box))
-    {
-      const auto maxCoord = static_cast<float>(numPoints);
-      EXPECT_EQ(box[0].low, 1.0f) << "numBefore=" << numBefore;
-      EXPECT_EQ(box[0].high, maxCoord) << "numBefore=" << numBefore;
-      EXPECT_EQ(box[1].low, 2.0f) << "numBefore=" << numBefore;
-      EXPECT_EQ(box[1].high, maxCoord + 1.0f) << "numBefore=" << numBefore;
-      EXPECT_EQ(box[2].low, -maxCoord - 4.0f) << "numBefore=" << numBefore;
-      EXPECT_EQ(box[2].high, -5.0f) << "numBefore=" << numBefore;
-    }
+    ASSERT_TRUE(pts.kdtree_get_bbox(box));
+    const auto maxCoord = static_cast<float>(numPoints);
+    EXPECT_EQ(box[0].low, 1.0f) << "numBefore=" << numBefore;
+    EXPECT_EQ(box[0].high, maxCoord) << "numBefore=" << numBefore;
+    EXPECT_EQ(box[1].low, 2.0f) << "numBefore=" << numBefore;
+    EXPECT_EQ(box[1].high, maxCoord + 1.0f) << "numBefore=" << numBefore;
+    EXPECT_EQ(box[2].low, -maxCoord - 4.0f) << "numBefore=" << numBefore;
+    EXPECT_EQ(box[2].high, -5.0f) << "numBefore=" << numBefore;
 
     float distSqr = 0;
     EXPECT_EQ(pts.kdTreeClosestPoint3D(101.0f, 202.0f, -105.0f, distSqr), 100U);
@@ -1180,6 +1183,62 @@ TEST(CSimplePointsMapTests, kdTreeDoesNotUseAnOutdatedBoundingBox)
     EXPECT_EQ(pts.kdTreeClosestPoint2D(101.0f, 202.0f, distSqr), 100U);
     EXPECT_EQ(distSqr, 0.0f);
   }
+}
+
+// The box that the k-d trees are built with is that of the valid coordinates, and always finite.
+// The searches cannot be tested with NaN: whether they work depends on the version of nanoflann.
+TEST(CSimplePointsMapTests, kdTreeBoundingBoxIgnoresNaN)
+{
+  constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+  const auto getBoxes = [](const CSimplePointsMap& pts)
+  {
+    std::array<Interval, 3> box3D;
+    EXPECT_TRUE(pts.kdtree_get_bbox(box3D));
+    std::array<Interval, 2> box2D;
+    EXPECT_TRUE(pts.kdtree_get_bbox(box2D));
+    for (size_t d = 0; d < box2D.size(); d++)
+    {
+      EXPECT_EQ(box2D[d].low, box3D[d].low);
+      EXPECT_EQ(box2D[d].high, box3D[d].high);
+    }
+    return box3D;
+  };
+
+  // Clouds from sensors may start with an invalid point. Also one in the middle and at the end:
+  for (const size_t numPoints : {1000, 20000})
+  {
+    for (const size_t invalid : {size_t(0), numPoints / 2, numPoints - 1})
+    {
+      CSimplePointsMap pts;
+      for (size_t i = 0; i < numPoints; i++)
+      {
+        const auto k = static_cast<float>(i);
+        const bool isValid = i != invalid;
+        pts.insertPoint(isValid ? k + 1.0f : nan, isValid ? -k : nan, isValid ? 0.5f : nan);
+      }
+      const auto box = getBoxes(pts);
+      const auto n = static_cast<float>(numPoints);
+      EXPECT_EQ(box[0].low, invalid == 0 ? 2.0f : 1.0f);
+      EXPECT_EQ(box[0].high, invalid + 1 == numPoints ? n - 1.0f : n);
+      EXPECT_EQ(box[1].low, invalid + 1 == numPoints ? 2.0f - n : 1.0f - n);
+      EXPECT_EQ(box[1].high, invalid == 0 ? -1.0f : 0.0f);
+      EXPECT_EQ(box[2].low, 0.5f);
+      EXPECT_EQ(box[2].high, 0.5f);
+    }
+  }
+
+  // Points with NaN in some axes only, and no valid coordinate at all in the last one:
+  CSimplePointsMap pts;
+  pts.insertPoint(nan, 5, nan);
+  pts.insertPoint(1, nan, nan);
+  pts.insertPoint(-2, -7, nan);
+  const auto box = getBoxes(pts);
+  EXPECT_EQ(box[0].low, -2.0f);
+  EXPECT_EQ(box[0].high, 1.0f);
+  EXPECT_EQ(box[1].low, -7.0f);
+  EXPECT_EQ(box[1].high, 5.0f);
+  EXPECT_EQ(box[2].low, 0.0f);
+  EXPECT_EQ(box[2].high, 0.0f);
 }
 
 // Several threads may read an empty map at once: nothing is written, and no lock is taken
