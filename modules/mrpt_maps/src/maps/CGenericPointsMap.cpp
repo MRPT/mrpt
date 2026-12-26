@@ -97,29 +97,34 @@ CGenericPointsMap& CGenericPointsMap::operator=(const CGenericPointsMap& o)
 
 void CGenericPointsMap::reserve(size_t newLength)
 {
-  newLength = applyReserveGrowthFactor(newLength, m_x.capacity());
-  m_x.reserve(newLength);
-  m_y.reserve(newLength);
-  m_z.reserve(newLength);
+  // The growth factor is applied to each buffer on its own: fields registered after a large
+  // reserve() have a smaller capacity than the coordinates, and would otherwise be reallocated
+  // each time points are added.
+  const auto reserveBuffer = [newLength](auto& v)
+  { v.reserve(applyReserveGrowthFactor(newLength, v.capacity())); };
+
+  reserveBuffer(m_x);
+  reserveBuffer(m_y);
+  reserveBuffer(m_z);
   for (auto& field : m_float_fields)
   {
-    field.second.reserve(newLength);
+    reserveBuffer(field.second);
   }
   for (auto& field : m_double_fields)
   {
-    field.second.reserve(newLength);
+    reserveBuffer(field.second);
   }
   for (auto& field : m_uint16_fields)
   {
-    field.second.reserve(newLength);
+    reserveBuffer(field.second);
   }
   for (auto& field : m_uint8_fields)
   {
-    field.second.reserve(newLength);
+    reserveBuffer(field.second);
   }
   for (auto& field : m_uint32_fields)
   {
-    field.second.reserve(newLength);
+    reserveBuffer(field.second);
   }
 }
 
@@ -441,7 +446,9 @@ bool CGenericPointsMap::registerField_float(const std::string& fieldName)
   {
     THROW_EXCEPTION_FMT("Field '%s' already exists.", fieldName.c_str());
   }
-  m_float_fields[fieldName].resize(size(), 0);
+  auto& v = m_float_fields[fieldName];
+  v.reserve(m_x.capacity());  // as the coordinates, so all grow together
+  v.resize(size(), 0);
   return true;
 }
 
@@ -451,7 +458,9 @@ bool CGenericPointsMap::registerField_double(const std::string& fieldName)
   {
     THROW_EXCEPTION_FMT("Field '%s' already exists.", fieldName.c_str());
   }
-  m_double_fields[fieldName].resize(size(), 0);
+  auto& v = m_double_fields[fieldName];
+  v.reserve(m_x.capacity());  // as the coordinates, so all grow together
+  v.resize(size(), 0);
   return true;
 }
 
@@ -461,7 +470,9 @@ bool CGenericPointsMap::registerField_uint16(const std::string& fieldName)
   {
     THROW_EXCEPTION_FMT("Field '%s' already exists.", fieldName.c_str());
   }
-  m_uint16_fields[fieldName].resize(size(), 0);
+  auto& v = m_uint16_fields[fieldName];
+  v.reserve(m_x.capacity());  // as the coordinates, so all grow together
+  v.resize(size(), 0);
   return true;
 }
 
@@ -471,7 +482,9 @@ bool CGenericPointsMap::registerField_uint8(const std::string& fieldName)
   {
     THROW_EXCEPTION_FMT("Field '%s' already exists.", fieldName.c_str());
   }
-  m_uint8_fields[fieldName].resize(size(), 0);
+  auto& v = m_uint8_fields[fieldName];
+  v.reserve(m_x.capacity());  // as the coordinates, so all grow together
+  v.resize(size(), 0);
   return true;
 }
 
@@ -481,7 +494,9 @@ bool CGenericPointsMap::registerField_uint32(const std::string& fieldName)
   {
     THROW_EXCEPTION_FMT("Field '%s' already exists.", fieldName.c_str());
   }
-  m_uint32_fields[fieldName].resize(size(), 0);
+  auto& v = m_uint32_fields[fieldName];
+  v.reserve(m_x.capacity());  // as the coordinates, so all grow together
+  v.resize(size(), 0);
   return true;
 }
 

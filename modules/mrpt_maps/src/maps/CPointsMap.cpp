@@ -41,7 +41,9 @@
 #include <mrpt/viz/CSetOfObjects.h>
 
 #include <Eigen/Dense>
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 
@@ -1551,6 +1553,31 @@ void CPointsMap::PLY_export_get_vertex(
   pt.z = m_z[idx];
 }
 
+namespace
+{
+/** Appends the elements [first, last) of `src` to `dst`, or zeros if there is no `src`. Both may be
+ * the same buffer. */
+template <typename VECTOR>
+void appendRange(VECTOR& dst, const VECTOR* src, size_t first, size_t last)
+{
+  const size_t n = dst.size();
+  dst.resize(n + (last - first), 0);
+  if (src)
+  {
+    std::copy(src->data() + first, src->data() + last, dst.data() + n);
+  }
+}
+
+template <typename FIELDS>
+void appendFieldRange(const FIELDS& fields, size_t first, size_t last)
+{
+  for (const auto& f : fields)
+  {
+    appendRange(*f.dst_buf, f.src_buf, first, last);
+  }
+}
+}  // namespace
+
 /*---------------------------------------------------------------
           insertAnotherMap
  ---------------------------------------------------------------*/
@@ -1597,47 +1624,76 @@ void CPointsMap::insertAnotherMap(
   }
   const auto R = otherPose.getRotationMatrix();
 
-  mrpt::math::TPoint3Df pt;
-  for (size_t srcIdx = 0; srcIdx < N_other; srcIdx++)
-  {
-    // Load the next point:
-    otherMap->getPointFast(srcIdx, pt.x, pt.y, pt.z);
+  // Points with NaN coordinates are skipped and, optionally, those at the origin:
+  const auto& xs = *ctx.xs_src;
+  const auto& ys = *ctx.ys_src;
+  const auto& zs = *ctx.zs_src;
+  const auto isSkipped = [&](size_t i) {
+    return std::isnan(xs[i]) || (filterOutPointsAtZero && xs[i] == 0 && ys[i] == 0 && zs[i] == 0);
+  };
 
-    if (filterOutPointsAtZero && pt.x == 0 && pt.y == 0 && pt.z == 0)
+  // Copy each run of points without any of those at once:
+  for (size_t first = 0; first < N_other;)
+  {
+    if (isSkipped(first))
     {
-      continue;  // Skip
+      first++;
+      continue;
     }
-    // filter NANs:
-    if (pt.x != pt.x)  // NOLINT(misc-redundant-expression)
+    size_t last = first + 1;
+    while (last < N_other && !isSkipped(last))
+    {
+      last++;
+    }
+
+    appendRange(m_x, &xs, first, last);
+    appendRange(m_y, &ys, first, last);
+    appendRange(m_z, &zs, first, last);
+    appendFieldRange(ctx.float_fields, first, last);
+    appendFieldRange(ctx.double_fields, first, last);
+    appendFieldRange(ctx.uint16_fields, first, last);
+    appendFieldRange(ctx.uint8_fields, first, last);
+    appendFieldRange(ctx.uint32_fields, first, last);
+
+    first = last;
+  }
+  mark_as_modified();
+
+  if (identity_tf)
+  {
+    return;
+  }
+
+  // Overwrite the coordinates of the new points:
+  const auto N_now = size();
+  const auto t = otherPose.translation();
+  for (size_t i = N_this; i < N_now; i++)
+  {
+    const double lx = m_x[i];
+    const double ly = m_y[i];
+    const double lz = m_z[i];
+    m_x[i] = static_cast<float>(R(0, 0) * lx + R(0, 1) * ly + R(0, 2) * lz + t.x);
+    m_y[i] = static_cast<float>(R(1, 0) * lx + R(1, 1) * ly + R(1, 2) * lz + t.y);
+    m_z[i] = static_cast<float>(R(2, 0) * lx + R(2, 1) * ly + R(2, 2) * lz + t.z);
+  }
+  // Rotation only:
+  for (const auto& f : dirFields)
+  {
+    if (!f[0] || f[0]->size() != N_now || f[1]->size() != N_now || f[2]->size() != N_now)
     {
       continue;
     }
-
-    // Add to this map:
-    this->insertPointFrom(srcIdx, ctx);
-
-    // and overwrite the XYZ, if needed:
-    if (!identity_tf)
+    for (size_t i = N_this; i < N_now; i++)
     {
-      // Translation:
-      std::tie(m_x.back(), m_y.back(), m_z.back()) =
-          otherPose.composePoint(pt).cast<float>().as_tuple();
-
-      // Rotation only:
-      for (const auto& f : dirFields)
-      {
-        if (!f[0] || f[0]->size() != m_x.size() || f[1]->size() != m_x.size() ||
-            f[2]->size() != m_x.size())
-        {
-          continue;
-        }
-        const double dx = f[0]->back();
-        const double dy = f[1]->back();
-        const double dz = f[2]->back();
-        f[0]->back() = static_cast<float>(R(0, 0) * dx + R(0, 1) * dy + R(0, 2) * dz);
-        f[1]->back() = static_cast<float>(R(1, 0) * dx + R(1, 1) * dy + R(1, 2) * dz);
-        f[2]->back() = static_cast<float>(R(2, 0) * dx + R(2, 1) * dy + R(2, 2) * dz);
-      }
+      float& x = (*f[0])[i];
+      float& y = (*f[1])[i];
+      float& z = (*f[2])[i];
+      const double dx = x;
+      const double dy = y;
+      const double dz = z;
+      x = static_cast<float>(R(0, 0) * dx + R(0, 1) * dy + R(0, 2) * dz);
+      y = static_cast<float>(R(1, 0) * dx + R(1, 1) * dy + R(1, 2) * dz);
+      z = static_cast<float>(R(2, 0) * dx + R(2, 1) * dy + R(2, 2) * dz);
     }
   }
 }
