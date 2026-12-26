@@ -882,9 +882,17 @@ mrpt::math::TBoundingBoxf CPointsMap::boundingBox() const
 {
   MRPT_START
 
+  if (m_boundingBoxIsUpdated.load(std::memory_order_acquire))
+  {
+    return m_boundingBox;
+  }
+
+  // The first reader computes the box while the others wait for it:
+  const std::lock_guard<std::mutex> lck(m_boundingBoxMtx);
+
   const size_t nPoints = m_x.size();
 
-  if (!m_boundingBoxIsUpdated)
+  if (!m_boundingBoxIsUpdated.load(std::memory_order_relaxed))
   {
     if (!nPoints)
     {
@@ -963,7 +971,7 @@ mrpt::math::TBoundingBoxf CPointsMap::boundingBox() const
       }
 #endif
     }
-    m_boundingBoxIsUpdated = true;
+    m_boundingBoxIsUpdated.store(true, std::memory_order_release);
   }
 
   return m_boundingBox;
