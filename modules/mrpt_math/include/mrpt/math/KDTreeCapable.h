@@ -1034,7 +1034,7 @@ class KDTreeCapable
     m_kdtree3d_data.m_num_points = N;
     m_kdtree3d_data.m_dim = 3;
     m_kdtree3d_data.index = std::move(newIndex);
-    m_kdtree3d_data.isBuilt = N != 0;
+    m_kdtree3d_data.isBuilt = true;
     m_kdtree_is_uptodate = true;
 #else
     THROW_EXCEPTION("kdtree_load_index_3D() requires nanoflann >= v1.5.0.");
@@ -1105,7 +1105,7 @@ class KDTreeCapable
     m_kdtree2d_data.m_num_points = N;
     m_kdtree2d_data.m_dim = 2;
     m_kdtree2d_data.index = std::move(newIndex);
-    m_kdtree2d_data.isBuilt = N != 0;
+    m_kdtree2d_data.isBuilt = true;
     m_kdtree_is_uptodate = true;
 #else
     THROW_EXCEPTION("kdtree_load_index_2D() requires nanoflann >= v1.5.0.");
@@ -1193,8 +1193,9 @@ class KDTreeCapable
     /** nullptr or the up-to-date index */
     std::unique_ptr<kdtree_index_t> index;
 
-    /** Set once `index` is complete: only then it can be used without locking the mutex. The
-     * index for the other dimensionality may be in use already while this one is built. */
+    /** Set once `index` and `m_num_points` are complete: only then they can be used without locking
+     * the mutex. The index for the other dimensionality may be in use already while this one is
+     * built. For clouds without points it is set too, with a null `index`. */
     std::atomic_bool isBuilt{false};
 
     /** Dimensionality. typ: 2,3 */
@@ -1254,9 +1255,12 @@ class KDTreeCapable
         m_kdtree2d_data.index = std::make_unique<tree2d_t>(
             2, derived(),
             nanoflann::KDTreeSingleIndexAdaptorParams(kdtree_search_params.leaf_max_size));
+#if NANOFLANN_VERSION < 0x140
+        // Newer versions build the index in its constructor
         m_kdtree2d_data.index->buildIndex();
-        m_kdtree2d_data.isBuilt = true;
+#endif
       }
+      m_kdtree2d_data.isBuilt = true;
       m_kdtree_is_uptodate = true;
     }
   }
@@ -1292,9 +1296,12 @@ class KDTreeCapable
         m_kdtree3d_data.index = std::make_unique<tree3d_t>(
             3, derived(),
             nanoflann::KDTreeSingleIndexAdaptorParams(kdtree_search_params.leaf_max_size));
+#if NANOFLANN_VERSION < 0x140
+        // Newer versions build the index in its constructor
         m_kdtree3d_data.index->buildIndex();
-        m_kdtree3d_data.isBuilt = true;
+#endif
       }
+      m_kdtree3d_data.isBuilt = true;
       m_kdtree_is_uptodate = true;
     }
   }

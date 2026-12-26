@@ -400,12 +400,21 @@ TEST(KDTreeCapable, repeatedMarksStillForceRebuild)
   EXPECT_NEAR(distSqr, 0.0f, 1e-6f);
 }
 
-// The 2D index is up to date already when several threads make the first 3D queries:
-TEST(KDTreeCapable, firstQueries3DFromSeveralThreadsAfter2D)
+namespace
+{
+/** One of the two indices, 2D or 3D, is up to date already when several threads make the first
+ * queries of the other one */
+void firstQueriesFromSeveralThreads(bool first3D)
 {
   constexpr int numThreads = 4;
   constexpr int numRounds = 100;
   constexpr size_t numPoints = 10000;
+
+  const auto closest = [](const PointCloud3D& cloud, float k, bool is3D, float& sqrDist)
+  {
+    return is3D ? cloud.kdTreeClosestPoint3D(k, 0.5f * k, -k, sqrDist)
+                : cloud.kdTreeClosestPoint2D(k, 0.5f * k, sqrDist);
+  };
 
   std::atomic_int numWrong{0};
   for (int round = 0; round < numRounds; round++)
@@ -417,7 +426,7 @@ TEST(KDTreeCapable, firstQueries3DFromSeveralThreadsAfter2D)
       cloud.pts.emplace_back(k, 0.5 * k, -k);
     }
     float distSqr = 0;
-    ASSERT_EQ(cloud.kdTreeClosestPoint2D(7.0f, 3.5f, distSqr), 7U);
+    ASSERT_EQ(closest(cloud, 7.0f, first3D, distSqr), 7U);
 
     std::atomic_int numReady{0};
     std::vector<std::thread> threads;
@@ -432,9 +441,9 @@ TEST(KDTreeCapable, firstQueries3DFromSeveralThreadsAfter2D)
               std::this_thread::yield();
             }
             // The first thread builds the index, and the others arrive at different moments:
-            std::this_thread::sleep_for(std::chrono::microseconds(50 * t * (round % 20)));
+            std::this_thread::sleep_for(std::chrono::microseconds(25 * t * (round % 20)));
             float d = 0;
-            if (cloud.kdTreeClosestPoint3D(400.0f, 200.0f, -400.0f, d) != 400U || d != 0.0f)
+            if (closest(cloud, 400.0f, !first3D, d) != 400U || d != 0.0f)
             {
               numWrong++;
             }
@@ -446,6 +455,116 @@ TEST(KDTreeCapable, firstQueries3DFromSeveralThreadsAfter2D)
     }
   }
   EXPECT_EQ(numWrong, 0);
+}
+
+/** Counts how many times the index reads the points, and their number */
+struct CountingCloud : public mrpt::math::KDTreeCapable<CountingCloud>
+{
+  std::vector<mrpt::math::TPoint3Df> pts;
+  mutable size_t numReads = 0;
+  mutable size_t numSizeReads = 0;
+
+  size_t kdtree_get_point_count() const
+  {
+    numSizeReads++;
+    return pts.size();
+  }
+  float kdtree_get_pt(size_t idx, int dim) const
+  {
+    numReads++;
+    return pts[idx][dim];
+  }
+  template <class BBOX>
+  bool kdtree_get_bbox([[maybe_unused]] BBOX& bbox) const
+  {
+    return false;
+  }
+
+  static CountingCloud Line(size_t numPoints)
+  {
+    CountingCloud c;
+    for (size_t i = 0; i < numPoints; i++)
+    {
+      const auto k = static_cast<float>(i);
+      c.pts.emplace_back(k, 0.5f * k, -k);
+    }
+    return c;
+  }
+};
+}  // namespace
+
+TEST(KDTreeCapable, firstQueries3DFromSeveralThreadsAfter2D)
+{
+  firstQueriesFromSeveralThreads(false);
+}
+
+TEST(KDTreeCapable, firstQueries2DFromSeveralThreadsAfter3D)
+{
+  firstQueriesFromSeveralThreads(true);
+}
+
+TEST(KDTreeCapable, treeIsBuiltOnlyOnce)
+{
+  const auto cloud = CountingCloud::Line(1000);
+
+  // One index, for reference:
+  using index_t = nanoflann::KDTreeSingleIndexAdaptor<
+      nanoflann::L2_Simple_Adaptor<float, CountingCloud>, CountingCloud, 3, size_t>;
+  index_t index(
+      3, cloud,
+      nanoflann::KDTreeSingleIndexAdaptorParams(cloud.kdtree_search_params.leaf_max_size));
+#if NANOFLANN_VERSION < 0x140
+  index.buildIndex();
+#endif
+  const size_t readsToBuild = cloud.numReads;
+  ASSERT_GT(readsToBuild, cloud.pts.size());
+
+  cloud.numReads = 0;
+  float distSqr = 0;
+  EXPECT_EQ(cloud.kdTreeClosestPoint3D(7.0f, 3.5f, -7.0f, distSqr), 7U);
+  EXPECT_LT(cloud.numReads, readsToBuild + readsToBuild / 2);
+}
+
+TEST(KDTreeCapable, emptyCloudIsNotIndexedAgain)
+{
+  const CountingCloud cloud;
+  std::vector<nanoflann::ResultItem<size_t, float>> matches;
+  EXPECT_EQ(cloud.kdTreeRadiusSearch3D(1.0f, 2.0f, 3.0f, 4.0f, matches), 0U);
+  EXPECT_EQ(cloud.kdTreeRadiusSearch2D(1.0f, 2.0f, 4.0f, matches), 0U);
+  const size_t numSizeReads = cloud.numSizeReads;
+  EXPECT_EQ(cloud.kdTreeRadiusSearch3D(1.0f, 2.0f, 3.0f, 4.0f, matches), 0U);
+  EXPECT_EQ(cloud.kdTreeRadiusSearch2D(1.0f, 2.0f, 4.0f, matches), 0U);
+  EXPECT_EQ(cloud.numSizeReads, numSizeReads);
+}
+
+TEST(KDTreeCapable, loadedIndexIsNotBuiltAgain)
+{
+#if !defined(MRPT_HAS_KDTREE_SAVE_LOAD_INDEX)
+  GTEST_SKIP() << "Requires nanoflann >= v1.5.0";
+#endif
+  const auto original = CountingCloud::Line(1000);
+  std::stringstream index2D;
+  std::stringstream index3D;
+  ASSERT_TRUE(original.kdtree_save_index_2D(index2D));
+  ASSERT_TRUE(original.kdtree_save_index_3D(index3D));
+
+  for (const bool is3D : {false, true})
+  {
+    const auto cloud = CountingCloud::Line(1000);
+    float distSqr = 0;
+    if (is3D)
+    {
+      cloud.kdtree_load_index_3D(index3D);
+      EXPECT_EQ(cloud.kdTreeClosestPoint3D(7.0f, 3.5f, -7.0f, distSqr), 7U);
+    }
+    else
+    {
+      cloud.kdtree_load_index_2D(index2D);
+      EXPECT_EQ(cloud.kdTreeClosestPoint2D(7.0f, 3.5f, distSqr), 7U);
+    }
+    // Building it reads all the points several times:
+    EXPECT_LT(cloud.numReads, cloud.pts.size()) << "is3D=" << is3D;
+  }
 }
 
 TEST(KDTreeCapable, kNNRequestLargerThanCloud)
