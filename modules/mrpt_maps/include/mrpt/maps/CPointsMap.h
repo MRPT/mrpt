@@ -1610,33 +1610,18 @@ class CPointsMap :
     return d0 * d0 + d1 * d1 + d2 * d2;
   }
 
-  // Optional bounding-box computation: return false to default to a standard
-  // bbox computation loop.
-  //   Return true if the BBOX was already computed by the class and returned
-  //   in "bb" so it can be avoided to redo it again.
-  //   Look at bb.size() to find out the expected dimensionality (e.g. 2 or 3
-  //   for point clouds)
+  // Optional bounding-box computation: returning false, nanoflann computes the
+  // box of the points on its own, which takes a small part of the time to build
+  // the index. boundingBox() must not be used here:
+  // - Its cached result is outdated if points were added without calling
+  //   mark_as_modified(), and building an index with a wrong box may crash.
+  // - In a derived class it may report another extent, or take a mutex from
+  //   within the index build, i.e. while the kd-tree mutex is held: a lock-order
+  //   inversion against any of its methods marking this map as modified.
   template <typename BBOX>
-  bool kdtree_get_bbox(BBOX& bb) const
+  bool kdtree_get_bbox([[maybe_unused]] BBOX& bb) const
   {
-    // Note the explicitly qualified (i.e. non-virtual) call: this index is
-    // built over the raw coordinate buffers of this base class, so its bounding
-    // box must be the one of those buffers, and not whatever extent a derived
-    // class may choose to report. A virtual dispatch here would also let a
-    // derived class' boundingBox() take its own mutex from within nanoflann's
-    // index build, i.e. while the kd-tree mutex is held: a lock-order inversion
-    // against any of its methods marking this map as modified.
-    const auto bbox = this->CPointsMap::boundingBox();
-    bb[0].low = bbox.min.x;
-    bb[1].low = bbox.min.y;
-    bb[0].high = bbox.max.x;
-    bb[1].high = bbox.max.y;
-    if (bb.size() == 3)
-    {
-      bb[2].low = bbox.min.z;
-      bb[2].high = bbox.max.z;
-    }
-    return true;
+    return false;
   }
   /** @} */
 
