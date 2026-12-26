@@ -66,9 +66,15 @@ mrpt::math::KDTreeCapable is a CRTP adapter around
 - `kdTreeNClosestPoint2D()` / `kdTreeNClosestPoint3D()`: k-NN query.
 - `kdTreeRadiusSearch2D()` / `kdTreeRadiusSearch3D()`: radius search.
 
-Derived classes must implement `kdtree_get_point_count()`,
-`kdtree_get_pt(idx, dim)` and `kdtree_get_bbox(bb)` (which may just return
-`false`). The KD-tree index is built lazily on first query and invalidated by
-calling `kdtree_mark_as_outdated()`.
+Derived classes must implement `kdtree_get_point_count()` and
+`kdtree_get_pt(idx, dim)`. The KD-tree index is built lazily on first query and
+invalidated by calling `kdtree_mark_as_outdated()`.
+
+Points with NaN or infinite coordinates are left out of the index. This is done
+in `kdtree_get_bbox()`, which derived classes had to implement in versions before
+3.9.0: remove it from them, or make sure that all their points are finite.
+
+The query itself must have finite coordinates in `kdTreeClosestPoint*()`: with
+NaN nothing is found, and the returned index is not valid.
 
 # Library contents

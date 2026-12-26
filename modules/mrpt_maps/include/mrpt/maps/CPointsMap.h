@@ -34,7 +34,6 @@
 
 #include <atomic>
 #include <iosfwd>
-#include <limits>
 #include <map>
 #include <mutex>
 #include <string>
@@ -1609,46 +1608,6 @@ class CPointsMap :
     const float d1 = p1[1] - m_y[idx_p2];
     const float d2 = p1[2] - m_z[idx_p2];
     return d0 * d0 + d1 * d1 + d2 * d2;
-  }
-
-  // Bounding box of the points to build the index with, given to nanoflann.
-  // It is always computed from the coordinates, ignoring NaN values, which
-  // nanoflann itself does not. boundingBox() must not be used here:
-  // - Its cached result is outdated if points were added without calling
-  //   mark_as_modified(), and building an index with a wrong box may crash.
-  // - In a derived class it may report another extent, or take a mutex from
-  //   within the index build, i.e. while the kd-tree mutex is held: a lock-order
-  //   inversion against any of its methods marking this map as modified.
-  template <typename BBOX>
-  bool kdtree_get_bbox(BBOX& bb) const
-  {
-    const auto setLimits = [&bb](size_t dim, const mrpt::aligned_std_vector<float>& coords)
-    {
-      float low = (std::numeric_limits<float>::max)();
-      float high = std::numeric_limits<float>::lowest();
-      for (const float v : coords)
-      {
-        // Both are false for NaN:
-        if (v < low)
-        {
-          low = v;
-        }
-        if (v > high)
-        {
-          high = v;
-        }
-      }
-      const bool anyValid = low <= high;
-      bb[dim].low = anyValid ? low : 0.0f;
-      bb[dim].high = anyValid ? high : 0.0f;
-    };
-    setLimits(0, m_x);
-    setLimits(1, m_y);
-    if (bb.size() == 3)
-    {
-      setLimits(2, m_z);
-    }
-    return true;
   }
   /** @} */
 

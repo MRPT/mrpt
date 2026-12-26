@@ -23,8 +23,12 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <cmath>
+#include <cstddef>
 #include <functional>
 #include <future>
+#include <iterator>
+#include <limits>
 #include <nanoflann.hpp>
 #include <sstream>
 #include <stdexcept>
@@ -43,11 +47,6 @@ struct PointCloud2D : public mrpt::math::KDTreeCapable<PointCloud2D>
   float kdtree_get_pt(size_t idx, int dim) const
   {
     return dim == 0 ? mrpt::d2f(pts[idx].x) : mrpt::d2f(pts[idx].y);
-  }
-  template <class BBOX>
-  bool kdtree_get_bbox([[maybe_unused]] BBOX& bbox) const
-  {
-    return false;
   }
 };
 
@@ -68,11 +67,6 @@ struct PointCloud3D : public mrpt::math::KDTreeCapable<PointCloud3D>
       return mrpt::d2f(pts[idx].y);
     }
     return mrpt::d2f(pts[idx].z);
-  }
-  template <class BBOX>
-  bool kdtree_get_bbox([[maybe_unused]] BBOX& bbox) const
-  {
-    return false;
   }
 };
 
@@ -408,7 +402,8 @@ namespace
 enum class QueriedBefore
 {
   OtherIndex,  //!< There is an index for the other dimensionality
-  Empty        //!< It had no points when it was queried, and nobody told that it has them now
+  Empty,       //!< It had no points when it was queried, and nobody told that it has them now
+  AllInvalid   //!< As before, but it had points without valid coordinates
 };
 
 void firstQueriesFromSeveralThreads(bool is3D, QueriedBefore before)
@@ -427,7 +422,12 @@ void firstQueriesFromSeveralThreads(bool is3D, QueriedBefore before)
   for (int round = 0; round < numRounds; round++)
   {
     PointCloud3D cloud;
-    if (before == QueriedBefore::Empty)
+    if (before == QueriedBefore::AllInvalid)
+    {
+      // It goes to the end of the cloud later, for the others to have the same indices:
+      cloud.pts.emplace_back(std::numeric_limits<double>::quiet_NaN(), 0.0, 0.0);
+    }
+    if (before != QueriedBefore::OtherIndex)
     {
       std::vector<nanoflann::ResultItem<size_t, float>> matches;
       ASSERT_EQ(cloud.kdTreeRadiusSearch2D(1.0f, 2.0f, 4.0f, matches), 0U);
@@ -438,6 +438,9 @@ void firstQueriesFromSeveralThreads(bool is3D, QueriedBefore before)
       const auto k = static_cast<double>(i);
       cloud.pts.emplace_back(k, 0.5 * k, -k);
     }
+    std::rotate(
+        cloud.pts.begin(), cloud.pts.end() - static_cast<std::ptrdiff_t>(numPoints),
+        cloud.pts.end());
     if (before == QueriedBefore::OtherIndex)
     {
       float distSqr = 0;
@@ -485,11 +488,6 @@ struct CountingCloud : public mrpt::math::KDTreeCapable<CountingCloud>
     numReads++;
     return pts[idx][dim];
   }
-  template <class BBOX>
-  bool kdtree_get_bbox([[maybe_unused]] BBOX& bbox) const
-  {
-    return false;
-  }
 
   static CountingCloud Line(size_t numPoints)
   {
@@ -518,6 +516,12 @@ TEST(KDTreeCapable, firstQueriesFromSeveralThreadsAfterEmpty)
 {
   firstQueriesFromSeveralThreads(false, QueriedBefore::Empty);
   firstQueriesFromSeveralThreads(true, QueriedBefore::Empty);
+}
+
+TEST(KDTreeCapable, firstQueriesFromSeveralThreadsWithInvalidPoints)
+{
+  firstQueriesFromSeveralThreads(false, QueriedBefore::AllInvalid);
+  firstQueriesFromSeveralThreads(true, QueriedBefore::AllInvalid);
 }
 
 TEST(KDTreeCapable, treeIsBuiltOnlyOnce)
@@ -566,10 +570,13 @@ TEST(KDTreeCapable, pointsAddedToEmptyCloudAreFound)
 
 namespace
 {
-/** Runs a function each time that it is asked for the number of points */
+/** A cloud without valid points, that runs a function each time that it is asked for the number of
+ *  points */
 struct CloudWithHook : public mrpt::math::KDTreeCapable<CloudWithHook>
 {
   mutable std::function<void()> hook;
+  mutable std::atomic<size_t> numReads{0};
+  size_t numPoints = 0;
 
   size_t kdtree_get_point_count() const
   {
@@ -577,24 +584,23 @@ struct CloudWithHook : public mrpt::math::KDTreeCapable<CloudWithHook>
     {
       hook();
     }
-    return 0;
+    return numPoints;
   }
-  float kdtree_get_pt(size_t /*idx*/, int /*dim*/) const { return 0; }
-  template <class BBOX>
-  bool kdtree_get_bbox([[maybe_unused]] BBOX& bbox) const
+  float kdtree_get_pt(size_t /*idx*/, int /*dim*/) const
   {
-    return false;
+    numReads++;
+    return std::numeric_limits<float>::quiet_NaN();
   }
 };
-}  // namespace
 
 // Several threads may query an empty cloud at once. After the first query nothing is written, so no
 // lock is taken: a query can be made while another one is asking for the number of points.
-TEST(KDTreeCapable, queriesOfEmptyCloudDoNotLock)
+void queriesDoNotLock(size_t numInvalidPoints)
 {
   for (const bool is3D : {false, true})
   {
     CloudWithHook cloud;
+    cloud.numPoints = numInvalidPoints;
     const auto query = [&cloud, is3D]()
     {
       std::vector<nanoflann::ResultItem<size_t, float>> matches;
@@ -602,6 +608,8 @@ TEST(KDTreeCapable, queriesOfEmptyCloudDoNotLock)
                   : cloud.kdTreeRadiusSearch2D(1.0f, 2.0f, 4.0f, matches);
     };
     EXPECT_EQ(query(), 0U);
+    EXPECT_EQ(cloud.numReads > 0, numInvalidPoints > 0);
+    cloud.numReads = 0;
 
     std::future<size_t> another;
     std::atomic_bool firstCall{true};
@@ -619,7 +627,66 @@ TEST(KDTreeCapable, queriesOfEmptyCloudDoNotLock)
     ASSERT_TRUE(another.valid());
     EXPECT_EQ(another.get(), 0U);
     EXPECT_TRUE(finished) << "is3D=" << is3D;
+    // Nor the points are read again:
+    EXPECT_EQ(cloud.numReads, 0U);
   }
+}
+}  // namespace
+
+TEST(KDTreeCapable, queriesOfEmptyCloudDoNotLock) { queriesDoNotLock(0); }
+
+TEST(KDTreeCapable, queriesOfCloudWithoutValidPointsDoNotLock) { queriesDoNotLock(3); }
+
+namespace
+{
+/** Runs a function when its last point is read for the second time, i.e. while an index is built */
+struct CloudWithPause : public mrpt::math::KDTreeCapable<CloudWithPause>
+{
+  static constexpr size_t numPoints = 100;
+  std::function<void()> onBuild;
+  mutable std::atomic_int numReads{0};
+
+  size_t kdtree_get_point_count() const { return numPoints; }
+  float kdtree_get_pt(size_t idx, int dim) const
+  {
+    if (idx + 1 == numPoints && dim == 0 && ++numReads == 2)
+    {
+      onBuild();
+    }
+    return static_cast<float>(idx);
+  }
+};
+}  // namespace
+
+// Another thread may use nanoflann directly with the same cloud: it does not get what is only for
+// the index that this class is building.
+TEST(KDTreeCapable, otherIndexesOfTheSameCloud)
+{
+  struct Interval
+  {
+    float low = 1;
+    float high = 2;
+  };
+  CloudWithPause cloud;
+  bool isBoxGiven = true;
+  cloud.onBuild = [&]()
+  {
+    std::thread other(
+        [&]()
+        {
+          std::array<Interval, 3> box;
+          isBoxGiven = cloud.kdtree_get_bbox(box);
+        });
+    other.join();
+  };
+  float distSqr = 0;
+  EXPECT_EQ(cloud.kdTreeClosestPoint3D(7.0f, 7.0f, 7.0f, distSqr), 7U);
+  EXPECT_GE(cloud.numReads, 2);
+  EXPECT_FALSE(isBoxGiven);
+
+  // Nor after building it:
+  std::array<Interval, 3> box;
+  EXPECT_FALSE(cloud.kdtree_get_bbox(box));
 }
 
 TEST(KDTreeCapable, loadedIndexIsNotBuiltAgain)
@@ -757,11 +824,6 @@ struct Cloud : public mrpt::math::KDTreeCapable<Cloud<DIM>>
 
   size_t kdtree_get_point_count() const { return pts.size(); }
   float kdtree_get_pt(size_t idx, int dim) const { return pts.at(idx)[static_cast<size_t>(dim)]; }
-  template <class BBOX>
-  bool kdtree_get_bbox([[maybe_unused]] BBOX& bb) const
-  {
-    return false;
-  }
   void markChanged() { this->kdtree_mark_as_outdated(); }
 };
 
@@ -1017,4 +1079,346 @@ TEST(KDTreeCapable, saveLoadIndexRoundTripMatchesBruteForce)
   std::stringstream ss3b;
   ASSERT_TRUE(a.kdtree_save_index_3D(ss3b));
   EXPECT_THROW(c.kdtree_load_index_3D(ss3b), std::exception);
+}
+
+namespace
+{
+enum class Where
+{
+  First,
+  Last,
+  FirstFive,
+  Some,
+  Half,
+  AllButOne,
+  All
+};
+
+enum class Axis
+{
+  X,
+  Y,
+  Z,
+  All,
+  Any
+};
+
+/** A cloud with invalid points in some places, and in some of their coordinates */
+Cloud<3> cloudWithInvalidPoints(size_t n, Where where, Axis axis, bool alsoInfinite)
+{
+  constexpr float inf = std::numeric_limits<float>::infinity();
+  auto& rng = mrpt::random::getRandomGenerator();
+  const auto drawIndex = [&rng](size_t count)
+  { return static_cast<size_t>(rng.drawUniform32bit() % count); };
+
+  auto c = randomCloud<3>(n);
+  const size_t theValidOne = drawIndex(n);
+  for (size_t i = 0; i < n; i++)
+  {
+    const bool isInvalid =
+        (where == Where::First && i == 0) || (where == Where::Last && i + 1 == n) ||
+        (where == Where::FirstFive && i < 5) || (where == Where::Some && drawIndex(20) == 0) ||
+        (where == Where::Half && drawIndex(2) == 0) ||
+        (where == Where::AllButOne && i != theValidOne) || where == Where::All;
+    if (!isInvalid)
+    {
+      continue;
+    }
+    const std::array<float, 3> values = {std::numeric_limits<float>::quiet_NaN(), inf, -inf};
+    const float value = values[alsoInfinite ? drawIndex(3) : 0];
+    if (axis == Axis::All)
+    {
+      c.pts[i].fill(value);
+    }
+    else
+    {
+      c.pts[i][axis == Axis::Any ? drawIndex(3) : static_cast<size_t>(axis)] = value;
+    }
+  }
+  return c;
+}
+
+/** All the searches against brute force. DIM: dimensions of the index */
+template <int DIM>
+void expectSameAsBruteForce(const Cloud<3>& cloud, size_t numQueries)
+{
+  auto& rng = mrpt::random::getRandomGenerator();
+  for (size_t iq = 0; iq < numQueries; iq++)
+  {
+    std::array<float, 3> q;
+    for (auto& v : q)
+    {
+      v = static_cast<float>(rng.drawUniform(-11.0, 11.0));
+    }
+    // The square distances to all the points, and those of the ones that can be found in order.
+    // Points so far that their square distance is not finite are never found, even if they are
+    // valid:
+    std::vector<float> distances;
+    for (const auto& p : cloud.pts)
+    {
+      float d2 = 0;
+      for (size_t k = 0; k < DIM; k++)
+      {
+        d2 += mrpt::square(p[k] - q[k]);
+      }
+      distances.push_back(d2);
+    }
+    std::vector<float> expected;
+    std::copy_if(
+        distances.begin(), distances.end(), std::back_inserter(expected),
+        [](float d2) { return std::isfinite(d2); });
+    std::sort(expected.begin(), expected.end());
+    // Not exactly the same, since it depends on the instructions used by the compiler:
+    const auto isSame = [](float a, float b) { return std::abs(a - b) <= 1e-4f * (1.0f + b); };
+
+    float d2 = 0;
+    std::vector<nanoflann::ResultItem<size_t, float>> matches;
+    if (expected.empty())
+    {
+      if constexpr (DIM == 2)
+      {
+        EXPECT_THROW(cloud.kdTreeClosestPoint2D(q[0], q[1], d2), std::exception);
+        std::vector<size_t> idxs(1);
+        std::vector<float> dists(1);
+        std::vector<float> xs(1);
+        std::vector<float> ys(1);
+        cloud.kdTreeNClosestPoint2DIdx(q[0], q[1], 5, idxs, dists);
+        EXPECT_TRUE(idxs.empty() && dists.empty());
+        EXPECT_TRUE(cloud.kdTreeNClosestPoint2D(q[0], q[1], 5, xs, ys, dists).empty());
+        EXPECT_TRUE(xs.empty() && ys.empty() && dists.empty());
+        EXPECT_EQ(cloud.kdTreeRadiusSearch2D(q[0], q[1], 1e6f, matches), 0U);
+      }
+      else
+      {
+        EXPECT_THROW(cloud.kdTreeClosestPoint3D(q[0], q[1], q[2], d2), std::exception);
+        std::vector<size_t> idxs(1);
+        std::vector<float> dists(1);
+        std::vector<float> xs(1);
+        std::vector<float> ys(1);
+        std::vector<float> zs(1);
+        cloud.kdTreeNClosestPoint3DIdx(q[0], q[1], q[2], 5, idxs, dists);
+        EXPECT_TRUE(idxs.empty() && dists.empty());
+        cloud.kdTreeNClosestPoint3D(q[0], q[1], q[2], 5, xs, ys, zs, dists);
+        EXPECT_TRUE(xs.empty() && ys.empty() && zs.empty() && dists.empty());
+        idxs.resize(1);
+        cloud.kdTreeNClosestPoint3DWithIdx(q[0], q[1], q[2], 5, xs, ys, zs, idxs, dists);
+        EXPECT_TRUE(xs.empty() && ys.empty() && zs.empty() && idxs.empty() && dists.empty());
+        EXPECT_EQ(cloud.kdTreeRadiusSearch3D(q[0], q[1], q[2], 1e6f, matches), 0U);
+      }
+      continue;
+    }
+
+    const size_t closest = DIM == 2 ? cloud.kdTreeClosestPoint2D(q[0], q[1], d2)
+                                    : cloud.kdTreeClosestPoint3D(q[0], q[1], q[2], d2);
+    ASSERT_PRED2(isSame, distances.at(closest), expected[0]);
+    ASSERT_PRED2(isSame, d2, expected[0]);
+
+    // Also with more neighbors than valid points:
+    for (const size_t knn : {size_t(5), cloud.pts.size() + 3})
+    {
+      std::vector<size_t> idxs;
+      std::vector<float> dists;
+      if constexpr (DIM == 2)
+      {
+        cloud.kdTreeNClosestPoint2DIdx(q[0], q[1], knn, idxs, dists);
+      }
+      else
+      {
+        cloud.kdTreeNClosestPoint3DIdx(q[0], q[1], q[2], knn, idxs, dists);
+      }
+      ASSERT_EQ(idxs.size(), std::min(knn, expected.size()));
+      ASSERT_EQ(dists.size(), idxs.size());
+      for (size_t i = 0; i < idxs.size(); i++)
+      {
+        ASSERT_PRED2(isSame, distances.at(idxs[i]), expected[i]);
+        ASSERT_PRED2(isSame, dists[i], expected[i]);
+      }
+      // All of them are different points:
+      std::sort(idxs.begin(), idxs.end());
+      ASSERT_EQ(std::unique(idxs.begin(), idxs.end()), idxs.end());
+    }
+
+    // A radius between the distances of two points:
+    const size_t numExpected = expected.size() / 3;
+    const float maxDistSqr = numExpected == 0
+                                 ? 0.5f * expected[0]
+                                 : 0.5f * (expected[numExpected - 1] + expected[numExpected]);
+    if (isSame(maxDistSqr, expected[numExpected]))
+    {
+      continue;
+    }
+    ASSERT_EQ(
+        DIM == 2 ? cloud.kdTreeRadiusSearch2D(q[0], q[1], maxDistSqr, matches)
+                 : cloud.kdTreeRadiusSearch3D(q[0], q[1], q[2], maxDistSqr, matches),
+        numExpected);
+  }
+}
+}  // namespace
+
+// Points that are not finite are not in the index: searches find the same as without them
+TEST(KDTreeBruteForce, invalidPointsAreLeftOut)
+{
+  mrpt::random::getRandomGenerator().randomize(4321);
+
+  for (const auto where :
+       {Where::First, Where::Last, Where::FirstFive, Where::Some, Where::Half, Where::AllButOne,
+        Where::All})
+  {
+    for (const auto axis : {Axis::X, Axis::Y, Axis::Z, Axis::All, Axis::Any})
+    {
+      for (const unsigned int n : {1U, 2U, 30U, 1000U})
+      {
+        for (const bool alsoInfinite : {false, true})
+        {
+          SCOPED_TRACE(
+              ::testing::Message() << "where=" << static_cast<int>(where) << " axis="
+                                   << static_cast<int>(axis) << " n=" << n << " " << alsoInfinite);
+          const auto cloud = cloudWithInvalidPoints(n, where, axis, alsoInfinite);
+          expectSameAsBruteForce<2>(cloud, 10);
+          expectSameAsBruteForce<3>(cloud, 10);
+          if (HasFatalFailure())
+          {
+            return;
+          }
+        }
+      }
+    }
+  }
+}
+
+// As in an empty cloud, the points added later are found, even if nobody told that it has changed
+TEST(KDTreeBruteForce, pointsAddedToCloudWithoutValidPoints)
+{
+  mrpt::random::getRandomGenerator().randomize(4321);
+  auto cloud = cloudWithInvalidPoints(20, Where::All, Axis::X, false);
+  for (int i = 0; i < 2; i++)
+  {
+    expectSameAsBruteForce<2>(cloud, 1);
+    expectSameAsBruteForce<3>(cloud, 1);
+  }
+  const auto others = cloudWithInvalidPoints(50, Where::Half, Axis::Any, false);
+  cloud.pts.insert(cloud.pts.end(), others.pts.begin(), others.pts.end());
+  expectSameAsBruteForce<2>(cloud, 10);
+  expectSameAsBruteForce<3>(cloud, 10);
+}
+
+namespace
+{
+/** A cloud that needs a search in another one to know its first point, which is not valid */
+struct CloudThatUsesAnother : public mrpt::math::KDTreeCapable<CloudThatUsesAnother>
+{
+  const CloudThatUsesAnother* another = nullptr;
+
+  size_t kdtree_get_point_count() const { return 200; }
+  float kdtree_get_pt(size_t idx, int /*dim*/) const
+  {
+    if (another && idx == 0)
+    {
+      float distSqr = 0;
+      another->kdTreeClosestPoint3D(7.0f, 7.0f, 7.0f, distSqr);
+      return std::numeric_limits<float>::quiet_NaN();
+    }
+    return static_cast<float>(idx);
+  }
+};
+}  // namespace
+
+TEST(KDTreeBruteForce, buildingAnIndexNeedsAnotherOne)
+{
+  const CloudThatUsesAnother first;
+  CloudThatUsesAnother second;
+  second.another = &first;
+  for (size_t i = 1; i < 200; i++)
+  {
+    const auto k = static_cast<float>(i);
+    float distSqr = 1;
+    EXPECT_EQ(second.kdTreeClosestPoint3D(k, k, k, distSqr), i);
+    EXPECT_EQ(distSqr, 0.0f);
+  }
+  // The first point is not there:
+  std::vector<nanoflann::ResultItem<size_t, float>> matches;
+  EXPECT_EQ(second.kdTreeRadiusSearch3D(0.0f, 0.0f, 0.0f, 1e6f, matches), 199U);
+}
+
+namespace
+{
+/** As the classes made for older versions, with their own bounding box */
+struct CloudWithBoundingBox : public mrpt::math::KDTreeCapable<CloudWithBoundingBox>
+{
+  std::vector<mrpt::math::TPoint3Df> pts;
+
+  size_t kdtree_get_point_count() const { return pts.size(); }
+  float kdtree_get_pt(size_t idx, int dim) const { return pts[idx][dim]; }
+  template <class BBOX>
+  bool kdtree_get_bbox(BBOX& bb) const
+  {
+    for (size_t d = 0; d < bb.size(); d++)
+    {
+      bb[d].low = -100.0f;
+      bb[d].high = 100.0f;
+    }
+    return true;
+  }
+};
+}  // namespace
+
+TEST(KDTreeCapable, classesWithBoundingBoxStillWork)
+{
+  CloudWithBoundingBox cloud;
+  for (int i = 0; i < 100; i++)
+  {
+    const auto k = static_cast<float>(i);
+    cloud.pts.emplace_back(k, 0.5f * k, -k);
+  }
+  for (size_t i = 0; i < cloud.pts.size(); i++)
+  {
+    const auto& p = cloud.pts[i];
+    float distSqr = 0;
+    EXPECT_EQ(cloud.kdTreeClosestPoint2D(p.x, p.y, distSqr), i);
+    EXPECT_EQ(cloud.kdTreeClosestPoint3D(p.x, p.y, p.z, distSqr), i);
+  }
+}
+
+TEST(KDTreeBruteForce, coordinatesWithTooLargeSum)
+{
+  mrpt::random::getRandomGenerator().randomize(4321);
+  auto cloud = randomCloud<3>(200);
+  for (size_t i = 0; i < 5; i++)
+  {
+    cloud.pts[10 * i] = {3e38f, 3e38f, 3e38f};
+  }
+  expectSameAsBruteForce<2>(cloud, 10);
+  expectSameAsBruteForce<3>(cloud, 10);
+}
+
+TEST(KDTreeBruteForce, saveLoadIndexWithInvalidPoints)
+{
+#if !defined(MRPT_HAS_KDTREE_SAVE_LOAD_INDEX)
+  GTEST_SKIP() << "Requires nanoflann >= v1.5.0";
+#endif
+  mrpt::random::getRandomGenerator().randomize(4321);
+  const auto original = cloudWithInvalidPoints(500, Where::Half, Axis::Any, true);
+  std::stringstream index2D;
+  std::stringstream index3D;
+  ASSERT_TRUE(original.kdtree_save_index_2D(index2D));
+  ASSERT_TRUE(original.kdtree_save_index_3D(index3D));
+
+  auto copy = original;
+  copy.kdtree_load_index_2D(index2D);
+  expectSameAsBruteForce<2>(copy, 20);
+  copy.kdtree_load_index_3D(index3D);
+  expectSameAsBruteForce<3>(copy, 20);
+
+  // It is for a cloud with as many points, also those that are not valid:
+  copy.pts.pop_back();
+  index3D.clear();
+  index3D.seekg(0);
+  EXPECT_THROW(copy.kdtree_load_index_3D(index3D), std::exception);
+
+  // Nothing to save:
+  std::stringstream empty;
+  const auto withoutValidPoints = cloudWithInvalidPoints(20, Where::All, Axis::Y, true);
+  EXPECT_FALSE(withoutValidPoints.kdtree_save_index_2D(empty));
+  EXPECT_FALSE(withoutValidPoints.kdtree_save_index_3D(empty));
+  EXPECT_TRUE(empty.str().empty());
 }
