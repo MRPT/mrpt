@@ -2,8 +2,8 @@
 Changelog for package mrpt_obs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.9.0 (2026-12-26)
+------------------
 * Python: CRawlog.iterateFile() streams rawlog files (replaces CRawlog.ReadFromArchive()), sensorPose is a property of all observations (replaces getSensorPose() and getTimeStamp()), and TIMUDataIndex is an IntEnum (`#1544 <https://github.com/MRPT/mrpt/issues/1544>`_)
 * CObservation3DRangeScan: fix external range image layers (overwritten files, sizes, truncated files) (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
 * CObservation3DRangeScan: fix unprojectInto() corrupting the points of the observation, the SSE2 range filter, and points without a color (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)

@@ -2,8 +2,8 @@
 Changelog for package mrpt_poses
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.9.0 (2026-12-26)
+------------------
 * Python: poses and points convert to NumPy arrays; pose interpolators can be iterated, and interpolate() returns the pose or None (`#1544 <https://github.com/MRPT/mrpt/issues/1544>`_)
 * zmq_serialization.h: ported to the MRPT 3.x API, with unit tests (`#1541 <https://github.com/MRPT/mrpt/issues/1541>`_)
 * Saving trajectory text files returns false on write errors (`#1544 <https://github.com/MRPT/mrpt/issues/1544>`_)

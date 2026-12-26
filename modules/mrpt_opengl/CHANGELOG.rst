@@ -2,8 +2,8 @@
 Changelog for package mrpt_opengl
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.9.0 (2026-12-26)
+------------------
 * CFBORender: high dynamic range images with exposure, white balance, glow and tone curve (setHDR(), render_RGB_linear()); off by default (`#1549 <https://github.com/MRPT/mrpt/issues/1549>`_)
 * CFBORender: antialiasing (`#1550 <https://github.com/MRPT/mrpt/issues/1550>`_)
 * Precomputed indirect light in static scenes (CIrradianceVolume); off by default (`#1551 <https://github.com/MRPT/mrpt/issues/1551>`_)

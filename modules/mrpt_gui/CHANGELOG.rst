@@ -2,8 +2,8 @@
 Changelog for package mrpt_gui
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.9.0 (2026-12-26)
+------------------
 * Fix usage of wx windows from several threads, and their safe destruction (`#1558 <https://github.com/MRPT/mrpt/issues/1558>`_)
 * CDisplayWindowPlots::image() updates the image with the same name instead of adding layers (`#1558 <https://github.com/MRPT/mrpt/issues/1558>`_)
 * Fix crashes at program exit after closing the last window (`#1556 <https://github.com/MRPT/mrpt/issues/1556>`_)

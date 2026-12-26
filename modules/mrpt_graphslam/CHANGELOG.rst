@@ -2,8 +2,8 @@
 Changelog for package mrpt_graphslam
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.9.0 (2026-12-26)
+------------------
 * Fix CEmptyGSO being mapped to CLevMarqGSO, and the options checker header, which did not compile (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
 * CRangeScanOps.h compiles when included on its own (`#1541 <https://github.com/MRPT/mrpt/issues/1541>`_)
 * package.xml: declare all the MRPT packages used directly (`#1554 <https://github.com/MRPT/mrpt/issues/1554>`_)

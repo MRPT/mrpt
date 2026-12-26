@@ -2,8 +2,8 @@
 Changelog for package mrpt_maps
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.9.0 (2026-12-26)
+------------------
 * CPointsMap::insertAnotherMap() is much faster (copies whole runs of points), and CGenericPointsMap fields keep the capacity of the coordinates (`#1559 <https://github.com/MRPT/mrpt/issues/1559>`_, `#1560 <https://github.com/MRPT/mrpt/issues/1560>`_, `#1564 <https://github.com/MRPT/mrpt/issues/1564>`_)
 * CPointsMap::boundingBox() can be called from several threads at once, and the box of an empty map is not cached (ABI change) (`#1561 <https://github.com/MRPT/mrpt/issues/1561>`_, `#1565 <https://github.com/MRPT/mrpt/issues/1565>`_)
 * Point maps: points with NaN or infinite coordinates are left out of the k-d trees, so searches never return them (`#1565 <https://github.com/MRPT/mrpt/issues/1565>`_, `#1566 <https://github.com/MRPT/mrpt/issues/1566>`_)

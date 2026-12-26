@@ -2,8 +2,8 @@
 Changelog for package mrpt_tfest
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
-Forthcoming
------------
+3.9.0 (2026-12-26)
+------------------
 * Unit tests do not depend on mrpt_io (`#1554 <https://github.com/MRPT/mrpt/issues/1554>`_)
 * Contributors: Jose Luis Blanco-Claraco
 
