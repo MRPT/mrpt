@@ -1230,8 +1230,9 @@ TEST(CSimplePointsMapTests, insertAnotherMapAppliesPoseTransform)
 
 namespace
 {
-/** Some points, with NaN coordinates and points at the origin in between, also at both ends */
-CGenericPointsMap mapWithHolesAndAllFieldTypes(size_t n)
+/** Some points, with NaN coordinates and points at the origin in between, also at both ends.
+ * Consecutive points are alike in groups of the given length. */
+CGenericPointsMap mapWithHolesAndAllFieldTypes(size_t n, size_t groupLength = 1)
 {
   CGenericPointsMap m;
   m.registerField_float("normal_x");
@@ -1246,11 +1247,12 @@ CGenericPointsMap mapWithHolesAndAllFieldTypes(size_t n)
   for (size_t i = 0; i < n; i++)
   {
     const auto v = static_cast<float>(i);
-    if (i == 0 || i % 7 == 3 || i % 7 == 4)
+    const size_t group = i / groupLength;
+    if (i == 0 || group % 7 == 3 || group % 7 == 4)
     {
       m.insertPointFast(std::numeric_limits<float>::quiet_NaN(), v, v);
     }
-    else if (i + 1 == n || i % 5 == 2)
+    else if (i + 1 == n || group % 5 == 2)
     {
       m.insertPointFast(0, 0, 0);
     }
@@ -1350,9 +1352,20 @@ void expectSamePoints(const CGenericPointsMap& a, const CGenericPointsMap& b)
 
 TEST(CGenericPointsMapTests, insertAnotherMapSameAsPointByPoint)
 {
-  for (const size_t n : {0, 1, 2, 100})
+  // Runs of valid points of just a few points, and of many:
+  const std::vector<std::pair<size_t, size_t>> sizeAndGroupLength = {
+      {   0,    1},
+      {   1,    1},
+      {   2,    1},
+      { 100,    1},
+      { 100,   20},
+      {5000,    1},
+      {5000,   20},
+      {5000, 1500}
+  };
+  for (const auto& [n, groupLength] : sizeAndGroupLength)
   {
-    const auto src = mapWithHolesAndAllFieldTypes(n);
+    const auto src = mapWithHolesAndAllFieldTypes(n, groupLength);
     for (const auto& pose : {CPose3D(), CPose3D(1.0, -2.0, 0.5, 0.3, -0.2, 0.1)})
     {
       for (const bool skipPointsAtZero : {false, true})
@@ -1376,7 +1389,7 @@ TEST(CGenericPointsMapTests, insertAnotherMapSameAsPointByPoint)
 
 TEST(CGenericPointsMapTests, insertAnotherMapFromItself)
 {
-  const auto original = mapWithHolesAndAllFieldTypes(50);
+  const auto original = mapWithHolesAndAllFieldTypes(3000);
 
   CGenericPointsMap a;
   a.insertAnotherMap(&original, CPose3D::Identity(), true);
