@@ -882,6 +882,12 @@ mrpt::math::TBoundingBoxf CPointsMap::boundingBox() const
 {
   MRPT_START
 
+  // Not cached: points may be added to an empty map without calling mark_as_modified()
+  if (m_x.empty())
+  {
+    return mrpt::math::TBoundingBoxf({0, 0, 0}, {0, 0, 0});
+  }
+
   if (m_boundingBoxIsUpdated.load(std::memory_order_acquire))
   {
     return m_boundingBox;
@@ -894,83 +900,75 @@ mrpt::math::TBoundingBoxf CPointsMap::boundingBox() const
 
   if (!m_boundingBoxIsUpdated.load(std::memory_order_relaxed))
   {
-    if (!nPoints)
-    {
-      m_boundingBox.min = {0, 0, 0};
-      m_boundingBox.max = {0, 0, 0};
-    }
-    else
-    {
 #if MRPT_HAS_SSE2
-      // Vectorized version: ~ 9x times faster
+    // Vectorized version: ~ 9x times faster
 
-      // Number of 4-floats:
-      size_t nPackets = nPoints / 4;
+    // Number of 4-floats:
+    size_t nPackets = nPoints / 4;
 
-      // For the bounding box:
-      __m128 x_mins = _mm_set1_ps(std::numeric_limits<float>::max());
-      __m128 x_maxs = _mm_set1_ps(std::numeric_limits<float>::lowest());
-      __m128 y_mins = x_mins, y_maxs = x_maxs;
-      __m128 z_mins = x_mins, z_maxs = x_maxs;
+    // For the bounding box:
+    __m128 x_mins = _mm_set1_ps(std::numeric_limits<float>::max());
+    __m128 x_maxs = _mm_set1_ps(std::numeric_limits<float>::lowest());
+    __m128 y_mins = x_mins, y_maxs = x_maxs;
+    __m128 z_mins = x_mins, z_maxs = x_maxs;
 
-      const float* ptr_in_x = &m_x[0];
-      const float* ptr_in_y = &m_y[0];
-      const float* ptr_in_z = &m_z[0];
+    const float* ptr_in_x = &m_x[0];
+    const float* ptr_in_y = &m_y[0];
+    const float* ptr_in_z = &m_z[0];
 
-      for (; nPackets; nPackets--, ptr_in_x += 4, ptr_in_y += 4, ptr_in_z += 4)
-      {
-        const __m128 xs = _mm_loadu_ps(ptr_in_x);  // *Unaligned* load
-        x_mins = _mm_min_ps(x_mins, xs);
-        x_maxs = _mm_max_ps(x_maxs, xs);
+    for (; nPackets; nPackets--, ptr_in_x += 4, ptr_in_y += 4, ptr_in_z += 4)
+    {
+      const __m128 xs = _mm_loadu_ps(ptr_in_x);  // *Unaligned* load
+      x_mins = _mm_min_ps(x_mins, xs);
+      x_maxs = _mm_max_ps(x_maxs, xs);
 
-        const __m128 ys = _mm_loadu_ps(ptr_in_y);
-        y_mins = _mm_min_ps(y_mins, ys);
-        y_maxs = _mm_max_ps(y_maxs, ys);
+      const __m128 ys = _mm_loadu_ps(ptr_in_y);
+      y_mins = _mm_min_ps(y_mins, ys);
+      y_maxs = _mm_max_ps(y_maxs, ys);
 
-        const __m128 zs = _mm_loadu_ps(ptr_in_z);
-        z_mins = _mm_min_ps(z_mins, zs);
-        z_maxs = _mm_max_ps(z_maxs, zs);
-      }
-
-      // Recover the min/max:
-      alignas(MRPT_MAX_STATIC_ALIGN_BYTES) float temp_nums[4];
-
-      _mm_store_ps(temp_nums, x_mins);
-      m_boundingBox.min.x = min(min(temp_nums[0], temp_nums[1]), min(temp_nums[2], temp_nums[3]));
-      _mm_store_ps(temp_nums, y_mins);
-      m_boundingBox.min.y = min(min(temp_nums[0], temp_nums[1]), min(temp_nums[2], temp_nums[3]));
-      _mm_store_ps(temp_nums, z_mins);
-      m_boundingBox.min.z = min(min(temp_nums[0], temp_nums[1]), min(temp_nums[2], temp_nums[3]));
-      _mm_store_ps(temp_nums, x_maxs);
-      m_boundingBox.max.x = max(max(temp_nums[0], temp_nums[1]), max(temp_nums[2], temp_nums[3]));
-      _mm_store_ps(temp_nums, y_maxs);
-      m_boundingBox.max.y = max(max(temp_nums[0], temp_nums[1]), max(temp_nums[2], temp_nums[3]));
-      _mm_store_ps(temp_nums, z_maxs);
-      m_boundingBox.max.z = max(max(temp_nums[0], temp_nums[1]), max(temp_nums[2], temp_nums[3]));
-
-      // extra
-      for (size_t k = 0; k < nPoints % 4; k++)
-        m_boundingBox.updateWithPoint({ptr_in_x[k], ptr_in_y[k], ptr_in_z[k]});
-#else
-      // Non vectorized version:
-      m_boundingBox.min.x = m_boundingBox.min.y = m_boundingBox.min.z =
-          (std::numeric_limits<float>::max)();
-
-      m_boundingBox.max.x = m_boundingBox.max.y = m_boundingBox.max.z =
-          -(std::numeric_limits<float>::max)();
-
-      for (auto xi = m_x.begin(), yi = m_y.begin(), zi = m_z.begin(); xi != m_x.end();
-           xi++, yi++, zi++)
-      {
-        m_boundingBox.min.x = min(m_boundingBox.min.x, *xi);
-        m_boundingBox.max.x = max(m_boundingBox.max.x, *xi);
-        m_boundingBox.min.y = min(m_boundingBox.min.y, *yi);
-        m_boundingBox.max.y = max(m_boundingBox.max.y, *yi);
-        m_boundingBox.min.z = min(m_boundingBox.min.z, *zi);
-        m_boundingBox.max.z = max(m_boundingBox.max.z, *zi);
-      }
-#endif
+      const __m128 zs = _mm_loadu_ps(ptr_in_z);
+      z_mins = _mm_min_ps(z_mins, zs);
+      z_maxs = _mm_max_ps(z_maxs, zs);
     }
+
+    // Recover the min/max:
+    alignas(MRPT_MAX_STATIC_ALIGN_BYTES) float temp_nums[4];
+
+    _mm_store_ps(temp_nums, x_mins);
+    m_boundingBox.min.x = min(min(temp_nums[0], temp_nums[1]), min(temp_nums[2], temp_nums[3]));
+    _mm_store_ps(temp_nums, y_mins);
+    m_boundingBox.min.y = min(min(temp_nums[0], temp_nums[1]), min(temp_nums[2], temp_nums[3]));
+    _mm_store_ps(temp_nums, z_mins);
+    m_boundingBox.min.z = min(min(temp_nums[0], temp_nums[1]), min(temp_nums[2], temp_nums[3]));
+    _mm_store_ps(temp_nums, x_maxs);
+    m_boundingBox.max.x = max(max(temp_nums[0], temp_nums[1]), max(temp_nums[2], temp_nums[3]));
+    _mm_store_ps(temp_nums, y_maxs);
+    m_boundingBox.max.y = max(max(temp_nums[0], temp_nums[1]), max(temp_nums[2], temp_nums[3]));
+    _mm_store_ps(temp_nums, z_maxs);
+    m_boundingBox.max.z = max(max(temp_nums[0], temp_nums[1]), max(temp_nums[2], temp_nums[3]));
+
+    // extra
+    for (size_t k = 0; k < nPoints % 4; k++)
+      m_boundingBox.updateWithPoint({ptr_in_x[k], ptr_in_y[k], ptr_in_z[k]});
+#else
+    // Non vectorized version:
+    m_boundingBox.min.x = m_boundingBox.min.y = m_boundingBox.min.z =
+        (std::numeric_limits<float>::max)();
+
+    m_boundingBox.max.x = m_boundingBox.max.y = m_boundingBox.max.z =
+        -(std::numeric_limits<float>::max)();
+
+    for (auto xi = m_x.begin(), yi = m_y.begin(), zi = m_z.begin(); xi != m_x.end();
+         xi++, yi++, zi++)
+    {
+      m_boundingBox.min.x = min(m_boundingBox.min.x, *xi);
+      m_boundingBox.max.x = max(m_boundingBox.max.x, *xi);
+      m_boundingBox.min.y = min(m_boundingBox.min.y, *yi);
+      m_boundingBox.max.y = max(m_boundingBox.max.y, *yi);
+      m_boundingBox.min.z = min(m_boundingBox.min.z, *zi);
+      m_boundingBox.max.z = max(m_boundingBox.max.z, *zi);
+    }
+#endif
     m_boundingBoxIsUpdated.store(true, std::memory_order_release);
   }
 
