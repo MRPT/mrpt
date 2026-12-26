@@ -559,6 +559,21 @@ TEST(CSimplePointsMapTests, kdTreeSeesPointsChangedAfterQuery)
   EXPECT_NEAR(distSqr, 0.0f, 1e-6f);
 }
 
+TEST(CSimplePointsMapTests, kdTreeSeesTheFirstPointsAfterQueryOfEmptyMap)
+{
+  CSimplePointsMap pts;
+  TPoint3Df result;
+  float distSqr = 0;
+  uint64_t index = 0;
+  EXPECT_FALSE(pts.nn_single_search(TPoint3Df(1, 2, 3), result, distSqr, index));
+
+  // Without mark_as_modified():
+  pts.insertPointFast(10, 20, 30);
+  pts.insertPointFast(1, 2, 3);
+  ASSERT_TRUE(pts.nn_single_search(TPoint3Df(1, 2, 3), result, distSqr, index));
+  EXPECT_EQ(index, 1U);
+}
+
 TEST(CSimplePointsMapTests, kdTreeNClosestPoint2D)
 {
   const auto pts = load_demo_9pts_map<CSimplePointsMap>();

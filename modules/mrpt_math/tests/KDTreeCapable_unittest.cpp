@@ -402,17 +402,22 @@ TEST(KDTreeCapable, repeatedMarksStillForceRebuild)
 
 namespace
 {
-/** One of the two indices, 2D or 3D, is up to date already when several threads make the first
- * queries of the other one */
-void firstQueriesFromSeveralThreads(bool first3D)
+/** What was done with the cloud before several threads make the first queries */
+enum class QueriedBefore
+{
+  OtherIndex,  //!< There is an index for the other dimensionality
+  Empty        //!< It had no points when it was queried, and nobody told that it has them now
+};
+
+void firstQueriesFromSeveralThreads(bool is3D, QueriedBefore before)
 {
   constexpr int numThreads = 4;
   constexpr int numRounds = 100;
   constexpr size_t numPoints = 10000;
 
-  const auto closest = [](const PointCloud3D& cloud, float k, bool is3D, float& sqrDist)
+  const auto closest = [](const PointCloud3D& cloud, float k, bool in3D, float& sqrDist)
   {
-    return is3D ? cloud.kdTreeClosestPoint3D(k, 0.5f * k, -k, sqrDist)
+    return in3D ? cloud.kdTreeClosestPoint3D(k, 0.5f * k, -k, sqrDist)
                 : cloud.kdTreeClosestPoint2D(k, 0.5f * k, sqrDist);
   };
 
@@ -420,13 +425,22 @@ void firstQueriesFromSeveralThreads(bool first3D)
   for (int round = 0; round < numRounds; round++)
   {
     PointCloud3D cloud;
+    if (before == QueriedBefore::Empty)
+    {
+      std::vector<nanoflann::ResultItem<size_t, float>> matches;
+      ASSERT_EQ(cloud.kdTreeRadiusSearch2D(1.0f, 2.0f, 4.0f, matches), 0U);
+      ASSERT_EQ(cloud.kdTreeRadiusSearch3D(1.0f, 2.0f, 3.0f, 4.0f, matches), 0U);
+    }
     for (size_t i = 0; i < numPoints; i++)
     {
       const auto k = static_cast<double>(i);
       cloud.pts.emplace_back(k, 0.5 * k, -k);
     }
-    float distSqr = 0;
-    ASSERT_EQ(closest(cloud, 7.0f, first3D, distSqr), 7U);
+    if (before == QueriedBefore::OtherIndex)
+    {
+      float distSqr = 0;
+      ASSERT_EQ(closest(cloud, 7.0f, !is3D, distSqr), 7U);
+    }
 
     std::atomic_int numReady{0};
     std::vector<std::thread> threads;
@@ -443,7 +457,7 @@ void firstQueriesFromSeveralThreads(bool first3D)
             // The first thread builds the index, and the others arrive at different moments:
             std::this_thread::sleep_for(std::chrono::microseconds(25 * t * (round % 20)));
             float d = 0;
-            if (closest(cloud, 400.0f, !first3D, d) != 400U || d != 0.0f)
+            if (closest(cloud, 400.0f, is3D, d) != 400U || d != 0.0f)
             {
               numWrong++;
             }
@@ -457,18 +471,13 @@ void firstQueriesFromSeveralThreads(bool first3D)
   EXPECT_EQ(numWrong, 0);
 }
 
-/** Counts how many times the index reads the points, and their number */
+/** Counts how many times the index reads the points */
 struct CountingCloud : public mrpt::math::KDTreeCapable<CountingCloud>
 {
   std::vector<mrpt::math::TPoint3Df> pts;
   mutable size_t numReads = 0;
-  mutable size_t numSizeReads = 0;
 
-  size_t kdtree_get_point_count() const
-  {
-    numSizeReads++;
-    return pts.size();
-  }
+  size_t kdtree_get_point_count() const { return pts.size(); }
   float kdtree_get_pt(size_t idx, int dim) const
   {
     numReads++;
@@ -495,12 +504,18 @@ struct CountingCloud : public mrpt::math::KDTreeCapable<CountingCloud>
 
 TEST(KDTreeCapable, firstQueries3DFromSeveralThreadsAfter2D)
 {
-  firstQueriesFromSeveralThreads(false);
+  firstQueriesFromSeveralThreads(true, QueriedBefore::OtherIndex);
 }
 
 TEST(KDTreeCapable, firstQueries2DFromSeveralThreadsAfter3D)
 {
-  firstQueriesFromSeveralThreads(true);
+  firstQueriesFromSeveralThreads(false, QueriedBefore::OtherIndex);
+}
+
+TEST(KDTreeCapable, firstQueriesFromSeveralThreadsAfterEmpty)
+{
+  firstQueriesFromSeveralThreads(false, QueriedBefore::Empty);
+  firstQueriesFromSeveralThreads(true, QueriedBefore::Empty);
 }
 
 TEST(KDTreeCapable, treeIsBuiltOnlyOnce)
@@ -525,16 +540,26 @@ TEST(KDTreeCapable, treeIsBuiltOnlyOnce)
   EXPECT_LT(cloud.numReads, readsToBuild + readsToBuild / 2);
 }
 
-TEST(KDTreeCapable, emptyCloudIsNotIndexedAgain)
+// The first points of a cloud are found, even if it was queried before without them and nobody told
+// that it has changed:
+TEST(KDTreeCapable, pointsAddedToEmptyCloudAreFound)
 {
-  const CountingCloud cloud;
+  PointCloud3D cloud;
   std::vector<nanoflann::ResultItem<size_t, float>> matches;
-  EXPECT_EQ(cloud.kdTreeRadiusSearch3D(1.0f, 2.0f, 3.0f, 4.0f, matches), 0U);
-  EXPECT_EQ(cloud.kdTreeRadiusSearch2D(1.0f, 2.0f, 4.0f, matches), 0U);
-  const size_t numSizeReads = cloud.numSizeReads;
-  EXPECT_EQ(cloud.kdTreeRadiusSearch3D(1.0f, 2.0f, 3.0f, 4.0f, matches), 0U);
-  EXPECT_EQ(cloud.kdTreeRadiusSearch2D(1.0f, 2.0f, 4.0f, matches), 0U);
-  EXPECT_EQ(cloud.numSizeReads, numSizeReads);
+  for (int i = 0; i < 2; i++)
+  {
+    EXPECT_EQ(cloud.kdTreeRadiusSearch2D(1.0f, 2.0f, 4.0f, matches), 0U);
+    EXPECT_EQ(cloud.kdTreeRadiusSearch3D(1.0f, 2.0f, 3.0f, 4.0f, matches), 0U);
+  }
+  float distSqr = 0;
+  EXPECT_THROW(cloud.kdTreeClosestPoint3D(1.0f, 2.0f, 3.0f, distSqr), std::exception);
+
+  cloud.pts.emplace_back(10.0, 20.0, 30.0);
+  cloud.pts.emplace_back(1.0, 2.0, 3.0);
+  EXPECT_EQ(cloud.kdTreeClosestPoint2D(1.0f, 2.0f, distSqr), 1U);
+  EXPECT_EQ(cloud.kdTreeClosestPoint3D(1.0f, 2.0f, 3.0f, distSqr), 1U);
+  EXPECT_EQ(cloud.kdTreeRadiusSearch2D(1.0f, 2.0f, 4.0f, matches), 1U);
+  EXPECT_EQ(cloud.kdTreeRadiusSearch3D(1.0f, 2.0f, 3.0f, 4.0f, matches), 1U);
 }
 
 TEST(KDTreeCapable, loadedIndexIsNotBuiltAgain)

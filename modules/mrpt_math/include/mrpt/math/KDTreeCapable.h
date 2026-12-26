@@ -1034,7 +1034,8 @@ class KDTreeCapable
     m_kdtree3d_data.m_num_points = N;
     m_kdtree3d_data.m_dim = 3;
     m_kdtree3d_data.index = std::move(newIndex);
-    m_kdtree3d_data.isBuilt = true;
+    m_kdtree3d_data.isBuilt = N != 0;
+    m_kdtree3d_data.isEmpty = N == 0;
     m_kdtree_is_uptodate = true;
 #else
     THROW_EXCEPTION("kdtree_load_index_3D() requires nanoflann >= v1.5.0.");
@@ -1105,7 +1106,8 @@ class KDTreeCapable
     m_kdtree2d_data.m_num_points = N;
     m_kdtree2d_data.m_dim = 2;
     m_kdtree2d_data.index = std::move(newIndex);
-    m_kdtree2d_data.isBuilt = true;
+    m_kdtree2d_data.isBuilt = N != 0;
+    m_kdtree2d_data.isEmpty = N == 0;
     m_kdtree_is_uptodate = true;
 #else
     THROW_EXCEPTION("kdtree_load_index_2D() requires nanoflann >= v1.5.0.");
@@ -1185,6 +1187,7 @@ class KDTreeCapable
     void clear() noexcept
     {
       isBuilt = false;
+      isEmpty = false;
       index.reset();
     }
     using kdtree_index_t =
@@ -1193,10 +1196,12 @@ class KDTreeCapable
     /** nullptr or the up-to-date index */
     std::unique_ptr<kdtree_index_t> index;
 
-    /** Set once `index` and `m_num_points` are complete: only then they can be used without locking
-     * the mutex. The index for the other dimensionality may be in use already while this one is
-     * built. For clouds without points it is set too, with a null `index`. */
+    /** Set once `index` is complete: only then it can be used without locking the mutex. The
+     * index for the other dimensionality may be in use already while this one is built. */
     std::atomic_bool isBuilt{false};
+
+    /** Set instead of `isBuilt` if the cloud had no points, so there is no `index`. */
+    std::atomic_bool isEmpty{false};
 
     /** Dimensionality. typ: 2,3 */
     size_t m_dim = _DIM;
@@ -1224,11 +1229,21 @@ class KDTreeCapable
         m_kdtree_disabled_reason.c_str());
   }
 
+  /** Whether a tree can be used as it is, also without locking the mutex. One made for a cloud
+   *  without points is not valid any more if it has some now, even if nobody called
+   *  kdtree_mark_as_outdated(). */
+  template <int _DIM>
+  [[nodiscard]] bool isTreeReady(const TKDTreeDataHolder<_DIM>& tree) const
+  {
+    return m_kdtree_is_uptodate &&
+           (tree.isBuilt || (tree.isEmpty && derived().kdtree_get_point_count() == 0));
+  }
+
   /// Rebuild, if needed the KD-tree for 2D (nDims=2), 3D (nDims=3), ...
   /// asking the child class for the data points.
   void rebuild_kdTree_2D() const
   {
-    if (m_kdtree_is_uptodate && m_kdtree2d_data.isBuilt)
+    if (isTreeReady(m_kdtree2d_data))
     {
       return;
     }
@@ -1242,7 +1257,7 @@ class KDTreeCapable
       m_kdtree3d_data.clear();
     }
 
-    if (!m_kdtree2d_data.isBuilt)
+    if (!isTreeReady(m_kdtree2d_data))
     {
       // Erase previous tree:
       m_kdtree2d_data.clear();
@@ -1259,8 +1274,9 @@ class KDTreeCapable
         // Newer versions build the index in its constructor
         m_kdtree2d_data.index->buildIndex();
 #endif
+        m_kdtree2d_data.isBuilt = true;
       }
-      m_kdtree2d_data.isBuilt = true;
+      m_kdtree2d_data.isEmpty = N == 0;
       m_kdtree_is_uptodate = true;
     }
   }
@@ -1269,7 +1285,7 @@ class KDTreeCapable
   /// asking the child class for the data points.
   void rebuild_kdTree_3D() const
   {
-    if (m_kdtree_is_uptodate && m_kdtree3d_data.isBuilt)
+    if (isTreeReady(m_kdtree3d_data))
     {
       return;
     }
@@ -1283,7 +1299,7 @@ class KDTreeCapable
       m_kdtree3d_data.clear();
     }
 
-    if (!m_kdtree3d_data.isBuilt)
+    if (!isTreeReady(m_kdtree3d_data))
     {
       // Erase previous tree:
       m_kdtree3d_data.clear();
@@ -1300,8 +1316,9 @@ class KDTreeCapable
         // Newer versions build the index in its constructor
         m_kdtree3d_data.index->buildIndex();
 #endif
+        m_kdtree3d_data.isBuilt = true;
       }
-      m_kdtree3d_data.isBuilt = true;
+      m_kdtree3d_data.isEmpty = N == 0;
       m_kdtree_is_uptodate = true;
     }
   }
