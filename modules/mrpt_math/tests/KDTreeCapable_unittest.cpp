@@ -23,6 +23,8 @@
 #include <array>
 #include <atomic>
 #include <chrono>
+#include <functional>
+#include <future>
 #include <nanoflann.hpp>
 #include <sstream>
 #include <stdexcept>
@@ -560,6 +562,64 @@ TEST(KDTreeCapable, pointsAddedToEmptyCloudAreFound)
   EXPECT_EQ(cloud.kdTreeClosestPoint3D(1.0f, 2.0f, 3.0f, distSqr), 1U);
   EXPECT_EQ(cloud.kdTreeRadiusSearch2D(1.0f, 2.0f, 4.0f, matches), 1U);
   EXPECT_EQ(cloud.kdTreeRadiusSearch3D(1.0f, 2.0f, 3.0f, 4.0f, matches), 1U);
+}
+
+namespace
+{
+/** Runs a function each time that it is asked for the number of points */
+struct CloudWithHook : public mrpt::math::KDTreeCapable<CloudWithHook>
+{
+  mutable std::function<void()> hook;
+
+  size_t kdtree_get_point_count() const
+  {
+    if (hook)
+    {
+      hook();
+    }
+    return 0;
+  }
+  float kdtree_get_pt(size_t /*idx*/, int /*dim*/) const { return 0; }
+  template <class BBOX>
+  bool kdtree_get_bbox([[maybe_unused]] BBOX& bbox) const
+  {
+    return false;
+  }
+};
+}  // namespace
+
+// Several threads may query an empty cloud at once. After the first query nothing is written, so no
+// lock is taken: a query can be made while another one is asking for the number of points.
+TEST(KDTreeCapable, queriesOfEmptyCloudDoNotLock)
+{
+  for (const bool is3D : {false, true})
+  {
+    CloudWithHook cloud;
+    const auto query = [&cloud, is3D]()
+    {
+      std::vector<nanoflann::ResultItem<size_t, float>> matches;
+      return is3D ? cloud.kdTreeRadiusSearch3D(1.0f, 2.0f, 3.0f, 4.0f, matches)
+                  : cloud.kdTreeRadiusSearch2D(1.0f, 2.0f, 4.0f, matches);
+    };
+    EXPECT_EQ(query(), 0U);
+
+    std::future<size_t> another;
+    std::atomic_bool firstCall{true};
+    bool finished = false;
+    cloud.hook = [&]()
+    {
+      if (!firstCall.exchange(false))
+      {
+        return;
+      }
+      another = std::async(std::launch::async, query);
+      finished = another.wait_for(std::chrono::seconds(20)) == std::future_status::ready;
+    };
+    EXPECT_EQ(query(), 0U);
+    ASSERT_TRUE(another.valid());
+    EXPECT_EQ(another.get(), 0U);
+    EXPECT_TRUE(finished) << "is3D=" << is3D;
+  }
 }
 
 TEST(KDTreeCapable, loadedIndexIsNotBuiltAgain)
