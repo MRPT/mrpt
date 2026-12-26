@@ -114,6 +114,11 @@ namespace mrpt::math
  * dimensionalities can be mixed. Both are discarded when the derived class
  * calls `kdtree_mark_as_outdated()`.
  *
+ * \note The coordinates of the points should not be NaN: nanoflann cannot sort
+ * such points, so searches may miss the closest ones, also among the rest of
+ * points, and building the index crashes with some versions of nanoflann.
+ * Remove those points first.
+ *
  * \note The k-NN query methods return squared distances as `float`, and
  * currently only compile for `num_t=float`.
  *
