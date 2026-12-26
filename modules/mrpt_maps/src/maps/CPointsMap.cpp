@@ -1576,12 +1576,21 @@ void appendRange(VECTOR& dst, const VECTOR* src, size_t first, size_t last)
   }
 }
 
-template <typename FIELDS>
-void appendFieldRange(const FIELDS& fields, size_t first, size_t last)
+/** Appends the elements of `src` with the given indices to `dst`, or zeros if there is no `src`.
+ * Both may be the same buffer. */
+template <typename VECTOR>
+void appendSelected(VECTOR& dst, const VECTOR* src, const std::vector<size_t>& indices)
 {
-  for (const auto& f : fields)
+  const size_t n = dst.size();
+  dst.resize(n + indices.size(), 0);
+  if (src)
   {
-    appendRange(*f.dst_buf, f.src_buf, first, last);
+    const auto* in = src->data();
+    auto* out = dst.data() + n;
+    for (const size_t i : indices)
+    {
+      *out++ = in[i];
+    }
   }
 }
 }  // namespace
@@ -1640,30 +1649,72 @@ void CPointsMap::insertAnotherMap(
     return std::isnan(xs[i]) || (filterOutPointsAtZero && xs[i] == 0 && ys[i] == 0 && zs[i] == 0);
   };
 
-  // Copy each run of points without any of those at once:
-  for (size_t first = 0; first < N_other;)
+  // Calls the given function for each buffer of this map and its source, null if there is none:
+  const auto forEachBuffer = [&](const auto& func)
   {
-    if (isSkipped(first))
+    func(m_x, &xs);
+    func(m_y, &ys);
+    func(m_z, &zs);
+    const auto forEachField = [&](const auto& fields)
     {
-      first++;
+      for (const auto& f : fields)
+      {
+        func(*f.dst_buf, f.src_buf);
+      }
+    };
+    forEachField(ctx.float_fields);
+    forEachField(ctx.double_fields);
+    forEachField(ctx.uint16_fields);
+    forEachField(ctx.uint8_fields);
+    forEachField(ctx.uint32_fields);
+  };
+
+  // In blocks that fit in the cache:
+  constexpr size_t blockLength = 2048;
+  std::vector<std::pair<size_t, size_t>> runs;
+  std::vector<size_t> indices;
+  for (size_t blockStart = 0; blockStart < N_other; blockStart += blockLength)
+  {
+    const size_t blockEnd = std::min(N_other, blockStart + blockLength);
+
+    // The runs [first, last) of points that are not skipped:
+    runs.clear();
+    size_t numValid = 0;
+    for (size_t i = blockStart; i < blockEnd; i++)
+    {
+      if (isSkipped(i))
+      {
+        continue;
+      }
+      const size_t first = i;
+      while (i < blockEnd && !isSkipped(i))
+      {
+        i++;
+      }
+      runs.emplace_back(first, i);
+      numValid += i - first;
+    }
+
+    // Copying each run at once only pays off if they are long enough:
+    constexpr size_t minMeanRunLength = 12;
+    if (numValid >= minMeanRunLength * runs.size())
+    {
+      for (const auto& run : runs)
+      {
+        forEachBuffer([&run](auto& dst, const auto* src)
+                      { appendRange(dst, src, run.first, run.second); });
+      }
       continue;
     }
-    size_t last = first + 1;
-    while (last < N_other && !isSkipped(last))
+    indices.clear();
+    for (const auto& run : runs)
     {
-      last++;
+      for (size_t i = run.first; i < run.second; i++)
+      {
+        indices.push_back(i);
+      }
     }
-
-    appendRange(m_x, &xs, first, last);
-    appendRange(m_y, &ys, first, last);
-    appendRange(m_z, &zs, first, last);
-    appendFieldRange(ctx.float_fields, first, last);
-    appendFieldRange(ctx.double_fields, first, last);
-    appendFieldRange(ctx.uint16_fields, first, last);
-    appendFieldRange(ctx.uint8_fields, first, last);
-    appendFieldRange(ctx.uint32_fields, first, last);
-
-    first = last;
+    forEachBuffer([&indices](auto& dst, const auto* src) { appendSelected(dst, src, indices); });
   }
   mark_as_modified();
 
