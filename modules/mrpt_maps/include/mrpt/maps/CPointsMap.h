@@ -1609,14 +1609,6 @@ class CPointsMap :
     const float d2 = p1[2] - m_z[idx_p2];
     return d0 * d0 + d1 * d1 + d2 * d2;
   }
-
-  /// Not used by KDTreeCapable. Only to use this class with nanoflann directly, which then finds
-  /// the bounding box from the points.
-  template <typename BBOX>
-  bool kdtree_get_bbox([[maybe_unused]] BBOX& bb) const
-  {
-    return false;
-  }
   /** @} */
 
   /** Users normally don't need to call this. Called by this class or children

@@ -48,11 +48,6 @@ struct PointCloud2D : public mrpt::math::KDTreeCapable<PointCloud2D>
   {
     return dim == 0 ? mrpt::d2f(pts[idx].x) : mrpt::d2f(pts[idx].y);
   }
-  template <class BBOX>
-  bool kdtree_get_bbox([[maybe_unused]] BBOX& bbox) const
-  {
-    return false;
-  }
 };
 
 /** Minimal 3D point cloud adapter for KDTreeCapable. */
@@ -72,11 +67,6 @@ struct PointCloud3D : public mrpt::math::KDTreeCapable<PointCloud3D>
       return mrpt::d2f(pts[idx].y);
     }
     return mrpt::d2f(pts[idx].z);
-  }
-  template <class BBOX>
-  bool kdtree_get_bbox([[maybe_unused]] BBOX& bbox) const
-  {
-    return false;
   }
 };
 
@@ -498,11 +488,6 @@ struct CountingCloud : public mrpt::math::KDTreeCapable<CountingCloud>
     numReads++;
     return pts[idx][dim];
   }
-  template <class BBOX>
-  bool kdtree_get_bbox([[maybe_unused]] BBOX& bbox) const
-  {
-    return false;
-  }
 
   static CountingCloud Line(size_t numPoints)
   {
@@ -606,11 +591,6 @@ struct CloudWithHook : public mrpt::math::KDTreeCapable<CloudWithHook>
     numReads++;
     return std::numeric_limits<float>::quiet_NaN();
   }
-  template <class BBOX>
-  bool kdtree_get_bbox([[maybe_unused]] BBOX& bbox) const
-  {
-    return false;
-  }
 };
 
 // Several threads may query an empty cloud at once. After the first query nothing is written, so no
@@ -656,6 +636,58 @@ void queriesDoNotLock(size_t numInvalidPoints)
 TEST(KDTreeCapable, queriesOfEmptyCloudDoNotLock) { queriesDoNotLock(0); }
 
 TEST(KDTreeCapable, queriesOfCloudWithoutValidPointsDoNotLock) { queriesDoNotLock(3); }
+
+namespace
+{
+/** Runs a function when its last point is read for the second time, i.e. while an index is built */
+struct CloudWithPause : public mrpt::math::KDTreeCapable<CloudWithPause>
+{
+  static constexpr size_t numPoints = 100;
+  std::function<void()> onBuild;
+  mutable std::atomic_int numReads{0};
+
+  size_t kdtree_get_point_count() const { return numPoints; }
+  float kdtree_get_pt(size_t idx, int dim) const
+  {
+    if (idx + 1 == numPoints && dim == 0 && ++numReads == 2)
+    {
+      onBuild();
+    }
+    return static_cast<float>(idx);
+  }
+};
+}  // namespace
+
+// Another thread may use nanoflann directly with the same cloud: it does not get what is only for
+// the index that this class is building.
+TEST(KDTreeCapable, otherIndexesOfTheSameCloud)
+{
+  struct Interval
+  {
+    float low = 1;
+    float high = 2;
+  };
+  CloudWithPause cloud;
+  bool isBoxGiven = true;
+  cloud.onBuild = [&]()
+  {
+    std::thread other(
+        [&]()
+        {
+          std::array<Interval, 3> box;
+          isBoxGiven = cloud.kdtree_get_bbox(box);
+        });
+    other.join();
+  };
+  float distSqr = 0;
+  EXPECT_EQ(cloud.kdTreeClosestPoint3D(7.0f, 7.0f, 7.0f, distSqr), 7U);
+  EXPECT_GE(cloud.numReads, 2);
+  EXPECT_FALSE(isBoxGiven);
+
+  // Nor after building it:
+  std::array<Interval, 3> box;
+  EXPECT_FALSE(cloud.kdtree_get_bbox(box));
+}
 
 TEST(KDTreeCapable, loadedIndexIsNotBuiltAgain)
 {
@@ -792,11 +824,6 @@ struct Cloud : public mrpt::math::KDTreeCapable<Cloud<DIM>>
 
   size_t kdtree_get_point_count() const { return pts.size(); }
   float kdtree_get_pt(size_t idx, int dim) const { return pts.at(idx)[static_cast<size_t>(dim)]; }
-  template <class BBOX>
-  bool kdtree_get_bbox([[maybe_unused]] BBOX& bb) const
-  {
-    return false;
-  }
   void markChanged() { this->kdtree_mark_as_outdated(); }
 };
 
@@ -1252,6 +1279,45 @@ TEST(KDTreeBruteForce, pointsAddedToCloudWithoutValidPoints)
   cloud.pts.insert(cloud.pts.end(), others.pts.begin(), others.pts.end());
   expectSameAsBruteForce<2>(cloud, 10);
   expectSameAsBruteForce<3>(cloud, 10);
+}
+
+namespace
+{
+/** As the classes made for older versions, with their own bounding box */
+struct CloudWithBoundingBox : public mrpt::math::KDTreeCapable<CloudWithBoundingBox>
+{
+  std::vector<mrpt::math::TPoint3Df> pts;
+
+  size_t kdtree_get_point_count() const { return pts.size(); }
+  float kdtree_get_pt(size_t idx, int dim) const { return pts[idx][dim]; }
+  template <class BBOX>
+  bool kdtree_get_bbox(BBOX& bb) const
+  {
+    for (size_t d = 0; d < bb.size(); d++)
+    {
+      bb[d].low = -100.0f;
+      bb[d].high = 100.0f;
+    }
+    return true;
+  }
+};
+}  // namespace
+
+TEST(KDTreeCapable, classesWithBoundingBoxStillWork)
+{
+  CloudWithBoundingBox cloud;
+  for (int i = 0; i < 100; i++)
+  {
+    const auto k = static_cast<float>(i);
+    cloud.pts.emplace_back(k, 0.5f * k, -k);
+  }
+  for (size_t i = 0; i < cloud.pts.size(); i++)
+  {
+    const auto& p = cloud.pts[i];
+    float distSqr = 0;
+    EXPECT_EQ(cloud.kdTreeClosestPoint2D(p.x, p.y, distSqr), i);
+    EXPECT_EQ(cloud.kdTreeClosestPoint3D(p.x, p.y, p.z, distSqr), i);
+  }
 }
 
 TEST(KDTreeBruteForce, coordinatesWithTooLargeSum)
