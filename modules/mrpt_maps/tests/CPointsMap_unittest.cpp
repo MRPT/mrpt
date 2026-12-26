@@ -1446,6 +1446,48 @@ TEST(CGenericPointsMapTests, insertAnotherMapSameAsPointByPoint)
   }
 }
 
+// Only the points whose x is NaN are skipped:
+TEST(CGenericPointsMapTests, insertAnotherMapWithOtherNonFiniteCoordinates)
+{
+  constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+  constexpr float inf = std::numeric_limits<float>::infinity();
+  constexpr size_t numPoints = 200;
+
+  // Runs of a few valid points, and of many:
+  for (const size_t skipOneOf : {2, 50})
+  {
+    CGenericPointsMap src;
+    std::vector<size_t> expected;
+    for (size_t i = 0; i < numPoints; i++)
+    {
+      const auto v = static_cast<float>(i);
+      if (i % skipOneOf == 0)
+      {
+        src.insertPointFast(nan, v, v);
+        continue;
+      }
+      expected.push_back(i);
+      src.insertPointFast(i % 7 == 1 ? inf : v, i % 7 == 3 ? nan : v, i % 7 == 5 ? nan : v);
+    }
+
+    CGenericPointsMap dst;
+    dst.insertAnotherMap(&src, CPose3D::Identity());
+    ASSERT_EQ(dst.size(), expected.size());
+    for (size_t k = 0; k < expected.size(); k++)
+    {
+      const size_t i = expected[k];
+      const auto v = static_cast<float>(i);
+      float x = 0;
+      float y = 0;
+      float z = 0;
+      dst.getPointFast(k, x, y, z);
+      EXPECT_EQ(x, i % 7 == 1 ? inf : v);
+      EXPECT_EQ(std::isnan(y), i % 7 == 3);
+      EXPECT_EQ(std::isnan(z), i % 7 == 5);
+    }
+  }
+}
+
 TEST(CGenericPointsMapTests, insertAnotherMapFromItself)
 {
   const auto original = mapWithHolesAndAllFieldTypes(5000);
