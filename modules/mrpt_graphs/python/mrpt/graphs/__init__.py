@@ -23,6 +23,7 @@ Example::
 import mrpt.rtti          # noqa: F401
 import mrpt.serialization  # noqa: F401
 import mrpt.poses          # noqa: F401  (CPose2D/CPose3D used as edge types)
+import mrpt.viz            # noqa: F401  (its C++ library is loaded with this one)
 
 from mrpt.graphs._bindings import (
     CNetworkOfPoses2D,

@@ -16,6 +16,8 @@
 #include <mrpt/config/CConfigFileMemory.h>
 #include <mrpt/config/CConfigFilePrefixer.h>
 
+#include <algorithm>
+
 using mrpt::config::CConfigFileMemory;
 using mrpt::config::CConfigFilePrefixer;
 
@@ -53,21 +55,50 @@ TEST(CConfigFilePrefixer, BindAndSetPrefixes)
   EXPECT_EQ(cfg.read_int("s1_group", "k1_x", 0), 7);
 }
 
-TEST(CConfigFilePrefixer, GetAllSectionsAndKeysArePrefixed)
+TEST(CConfigFilePrefixer, GetAllSectionsAndKeysSeeOnlyPrefixedNames)
 {
   CConfigFileMemory cfg;
-  cfg.write("secA", "k1", 1);
+  cfg.write("p_secA", "q_k1", 1);
+  cfg.write("p_secA", "q_k2", 2);
+  cfg.write("p_secA", "other", 3);
+  cfg.write("secA", "q_k3", 4);
+  cfg.write("secB", "q_k1", 5);
 
+  // Names are returned as seen through the prefixer, i.e. without prefixes,
+  // so they can be used to read the values back through it:
   CConfigFilePrefixer prefixer(cfg, "p_", "q_");
   std::vector<std::string> sections;
   prefixer.getAllSections(sections);
-  ASSERT_EQ(sections.size(), 1u);
-  EXPECT_EQ(sections[0], "p_secA");
+  EXPECT_EQ(sections, std::vector<std::string>({"secA"}));
 
   std::vector<std::string> keys;
   prefixer.getAllKeys("secA", keys);
-  ASSERT_EQ(keys.size(), 1u);
-  EXPECT_EQ(keys[0], "q_k1");
+  std::sort(keys.begin(), keys.end());
+  EXPECT_EQ(keys, std::vector<std::string>({"k1", "k2"}));
+  for (const auto& k : keys)
+  {
+    EXPECT_NE(prefixer.read_int("secA", k, 0), 0) << k;
+  }
+
+  EXPECT_TRUE(prefixer.sectionExists("secA"));
+  EXPECT_FALSE(prefixer.sectionExists("secB"));
+  EXPECT_TRUE(prefixer.keyExists("secA", "k1"));
+  EXPECT_FALSE(prefixer.keyExists("secA", "other"));
+  EXPECT_FALSE(prefixer.keyExists("secA", "k3"));
+}
+
+TEST(CConfigFilePrefixer, GetAllKeysWithSectionPrefixOnly)
+{
+  // As used to load the same parameters for different robot models:
+  CConfigFileMemory cfg(
+      "[DIFF_cmds]\ncmd1 = 1.0 0.5 0.0\ncmd2 = 4.0 1.0 0.5\n"
+      "[HOLO_cmds]\ncmd1 = 1.0 0.5 0.1 1.0 0.9\n");
+
+  CConfigFilePrefixer prefixer(cfg, "DIFF_", "");
+  EXPECT_EQ(prefixer.keys("cmds").size(), 2U);
+  prefixer.setPrefixes("HOLO_", "");
+  EXPECT_EQ(prefixer.keys("cmds").size(), 1U);
+  EXPECT_EQ(prefixer.read_string("cmds", prefixer.keys("cmds").at(0), ""), "1.0 0.5 0.1 1.0 0.9");
 }
 
 TEST(CConfigFilePrefixer, Clear)

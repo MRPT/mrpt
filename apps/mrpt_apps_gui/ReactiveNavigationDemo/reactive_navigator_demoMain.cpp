@@ -610,11 +610,11 @@ RobotModel_circular_shape_radius = 0.36
         "Enter below a list of velocity cmds and they will be executed "
         "sequentially. \n\n# Kinematics: Diff driven \n# Format: cmd{%d} = "
         "{time_of_the_cmd_sec} {lin_vel_mps} "
-        "{rot_speed_radps}\n[DIFF_CMDS]\ncmd1= 1.0 0.5 0.0\ncmd2= 4.0 1.0 "
+        "{rot_speed_radps}\n[DIFF_CNavigatorManualSequence]\ncmd1= 1.0 0.5 0.0\ncmd2= 4.0 1.0 "
         "0.5\ncmd3= 6.0 0.0 0.0\n\n\n# Kinematics: Holonomic \n# Format: "
         "cmd{%d} = {time_of_the_cmd_sec} {velocity_mps} "
-        "{global_orientation_rad} {ramp_time_secs} "
-        "{rot_speed_radps}\n[HOLO_CMDS]\ncmd1= 1.0 0.5 0.1.0 1.0 0.9\ncmd2= "
+        "{local_direction_rad} {ramp_time_secs} "
+        "{rot_speed_radps}\n[HOLO_CNavigatorManualSequence]\ncmd1= 1.0 0.5 0.1 1.0 0.9\ncmd2= "
         "4.0 1.0 0.4 1.0 0.9\ncmd3= 6.0 0.0 0.0 1.0 0.0\n"),
       wxDefaultPosition, wxSize(230, 167),
       wxTE_PROCESS_ENTER | wxTE_PROCESS_TAB | wxTE_MULTILINE | wxHSCROLL | wxVSCROLL |
@@ -1648,7 +1648,7 @@ void reactive_navigator_demoframe::Onplot3DMouseClick(wxMouseEvent& event)
     {
       if (event.ButtonIsDown(wxMOUSE_BTN_LEFT))
       {
-        const bool allow_skip_wps = !event.ShiftDown();
+        const bool allow_skip_wps = cbWaypointsAllowSkip->IsChecked() && !event.ShiftDown();
         double heading = TWaypoint::INVALID_NUM;
         if (event.ControlDown())
         {
@@ -2089,8 +2089,14 @@ void reactive_navigator_demoframe::OnbtnGenerateTemplateClick(
 
   mrpt::nav::CReactiveNavigationSystem react(*m_robotSimul2NavInterface);
 
+  // Write one set of sections per kinematic model, with the same section
+  // prefixes used when loading the parameters:
   mrpt::config::CConfigFileMemory cfgMem;
-  react.saveConfigFile(cfgMem);
+  for (const char* sKinPrefix : {"DIFF_", "HOLO_"})
+  {
+    mrpt::config::CConfigFilePrefixer cfg_prefixer(cfgMem, sKinPrefix, "");
+    react.saveConfigFile(cfg_prefixer);
+  }
   edParamsReactive->SetValue(cfgMem.getContent().c_str());
 
   WX_END_TRY;

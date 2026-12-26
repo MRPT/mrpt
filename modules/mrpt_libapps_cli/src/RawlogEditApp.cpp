@@ -210,7 +210,9 @@ void RawlogEditApp::run(int argc, const char** argv)
 
   addSwitchOp(
       "externalize", &op_externalize,
-      "Op: convert to external storage.\n"
+      "Op: convert to external storage. Files that are already external are "
+      "copied into the new <output>_Images directory, except those given by "
+      "absolute paths, which are kept as they are.\n"
       "Requires: -o (or --output)\n"
       "Optional: --image-format, --txt-externals");
 

@@ -62,12 +62,12 @@ namespace mrpt::img
  *   }
  * \endcode
  *
- *  Read also the tutorial page online:
- * https://www.mrpt.org/Rectifying_stereo_images
+ *  A video illustrating the effect of the rectification parameters:
+ * https://www.youtube.com/watch?v=Ta6kH-GAfe4
  *
  * \sa CUndistortMap, mrpt::obs::CObservationStereoImages,
  * mrpt::img::TCamera, the application <a
- * href="http://www.mrpt.org/Application:camera-calib" >camera-calib</a> for
+ * href="https://docs.mrpt.org/reference/latest/applications.html" >camera-calib</a> for
  * calibrating a camera.
  *
  * \note This class provides a uniform wrap over different OpenCV versions. The

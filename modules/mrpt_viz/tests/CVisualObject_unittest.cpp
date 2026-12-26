@@ -25,6 +25,9 @@
 #include <mrpt/viz/CSetOfTriangles.h>
 #include <mrpt/viz/CTexturedPlane.h>
 
+#include <cstdint>
+#include <functional>
+
 using namespace mrpt::viz;
 
 TEST(CVisualObject, NameVisibilityShadowsShowName)
@@ -226,4 +229,39 @@ TEST(VisualObjectParams_TexturedTriangles, TexturedPlaneMixin)
   mrpt::img::CImage normalMap(4, 4, mrpt::img::CH_RGB);
   plane->assignNormalMap(normalMap);
   EXPECT_TRUE(plane->normalMapHasBeenAssigned());
+}
+
+// 16-bit textures (e.g. from 16-bit PNG files) have their alpha detected too:
+TEST(VisualObjectParams_TexturedTriangles, AlphaModeOf16bitTexture)
+{
+  mrpt::img::CImage img;
+  img.resize(8, 8, mrpt::img::CH_RGBA, mrpt::img::PixelDepth::D16U);
+  const auto fill = [&img](const std::function<uint16_t(int)>& alphaOfColumn)
+  {
+    for (int y = 0; y < 8; y++)
+    {
+      for (int x = 0; x < 8; x++)
+      {
+        auto* px = img.ptr<uint16_t>(x, y);
+        px[0] = 0;
+        px[1] = 0;
+        px[2] = 0;
+        px[3] = alphaOfColumn(x);
+      }
+    }
+  };
+
+  auto plane = CTexturedPlane::Create();
+
+  fill([](int) { return static_cast<uint16_t>(65535); });
+  plane->assignImage(img.makeDeepCopy());
+  EXPECT_EQ(plane->effectiveAlphaMode(), TAlphaMode::Opaque);
+
+  fill([](int x) { return static_cast<uint16_t>(x < 4 ? 0 : 65535); });
+  plane->assignImage(img.makeDeepCopy());
+  EXPECT_EQ(plane->effectiveAlphaMode(), TAlphaMode::Mask);
+
+  fill([](int x) { return static_cast<uint16_t>((x * 7000) + 5000); });
+  plane->assignImage(img.makeDeepCopy());
+  EXPECT_EQ(plane->effectiveAlphaMode(), TAlphaMode::Blend);
 }

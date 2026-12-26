@@ -32,7 +32,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CPointCloud](preview_CPointCloud.png)
  *
- *  \sa opengl::CPlanarLaserScan, mrpt::viz::Scene,
+ *  \sa mrpt::viz::CPlanarLaserScan, mrpt::viz::Scene,
  * mrpt::viz::CPointCloudColoured, mrpt::maps::CPointsMap
  * \ingroup mrpt_viz_grp
  */

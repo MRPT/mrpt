@@ -30,11 +30,16 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <future>
+#include <limits>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -557,6 +562,21 @@ TEST(CSimplePointsMapTests, kdTreeSeesPointsChangedAfterQuery)
   EXPECT_NEAR(distSqr, 0.0f, 1e-6f);
 }
 
+TEST(CSimplePointsMapTests, kdTreeSeesTheFirstPointsAfterQueryOfEmptyMap)
+{
+  CSimplePointsMap pts;
+  TPoint3Df result;
+  float distSqr = 0;
+  uint64_t index = 0;
+  EXPECT_FALSE(pts.nn_single_search(TPoint3Df(1, 2, 3), result, distSqr, index));
+
+  // Without mark_as_modified():
+  pts.insertPointFast(10, 20, 30);
+  pts.insertPointFast(1, 2, 3);
+  ASSERT_TRUE(pts.nn_single_search(TPoint3Df(1, 2, 3), result, distSqr, index));
+  EXPECT_EQ(index, 1U);
+}
+
 TEST(CSimplePointsMapTests, kdTreeNClosestPoint2D)
 {
   const auto pts = load_demo_9pts_map<CSimplePointsMap>();
@@ -1055,6 +1075,224 @@ TEST(CSimplePointsMapTests, boundingBoxOfNegativeCoordinates)
   }
 }
 
+namespace
+{
+/** Gives access to the cache of the bounding box */
+class PointsMapWithVisibleCache : public CSimplePointsMap
+{
+ public:
+  using CPointsMap::m_boundingBox;
+  using CPointsMap::m_boundingBoxIsUpdated;
+  using CPointsMap::m_boundingBoxMtx;
+};
+}  // namespace
+
+// Points may be added to an empty map that was read before, without telling that it has changed:
+TEST(CSimplePointsMapTests, pointsAddedAfterBoundingBoxOfEmptyMap)
+{
+  constexpr size_t numPoints = 500;
+
+  for (const bool queryTreeToo : {false, true})
+  {
+    CSimplePointsMap pts;
+    TPoint3Df result;
+    float distSqr = 0;
+    uint64_t index = 0;
+    EXPECT_EQ(pts.boundingBox().max, TPoint3Df(0, 0, 0));
+    if (queryTreeToo)
+    {
+      EXPECT_FALSE(pts.nn_single_search(TPoint3Df(1, 2, 3), result, distSqr, index));
+    }
+
+    for (size_t i = 0; i < numPoints; i++)
+    {
+      const auto k = static_cast<float>(i);
+      pts.insertPointFast(1.0f + k, 2.0f + static_cast<float>((37 * i) % numPoints), -5.0f - k);
+    }
+
+    // The tree is built with the bounding box:
+    ASSERT_TRUE(pts.nn_single_search(TPoint3Df(101, 202, -105), result, distSqr, index));
+    size_t closest = 0;
+    float minDistSqr = std::numeric_limits<float>::max();
+    for (size_t i = 0; i < numPoints; i++)
+    {
+      TPoint3Df p;
+      pts.getPointFast(i, p.x, p.y, p.z);
+      const float d = (p - TPoint3Df(101, 202, -105)).sqrNorm();
+      if (d < minDistSqr)
+      {
+        minDistSqr = d;
+        closest = i;
+      }
+    }
+    EXPECT_EQ(index, closest);
+    TPoint2Df result2D;
+    EXPECT_TRUE(pts.nn_single_search(TPoint2Df(1, 2), result2D, distSqr, index));
+    EXPECT_EQ(index, 0U);
+
+    const auto bb = pts.boundingBox();
+    EXPECT_EQ(bb.min, TPoint3Df(1, 2, -4.0f - static_cast<float>(numPoints)));
+    EXPECT_EQ(bb.max, TPoint3Df(numPoints, 1.0f + static_cast<float>(numPoints), -5));
+  }
+}
+
+// The k-d trees must not depend on a bounding box that was asked for before adding points without
+// telling it: with a wrong box they are other trees, and building them may even crash.
+TEST(CSimplePointsMapTests, kdTreeDoesNotUseAnOutdatedBoundingBox)
+{
+  constexpr size_t numPoints = 500;
+
+  for (const size_t numBefore : {0, 3, 20})
+  {
+    CSimplePointsMap pts;
+    for (size_t i = 0; i < numPoints; i++)
+    {
+      if (i == numBefore)
+      {
+        pts.boundingBox();
+      }
+      // Without mark_as_modified():
+      const auto k = static_cast<float>(i);
+      pts.insertPointFast(1.0f + k, 2.0f + static_cast<float>((37 * i) % numPoints), -5.0f - k);
+    }
+
+    float distSqr = 0;
+    EXPECT_EQ(pts.kdTreeClosestPoint3D(101.0f, 202.0f, -105.0f, distSqr), 100U);
+    EXPECT_EQ(distSqr, 0.0f);
+    EXPECT_EQ(pts.kdTreeClosestPoint2D(101.0f, 202.0f, distSqr), 100U);
+    EXPECT_EQ(distSqr, 0.0f);
+  }
+}
+
+// Clouds from sensors may have invalid points: they are not in the k-d trees, and the rest is found
+TEST(CSimplePointsMapTests, kdTreeWithoutInvalidPoints)
+{
+  constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+  constexpr float inf = std::numeric_limits<float>::infinity();
+  constexpr size_t numPoints = 1000;
+
+  for (const float invalid : {nan, inf, -inf})
+  {
+    CSimplePointsMap pts;
+    for (size_t i = 0; i < numPoints; i++)
+    {
+      // Also the first and the last points:
+      const auto k = static_cast<float>(i);
+      const bool isValid = i % 9 != 0;
+      pts.insertPoint(isValid ? k : invalid, -0.5f * k, isValid ? 2.0f * k : invalid);
+    }
+
+    float distSqr = 0;
+    for (size_t i = 0; i < numPoints; i++)
+    {
+      const auto k = static_cast<float>(i) + 0.125f;
+      const size_t expected = i % 9 != 0 ? i : i + 1;
+      if (expected >= numPoints)
+      {
+        continue;
+      }
+      EXPECT_EQ(pts.kdTreeClosestPoint3D(k, -0.5f * k, 2.0f * k, distSqr), expected);
+      EXPECT_EQ(pts.kdTreeClosestPoint2D(k, -0.5f * k, distSqr), expected);
+    }
+  }
+}
+
+TEST(CSimplePointsMapTests, searchesInMapWithoutValidPoints)
+{
+  constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+  CSimplePointsMap pts;
+  for (int i = 0; i < 100; i++)
+  {
+    pts.insertPoint(nan, static_cast<float>(i), 1.0f);
+  }
+  TPoint3Df closest;
+  std::vector<TPoint3Df> results(1);
+  std::vector<float> dists(1);
+  std::vector<uint64_t> ids(1);
+  EXPECT_FALSE(pts.nn_single_search(TPoint3Df(1, 2, 3), closest, dists[0], ids[0]));
+  pts.nn_multiple_search(TPoint3Df(1, 2, 3), 5, results, dists, ids);
+  EXPECT_TRUE(results.empty() && dists.empty() && ids.empty());
+  pts.nn_radius_search(TPoint3Df(1, 2, 3), 1e6f, results, dists, ids, 0);
+  EXPECT_TRUE(results.empty() && dists.empty() && ids.empty());
+}
+
+// Several threads may read an empty map at once: nothing is written, and no lock is taken
+TEST(CSimplePointsMapTests, boundingBoxOfEmptyMapWritesNothing)
+{
+  PointsMapWithVisibleCache pts;
+  const TBoundingBoxf notUsed({1, 2, 3}, {4, 5, 6});
+  pts.m_boundingBox = notUsed;
+
+  std::unique_lock<std::mutex> lck(pts.m_boundingBoxMtx);
+  auto box = std::async(std::launch::async, [&pts]() { return pts.boundingBox(); });
+  const bool finished = box.wait_for(std::chrono::seconds(20)) == std::future_status::ready;
+  lck.unlock();
+
+  EXPECT_TRUE(finished);
+  EXPECT_EQ(box.get().max, TPoint3Df(0, 0, 0));
+  EXPECT_FALSE(pts.m_boundingBoxIsUpdated);
+  EXPECT_EQ(pts.m_boundingBox.min, notUsed.min);
+  EXPECT_EQ(pts.m_boundingBox.max, notUsed.max);
+}
+
+// The first readers of a new map may be several threads at once:
+TEST(CSimplePointsMapTests, boundingBoxFromSeveralThreads)
+{
+  // The last points, out of the packets of the vectorized path, set the maximum:
+  constexpr size_t numPoints = 1003;
+  constexpr float farAway = 5000.0f;
+  CSimplePointsMap pts;
+  for (size_t i = 0; i < numPoints; i++)
+  {
+    const auto k = static_cast<float>(i);
+    pts.insertPoint(i + 1 == numPoints ? farAway : k, -k, 1.0f);
+  }
+
+  constexpr int numThreads = 4;
+  constexpr int numRounds = 30000;
+  std::atomic_int round{0};
+  std::atomic_int numDone{0};
+  std::atomic_int numWrong{0};
+
+  const auto reader = [&]()
+  {
+    for (int i = 1; i <= numRounds; i++)
+    {
+      while (round < i)
+      {
+        std::this_thread::yield();
+      }
+      const auto bb = pts.boundingBox();
+      if (bb.min.x != 0.0f || bb.max.x != farAway || bb.min.y != -1002.0f || bb.max.y != 0.0f)
+      {
+        numWrong++;
+      }
+      numDone++;
+    }
+  };
+
+  std::vector<std::thread> threads;
+  for (int i = 0; i < numThreads; i++)
+  {
+    threads.emplace_back(reader);
+  }
+  for (int i = 1; i <= numRounds; i++)
+  {
+    pts.mark_as_modified();
+    numDone = 0;
+    round = i;
+    while (numDone < numThreads)
+    {
+      std::this_thread::yield();
+    }
+  }
+  for (auto& t : threads)
+  {
+    t.join();
+  }
+  EXPECT_EQ(numWrong, 0);
+}
+
 // ----------------------------------------------------------------------
 // Tests for extractCylinder() and extractPoints().
 // ----------------------------------------------------------------------
@@ -1225,6 +1463,247 @@ TEST(CSimplePointsMapTests, insertAnotherMapAppliesPoseTransform)
   EXPECT_NEAR(x, demo9_xs[0] + 1.0f, 1e-5f);
   EXPECT_NEAR(y, demo9_ys[0] + 2.0f, 1e-5f);
   EXPECT_NEAR(z, demo9_zs[0], 1e-5f);
+}
+
+namespace
+{
+/** Some points, with NaN coordinates and points at the origin in between, also at both ends.
+ * Consecutive points are alike in groups of the given length. */
+CGenericPointsMap mapWithHolesAndAllFieldTypes(size_t n, size_t groupLength = 1)
+{
+  CGenericPointsMap m;
+  m.registerField_float("normal_x");
+  m.registerField_float("normal_y");
+  m.registerField_float("normal_z");
+  m.registerField_float("intensity");
+  m.registerField_double("stamp");
+  m.registerField_uint16("ring");
+  m.registerField_uint8("tag");
+  m.registerField_uint32("color");
+
+  for (size_t i = 0; i < n; i++)
+  {
+    const auto v = static_cast<float>(i);
+    const size_t group = i / groupLength;
+    if (i == 0 || group % 7 == 3 || group % 7 == 4)
+    {
+      m.insertPointFast(std::numeric_limits<float>::quiet_NaN(), v, v);
+    }
+    else if (i + 1 == n || group % 5 == 2)
+    {
+      m.insertPointFast(0, 0, 0);
+    }
+    else
+    {
+      m.insertPointFast(0.37f * v, -0.11f * v, 5.0f - v);
+    }
+    m.insertPointField_float("normal_x", std::cos(v));
+    m.insertPointField_float("normal_y", std::sin(v));
+    m.insertPointField_float("normal_z", 0.5f);
+    m.insertPointField_float("intensity", 2.0f * v);
+    m.insertPointField_double("stamp", 1e-3 * static_cast<double>(i));
+    m.insertPointField_uint16("ring", static_cast<uint16_t>(i % 16));
+    m.insertPointField_uint8("tag", static_cast<uint8_t>(i));
+    m.insertPointField_uint32("color", static_cast<uint32_t>(1000000 + i));
+  }
+  return m;
+}
+
+/** insertAnotherMap(), point by point */
+void insertOneByOne(
+    CGenericPointsMap& dst, const CPointsMap& src, const CPose3D& pose, bool skipPointsAtZero)
+{
+  dst.registerPointFieldsFrom(src);
+  const auto ctx = dst.prepareForInsertPointsFrom(src);
+  const auto R = pose.getRotationMatrix();
+  for (size_t i = 0; i < src.size(); i++)
+  {
+    mrpt::math::TPoint3Df pt;
+    src.getPointFast(i, pt.x, pt.y, pt.z);
+    if (std::isnan(pt.x) || (skipPointsAtZero && pt == mrpt::math::TPoint3Df(0, 0, 0)))
+    {
+      continue;
+    }
+    dst.insertPointFrom(i, ctx);
+    const size_t k = dst.size() - 1;
+    if (pose == CPose3D::Identity())
+    {
+      continue;
+    }
+    const auto g = pose.composePoint(mrpt::math::TPoint3D(pt)).cast<float>();
+    dst.setPointFast(k, g.x, g.y, g.z);
+
+    const double nx = dst.getPointField_float(k, "normal_x");
+    const double ny = dst.getPointField_float(k, "normal_y");
+    const double nz = dst.getPointField_float(k, "normal_z");
+    int row = 0;
+    for (const char* name : {"normal_x", "normal_y", "normal_z"})
+    {
+      dst.setPointField_float(
+          k, name, static_cast<float>(R(row, 0) * nx + R(row, 1) * ny + R(row, 2) * nz));
+      row++;
+    }
+  }
+}
+
+void expectSamePoints(const CGenericPointsMap& a, const CGenericPointsMap& b)
+{
+  ASSERT_EQ(a.size(), b.size());
+  EXPECT_EQ(a.getPointsBufferRef_x(), b.getPointsBufferRef_x());
+  EXPECT_EQ(a.getPointsBufferRef_y(), b.getPointsBufferRef_y());
+  EXPECT_EQ(a.getPointsBufferRef_z(), b.getPointsBufferRef_z());
+
+  const auto compare = [](const auto& names, const auto& bufferA, const auto& bufferB)
+  {
+    for (const auto& name : names)
+    {
+      const auto* fa = bufferA(name);
+      const auto* fb = bufferB(name);
+      ASSERT_TRUE(fa && fb) << name;
+      EXPECT_EQ(*fa, *fb) << name;
+    }
+  };
+  EXPECT_EQ(a.getPointFieldNames_float(), b.getPointFieldNames_float());
+  compare(
+      a.getPointFieldNames_float_except_xyz(),
+      [&](const auto& n) { return a.getPointsBufferRef_float_field(n); },
+      [&](const auto& n) { return b.getPointsBufferRef_float_field(n); });
+  compare(
+      a.getPointFieldNames_double(),
+      [&](const auto& n) { return a.getPointsBufferRef_double_field(n); },
+      [&](const auto& n) { return b.getPointsBufferRef_double_field(n); });
+  compare(
+      a.getPointFieldNames_uint16(),
+      [&](const auto& n) { return a.getPointsBufferRef_uint16_field(n); },
+      [&](const auto& n) { return b.getPointsBufferRef_uint16_field(n); });
+  compare(
+      a.getPointFieldNames_uint8(),
+      [&](const auto& n) { return a.getPointsBufferRef_uint8_field(n); },
+      [&](const auto& n) { return b.getPointsBufferRef_uint8_field(n); });
+  compare(
+      a.getPointFieldNames_uint32(),
+      [&](const auto& n) { return a.getPointsBufferRef_uint32_field(n); },
+      [&](const auto& n) { return b.getPointsBufferRef_uint32_field(n); });
+}
+}  // namespace
+
+TEST(CGenericPointsMapTests, insertAnotherMapSameAsPointByPoint)
+{
+  // Runs of valid points of just a few points, and of many:
+  const std::vector<std::pair<size_t, size_t>> sizeAndGroupLength = {
+      {   0,    1},
+      {   1,    1},
+      {   2,    1},
+      { 100,    1},
+      { 100,   20},
+      {5000,    1},
+      {5000,   20},
+      {5000, 1500}
+  };
+  for (const auto& [n, groupLength] : sizeAndGroupLength)
+  {
+    const auto src = mapWithHolesAndAllFieldTypes(n, groupLength);
+    for (const auto& pose : {CPose3D(), CPose3D(1.0, -2.0, 0.5, 0.3, -0.2, 0.1)})
+    {
+      for (const bool skipPointsAtZero : {false, true})
+      {
+        // The first map has a field that the source lacks, and lacks others:
+        CGenericPointsMap a;
+        a.registerField_float("curvature");
+        a.registerField_uint16("ring");
+        a.insertPointFast(1, 2, 3);
+        a.insertPointField_float("curvature", 4.0f);
+        a.insertPointField_uint16("ring", 5);
+        CGenericPointsMap b = a;
+
+        a.insertAnotherMap(&src, pose, skipPointsAtZero);
+        insertOneByOne(b, src, pose, skipPointsAtZero);
+        expectSamePoints(a, b);
+      }
+    }
+  }
+}
+
+// Only the points whose x is NaN are skipped:
+TEST(CGenericPointsMapTests, insertAnotherMapWithOtherNonFiniteCoordinates)
+{
+  constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+  constexpr float inf = std::numeric_limits<float>::infinity();
+  constexpr size_t numPoints = 200;
+
+  // Runs of a few valid points, and of many:
+  for (const size_t skipOneOf : {2, 50})
+  {
+    CGenericPointsMap src;
+    std::vector<size_t> expected;
+    for (size_t i = 0; i < numPoints; i++)
+    {
+      const auto v = static_cast<float>(i);
+      if (i % skipOneOf == 0)
+      {
+        src.insertPointFast(nan, v, v);
+        continue;
+      }
+      expected.push_back(i);
+      src.insertPointFast(i % 7 == 1 ? inf : v, i % 7 == 3 ? nan : v, i % 7 == 5 ? nan : v);
+    }
+
+    CGenericPointsMap dst;
+    dst.insertAnotherMap(&src, CPose3D::Identity());
+    ASSERT_EQ(dst.size(), expected.size());
+    for (size_t k = 0; k < expected.size(); k++)
+    {
+      const size_t i = expected[k];
+      const auto v = static_cast<float>(i);
+      float x = 0;
+      float y = 0;
+      float z = 0;
+      dst.getPointFast(k, x, y, z);
+      EXPECT_EQ(x, i % 7 == 1 ? inf : v);
+      EXPECT_EQ(std::isnan(y), i % 7 == 3);
+      EXPECT_EQ(std::isnan(z), i % 7 == 5);
+    }
+  }
+}
+
+TEST(CGenericPointsMapTests, insertAnotherMapFromItself)
+{
+  const auto original = mapWithHolesAndAllFieldTypes(5000);
+
+  CGenericPointsMap a;
+  a.insertAnotherMap(&original, CPose3D::Identity(), true);
+  const CGenericPointsMap valid = a;
+  CGenericPointsMap b = a;
+
+  const CPose3D pose(1.0, -2.0, 0.5, 0.3, -0.2, 0.1);
+  a.insertAnotherMap(&a, pose);
+  b.insertAnotherMap(&valid, pose);
+
+  EXPECT_EQ(a.size(), 2 * valid.size());
+  expectSamePoints(a, b);
+}
+
+TEST(CGenericPointsMapTests, insertAnotherMapFromItselfInShortRuns)
+{
+  // Every second point is skipped:
+  constexpr size_t numPoints = 5000;
+  CGenericPointsMap a;
+  a.registerField_float("intensity");
+  for (size_t i = 0; i < numPoints; i++)
+  {
+    const auto v = static_cast<float>(i);
+    a.insertPointFast(i % 2 == 0 ? 0.0f : v, 0, 0);
+    a.insertPointField_float("intensity", v);
+  }
+  const CGenericPointsMap original = a;
+  CGenericPointsMap b = a;
+
+  const CPose3D pose(1.0, -2.0, 0.5, 0.3, -0.2, 0.1);
+  a.insertAnotherMap(&a, pose, true);
+  b.insertAnotherMap(&original, pose, true);
+
+  EXPECT_EQ(a.size(), numPoints + numPoints / 2);
+  expectSamePoints(a, b);
 }
 
 TEST(CSimplePointsMapTests, fuseWithMergesCloseAndAddsNewPoints)
@@ -1557,6 +2036,50 @@ TEST(CGenericPointsMapTests, reserveAppliesGrowthFactor)
   pnt.reserve(cap1 + 1);
   const size_t cap2 = pnt.getPointsBufferRef_x().capacity();
   EXPECT_GE(cap2, cap1 * 2);
+}
+
+TEST(CGenericPointsMapTests, fieldsKeepTheCapacityOfTheCoordinates)
+{
+  const auto src = mapWithHolesAndAllFieldTypes(100);
+
+  // Fields registered after reserving room for many points: none of the buffers may be
+  // reallocated until there are that many.
+  CGenericPointsMap pnt;
+  pnt.reserve(10000);
+  pnt.insertAnotherMap(&src, CPose3D::Identity());
+
+  const auto* x = pnt.getPointsBufferRef_x().data();
+  const auto* intensity = pnt.getPointsBufferRef_float_field("intensity")->data();
+  const auto* stamp = pnt.getPointsBufferRef_double_field("stamp")->data();
+  const auto* ring = pnt.getPointsBufferRef_uint16_field("ring")->data();
+  const auto* tag = pnt.getPointsBufferRef_uint8_field("tag")->data();
+  const auto* color = pnt.getPointsBufferRef_uint32_field("color")->data();
+
+  while (pnt.size() + src.size() <= 10000)
+  {
+    pnt.insertAnotherMap(&src, CPose3D::Identity());
+  }
+  EXPECT_EQ(x, pnt.getPointsBufferRef_x().data());
+  EXPECT_EQ(intensity, pnt.getPointsBufferRef_float_field("intensity")->data());
+  EXPECT_EQ(stamp, pnt.getPointsBufferRef_double_field("stamp")->data());
+  EXPECT_EQ(ring, pnt.getPointsBufferRef_uint16_field("ring")->data());
+  EXPECT_EQ(tag, pnt.getPointsBufferRef_uint8_field("tag")->data());
+  EXPECT_EQ(color, pnt.getPointsBufferRef_uint32_field("color")->data());
+}
+
+TEST(CGenericPointsMapTests, reserveGrowsEachFieldByItsOwnCapacity)
+{
+  CGenericPointsMap pnt;
+  pnt.reserve(10000);
+  pnt.registerField_float("intensity");
+  pnt.getPointsBufferRef_float_field("intensity")->shrink_to_fit();
+
+  pnt.reserveField_float("intensity", 100);
+  const size_t cap1 = pnt.getPointsBufferRef_float_field("intensity")->capacity();
+
+  // The coordinates have room already, but this field has not:
+  pnt.reserve(cap1 + 1);
+  EXPECT_GE(pnt.getPointsBufferRef_float_field("intensity")->capacity(), cap1 * 2);
 }
 
 TEST(CGenericPointsMapTests, resizeAppliesGrowthFactor)

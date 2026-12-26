@@ -62,13 +62,13 @@ std::cout << "Now: " << mrpt::system::dateTimeLocalToString(t) << "\n";
 
 ## Examples
 
-- \ref system_datetime_example: timestamps and date/time formatting.
-- \ref system_dirs_files_manipulation: creating, renaming and deleting files
+- \ref system_datetime_example "system_datetime_example": timestamps and date/time formatting.
+- \ref system_dirs_files_manipulation "system_dirs_files_manipulation": creating, renaming and deleting files
   and directories.
-- \ref system_directory_explorer_example, \ref system_file_system_watcher:
+- \ref system_directory_explorer_example, \ref system_file_system_watcher "system_file_system_watcher":
   listing and watching directories.
-- \ref system_control_rate_timer_example: running a loop at a fixed rate.
-- \ref system_progress_bar: a console progress bar.
+- \ref system_control_rate_timer_example "system_control_rate_timer_example": running a loop at a fixed rate.
+- \ref system_progress_bar "system_progress_bar": a console progress bar.
 - Python: [mrpt_system_example.py](pymrpt_example_mrpt_system_example.html).
 
 # Library contents

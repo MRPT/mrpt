@@ -346,6 +346,7 @@ CPose2D::CPose2D(const mrpt::math::TPose2D& o) : m_phi(o.phi), m_cossin_uptodate
 {
   m_coords[0] = o.x;
   m_coords[1] = o.y;
+  normalizePhi();
 }
 
 CPose2D::CPose2D(const CPoint3D& o) : m_phi(0), m_cossin_uptodate(false)
@@ -440,7 +441,7 @@ CPose2D CPose2D::getOppositeScalar() const { return CPose2D(-m_coords[0], -m_coo
 
 std::string CPose2D::asString() const
 {
-  return mrpt::format("[%f %f %fdeg]", x(), y(), mrpt::RAD2DEG(m_phi));
+  return mrpt::format("[%f %f %f]", x(), y(), mrpt::RAD2DEG(m_phi));
 }
 
 void CPose2D::update_cached_cos_sin() const

@@ -174,9 +174,9 @@ The entries below cover the MRPT 2.x series.
 
 # Version 2.14.6: Released Dec 3rd, 2024
 - Changes in libraries:
-  - \ref mrpt_gui_grp:
+  - \ref mrpt_gui_grp "[mrpt-gui]":
     - Added a new mouse control to rotate OpenGL cameras by pressing the "Alt" key.
-  - \ref mrpt_opengl_grp:
+  - \ref mrpt_opengl_grp "[mrpt-opengl]":
     - mrpt::opengl::Texture now supports rendering 16-bit images.
     - mrpt::opengl::CCamera now has a "roll" angle when in orbit-view mode.
 - BUG FIXES:
@@ -200,11 +200,11 @@ The entries below cover the MRPT 2.x series.
 
 # Version 2.14.3: Released Oct 12th, 2024
 - Changes in libraries:
-  - \ref mrpt_img_grp:
+  - \ref mrpt_img_grp "[mrpt-img]":
     - mrpt::img::CImage::rotateImage(): Special angles 90,-90, 180 are handled as expected with a quick image transformation and rotation.
-  - \ref mrpt_math_grp:
+  - \ref mrpt_math_grp "[mrpt-math]":
     - mrpt::math::TPose2D and mrpt::math::TPose3D constructors from points are marked as explicit.
-  - \ref mrpt_nav_grp:
+  - \ref mrpt_nav_grp "[mrpt-nav]":
     - mrpt::nav::CWaypointsNavigator: New parameter "minimum_target_approach_per_step" and feature to keep approaching waypoints until no significant improvement is done.
     - mrpt::nav::CHolonomicFullEval: Rewritten TP-Space data structures so the target heading is visible to holonomic evaluator algorithms. Added a new weight [7] related to correct alignment at target. All RNAV INI files have been updated accordingly.
   - \ref mrpt_ros1bridge_grp and mrpt_ros2bridge_grp:
@@ -212,27 +212,27 @@ The entries below cover the MRPT 2.x series.
 
 # Version 2.14.2: Released Oct 5th, 2024
 - Changes in libraries:
-  - \ref mrpt_nav_grp:
+  - \ref mrpt_nav_grp "[mrpt-nav]":
     - Add generic internalState to PTGs.
-  - \ref mrpt_opengl_grp:
+  - \ref mrpt_opengl_grp "[mrpt-opengl]":
     - mrpt::opengl::CMesh: Remove the annoying warning "Texture image and Z matrix have different sizes"
 
 # Version 2.14.1: Released Sep 24th, 2024
 - Changes in apps:
   - SceneViewer3D: New button to enable shadow casting.
 - Changes in libraries:
-  - \ref mrpt_opengl_grp:
+  - \ref mrpt_opengl_grp "[mrpt-opengl]":
     - New method mrpt::opengl::CAssimpModel::split_triangles_rendering_bbox() to enable a new feature in Assimp 3D models: splitting into smaller triangle sets for correct z-ordering of semitransparent objects; e.g. required for trees with masked leaves.
     - SkyBox shader changed its internal ID so it gets rendered before potentially transparent elements, fixing render artifacts.
     - mrpt::opengl::Texture: Wrapped OpenGL options for texture coordinate wrapping.
-  - \ref mrpt_ros2bridge_grp:
+  - \ref mrpt_ros2bridge_grp "[mrpt-ros2bridge]":
     - Handle PointCloud2 with uint32 timestamps, interpreted as nanoseconds.
 
 # Version 2.14.0: Released Sep 15th, 2024
 - Changes in libraries:
-  - \ref mrpt_slam_grp:
+  - \ref mrpt_slam_grp "[mrpt_slam]":
     - Particle filtering algorithm pfStandardProposal now uses TBB (if present) for automatically running weight updates in parallel.
-  - \ref mrpt_rtti_grp:
+  - \ref mrpt_rtti_grp "[mrpt-rtti]":
     - mrpt::rtti::CObject::GetRuntimeClassIdStatic() no longer depends on static variables, but on constexpr. This totally removes the possibility of initialization order fiasco while registering classes.
     - **IMPORTANT CHANGE**: To make the change above possible, these macros have changed:
       - `DEFINE_VIRTUAL_SERIALIZABLE(class)` ==>`DEFINE_VIRTUAL_SERIALIZABLE(class, namespace)`
@@ -271,7 +271,7 @@ The entries below cover the MRPT 2.x series.
 
 # Version 2.13.5: Released Aug 5th, 2024
 - Changes in libraries:
-  - \ref mrpt_ros2bridge_grp:
+  - \ref mrpt_ros2bridge_grp "[mrpt-ros2bridge]":
     - mrpt::ros2bridge::toROS() conversion from `PointCloud2` to mrpt::maps::CPointsMapXYZIRT:
       - Recognize timestamp field names `"t"` and `"timestamp"`, apart of `"time"`.
       - Fixed detection of timestamp fields in `Float64` format, and convert them from absolute to relative timestamps.
@@ -291,10 +291,10 @@ The entries below cover the MRPT 2.x series.
 
 # Version 2.13.2: Released June 23rd, 2024
 - Changes in libraries:
-  - \ref mrpt_maps_grp:
+  - \ref mrpt_maps_grp "[mrpt-maps]":
     - mrpt::maps::CPointsMapXYZIRT now creates timestamps per point for input observations of type mrpt::obs::CObservationVelodyneScan
     - mrpt::maps::CPointsMap::asString() now also shows the actual derived class name.
-  - \ref mrpt_obs_grp:
+  - \ref mrpt_obs_grp "[mrpt-obs]":
     - mrpt::obs::CObservationVelodyneScan now implements unload() to free memory for cached point clouds.
   - \ref mrpt_ros1bridge_grp:
     - mrpt::ros1bridge::toROS() conversion from `PointCloud2` to mrpt::maps::CPointsMapXYZIRT: recognize timestamp field names `"t"` and `"timestamp"`, and support conversion from uint32_t timestamps as nanoseconds.
@@ -312,7 +312,7 @@ The entries below cover the MRPT 2.x series.
   - SceneViewer3D: it now automatically guesses the min/max clip planes from the scene bounding box.
   - rosbag2rawlog (ROS1): tolerate loss of some sensor observations if /tf has not been yet received instead of aborting conversion.
 - Changes in libraries:
-  - \ref mrpt_containers_grp:
+  - \ref mrpt_containers_grp "[mrpt-containers]":
     - New methods returning safe proxy objects for range-based for loops:
       - mrpt::containers::yaml::asMapRange()
       - mrpt::containers::yaml::asSequenceRange()
@@ -336,12 +336,12 @@ The entries below cover the MRPT 2.x series.
 
 # Version 2.12.2: Released April 23rd, 2024
 - Changes in libraries:
-  - \ref mrpt_math_grp:
+  - \ref mrpt_math_grp "[mrpt-math]":
     - Remove deprecated headers:
       - `<mrpt/math/lightweight_geom_data_frwds.h>`
       - `<mrpt/math/lightweight_geom_data.h>`
     - Static constructors of mrpt::math::TPoint2D and mrpt::math::TPoint3D marked as `[[nodiscard]]`.
-  - \ref mrpt_opengl_grp:
+  - \ref mrpt_opengl_grp "[mrpt-opengl]":
     - Render pipeline is now robust against exceptions thrown in the 3D entities boundingBox determination methods.
 - BUG FIXES:
   - rosbag2rawlog: Fix wrong sensorPose while importing ROS1 datasets.
@@ -352,12 +352,12 @@ The entries below cover the MRPT 2.x series.
 - Changes in apps:
   - simul-landmarks: Fix correct generation of sensorLabel and timestamps in observations.
 - Changes in libraries:
-  - \ref mrpt_obs_grp:
+  - \ref mrpt_obs_grp "[mrpt-obs]":
     - mrpt::obs::CObservationBearingRange now implements the `exportTxt*()` virtual interface.
-  - \ref mrpt_opengl_grp:
+  - \ref mrpt_opengl_grp "[mrpt-opengl]":
     - mrpt::opengl::CAssimpModel now can read embedded textures in model files.
     - Update embedded Assimp lib version 4.1.0 -> 5.3.1 (when built as ExternalProject)
-  - \ref mrpt_poses_grp:
+  - \ref mrpt_poses_grp "[mrpt-poses]":
     - New methods:
       - mrpt::poses::CPose2DGridTemplate::data(), mrpt::poses::CPose3DGridTemplate::data()
       - mrpt::poses::CPose2DGridTemplate::absidx2idx(), mrpt::poses::CPose3DGridTemplate::absidx2idx()
@@ -369,9 +369,9 @@ The entries below cover the MRPT 2.x series.
 
 # Version 2.12.0: Released March 17th, 2024
 - Changes in libraries:
-  - \ref mrpt_obs_grp:
+  - \ref mrpt_obs_grp "[mrpt-obs]":
     - mrpt::math::TBoundingBox: Mark all relevant methods with ``[nodiscard]`` to avoid mistakes.
-  - \ref mrpt_system_grp:
+  - \ref mrpt_system_grp "[mrpt-system]":
     - Removed explicit references to `time_t` and redundant functions. Removed functions:
       - mrpt::system::getCurrentTime()    -> replaced by mrpt::Clock::now()
       - mrpt::system::now()               -> replaced by mrpt::Clock::now()
@@ -387,7 +387,7 @@ The entries below cover the MRPT 2.x series.
 
 # Version 2.11.12: Released March 10th, 2024
 - Changes in libraries:
-  - \ref mrpt_obs_grp:
+  - \ref mrpt_obs_grp "[mrpt-obs]":
     - Fix compiler error on invocation of template mrpt::obs::CObservationGPS::getMsgByClassPtr()
     - Add field mrpt::obs::CObservationGPS::covariance_enu for easier interoperability with ROS.
     - API simplified: replace custom `mrpt::obs::gnss::gnss_message_ptr` with a `std::shared_ptr<>`.
@@ -406,7 +406,7 @@ The entries below cover the MRPT 2.x series.
 
 # Version 2.11.10: Released Feb 19th, 2024
 - Changes in libraries:
-  - \ref mrpt_maps_grp:
+  - \ref mrpt_maps_grp "[mrpt-maps]":
     - mrpt::maps::CHeightGridMap2D: now supports integrating any point-cloud observation.
   - \ref mrpt_vision_grp:
     - Remove functions that were problematic with opencv 5: mrpt::vision::findMultipleChessboardsCorners()
@@ -418,9 +418,9 @@ The entries below cover the MRPT 2.x series.
 - Changes in libraries:
   - \ref mrpt_vision_grp:
     - mrpt::vision::TStereoCalibParams::use_robust_kernel now defaults to `true`.
-  - \ref mrpt_img_grp:
+  - \ref mrpt_img_grp "[mrpt-img]":
     - Fix const-correctness of arguments in mrpt::img::CImage::drawChessboardCorners()
-  - \ref mrpt_obs_grp:
+  - \ref mrpt_obs_grp "[mrpt-obs]":
     - Added support for mrpt::typemeta::TEnumType to mrpt::obs::CActionRobotMovement3D::TDrawSampleMotionModel and mrpt::obs::CActionRobotMovement2D::TDrawSampleMotionModel.
 - BUG FIXES:
   - Fix missing build dep on tf2_geometry_msgs for ROS 1 only.
@@ -434,14 +434,14 @@ The entries below cover the MRPT 2.x series.
     - Added support for XYZIRT point clouds.
     - Finally, implemented automatic detection of sensor poses wrt `base_link` from `tf` messages, with an option to manually override sensor poses from YAML config.
 - Changes in libraries:
-  - \ref mrpt_maps_grp:
+  - \ref mrpt_maps_grp "[mrpt-maps]":
     - Implement missing probabilistic observation models in mrpt::maps::CVoxelMap and mrpt::maps::CVoxelMapRGB
     - Add debug env variable `MRPT_DEBUG_OBSPTS_LAZY_LOAD` to debug lazy-load point cloud observations.
   - \ref mrpt_ros1bridge_grp:
     - Add missing mrpt::ros1bridge::fromROS() for `PointCloud2` => mrpt::maps::CPointsMapXYZIRT conversions.
-  - \ref mrpt_ros2bridge_grp:
+  - \ref mrpt_ros2bridge_grp "[mrpt-ros2bridge]":
     - Fix wrong macros leading to including obsolete header `<cv_bridge/cv_bridge.h>`.
-  - \ref mrpt_system_grp:
+  - \ref mrpt_system_grp "[mrpt-system]":
     - New function mrpt::system::hyperlink() to generate clickable links in terminal messages.
 
 # Version 2.11.7: Released Jan 25th, 2024

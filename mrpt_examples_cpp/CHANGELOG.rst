@@ -2,6 +2,12 @@
 Changelog for package mrpt_examples_cpp
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* Fix opengl_custom_shaders_demo, gui_fbo_render_example and rgbd_dataset2rawlog (`#1547 <https://github.com/MRPT/mrpt/issues/1547>`_, `#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* package.xml: declare all the MRPT packages used directly (`#1554 <https://github.com/MRPT/mrpt/issues/1554>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

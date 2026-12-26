@@ -27,7 +27,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CPointCloudColoured](preview_CPointCloudColoured.png)
  *
- * \sa opengl::Scene, opengl::CPointCloud
+ * \sa mrpt::viz::Scene, CPointCloud
  * \ingroup mrpt_viz_grp
  */
 class CPointCloudColoured :

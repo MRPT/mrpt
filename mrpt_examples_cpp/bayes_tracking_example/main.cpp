@@ -13,7 +13,7 @@
 */
 // ------------------------------------------------------
 //  Refer to the description in the wiki:
-//  https://www.mrpt.org/Kalman_Filters
+//  https://docs.mrpt.org/reference/latest/tutorial-ekf.html
 // ------------------------------------------------------
 
 #include <mrpt/bayes/CKalmanFilterCapable.h>

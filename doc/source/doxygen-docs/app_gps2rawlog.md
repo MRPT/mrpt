@@ -42,7 +42,7 @@ stored in it (see the mrpt::obs::gnss namespace for the message types).
 
 # See also
 
-- \ref app_rawlog-edit: export GNSS data to text or KML files, among other
+- \ref app_rawlog-edit "rawlog-edit": export GNSS data to text or KML files, among other
   operations.
-- \ref app_rawlog-grabber: to record GNSS data (and any other sensor) directly
+- \ref app_rawlog-grabber "rawlog-grabber": to record GNSS data (and any other sensor) directly
   into rawlog files.

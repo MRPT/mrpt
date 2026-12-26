@@ -17,6 +17,7 @@
 #include <mrpt/math/TPoint3D.h>
 #include <mrpt/serialization/serialization_frwds.h>
 #include <mrpt/typemeta/TTypeName.h>
+#include <mrpt/viz/CIrradianceVolume.h>
 
 #include <vector>
 
@@ -24,6 +25,10 @@
  * and viewports with more than MAX_LIGHTS lights keep those closest to the
  * camera. Meant for user code that must also build with older versions. */
 #define MRPT_VIZ_HAS_CLIGHT 1
+
+/** Defined if TLightParameters::irradiance_volume exists. Meant for user code
+ * that must also build with older versions. */
+#define MRPT_VIZ_HAS_IRRADIANCE_VOLUME 1
 
 namespace mrpt::viz
 {
@@ -202,6 +207,14 @@ struct TLightParameters
   /** Hemisphere ambient: ground (down-facing) color. */
   mrpt::img::TColorf ambientGroundColor{1.0f, 1.0f, 1.0f};
 
+  /** Precomputed indirect light of the scene, which replaces the ambient light
+   *  above inside its volume. Values are in the same linear units than those of
+   *  the lights, and normally need images with high dynamic range (see
+   *  mrpt::opengl::CFBORender::setHDR()). Default: none.
+   *  Do not modify the object once it has been rendered: set a new one instead.
+   */
+  CIrradianceVolume::ConstPtr irradiance_volume;
+
   /** Shadow tuning parameters ("anti shadow acne").
    *  Applied to the primary directional light only. */
   float shadow_bias = 1e-5f;
@@ -211,11 +224,15 @@ struct TLightParameters
   /** Multiplier from eye distance to the length size of the squared area in
    * which to evaluate shadow casting by the primary directional light.
    * Unitless (meter/meter).
+   * \note Currently unused by the renderer: the cascaded shadow maps are
+   * sized from the camera view frustum (see shadow_max_distance).
    */
   double eyeDistance2lightShadowExtension = 2.0;
 
   /** Minimum extension (in [0,1] ratio of the light distance) of the shadow
-   * map square ortho frustum. */
+   * map square ortho frustum.
+   * \note Currently unused by the renderer, like
+   * eyeDistance2lightShadowExtension. */
   float minimum_shadow_map_extension_ratio = 0.03f;
 
   /** Number of cascaded shadow map splits (1-4). Default 4.

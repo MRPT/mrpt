@@ -85,7 +85,7 @@ namespace mrpt::graphslam
  *mrpt::graphs::CNetworkOfPoses<EDGE_TYPE,MAPS_IMPLEMENTATION>. Users won't
  *have to write this template argument by hand, since the compiler will
  *auto-fit it depending on the type of the graph object.
- * \sa The example "graph_slam_demo"
+ * \sa The example "graphslam_example"
  * \ingroup mrpt_graphslam_grp
  * \note Implementation can be found in file \a levmarq_impl.h
  */
@@ -261,7 +261,7 @@ void optimize_graph_spa_levmarq(
   // -----------------------------------------------------------
   // Main iterative loop of Levenberg-Marquardt algorithm
   //  For notation and overall algorithm overview, see:
-  //  https://www.mrpt.org/Levenberg-Marquardt_algorithm
+  //  https://docs.mrpt.org/reference/latest/page_tutorial_math_levenberg_marquardt.html
   // -----------------------------------------------------------
   size_t last_iter = 0;
 

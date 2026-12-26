@@ -22,7 +22,7 @@ namespace mrpt::viz
 /** A set of colored triangles, able to draw any solid, arbitrarily complex
  * object without textures. For textures, see CSetOfTexturedTriangles
  *
- * \sa opengl::Scene, CSetOfTexturedTriangles
+ * \sa mrpt::viz::Scene, CSetOfTexturedTriangles
  * \ingroup mrpt_viz_grp
  */
 class CSetOfTriangles : virtual public CVisualObject, public VisualObjectParams_Triangles

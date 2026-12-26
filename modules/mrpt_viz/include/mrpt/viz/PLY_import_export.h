@@ -23,7 +23,6 @@ namespace mrpt::viz
 {
 /** A virtual base class that implements the capability of importing 3D point
  * clouds and faces from a file in the Stanford PLY format.
- * \sa https://www.mrpt.org/Support_for_the_Stanford_3D_models_file_format_PLY
  * \sa PLY_Exporter
  * \ingroup mrpt_viz_grp
  */
@@ -84,7 +83,6 @@ class PLY_Importer
 
 /** A virtual base class that implements the capability of exporting 3D point
  * clouds and faces to a file in the Stanford PLY format.
- * \sa https://www.mrpt.org/Support_for_the_Stanford_3D_models_file_format_PLY
  * \sa PLY_Importer
  * \ingroup mrpt_base_grp
  */

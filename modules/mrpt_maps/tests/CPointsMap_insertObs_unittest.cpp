@@ -19,6 +19,7 @@
 #include <gtest/gtest.h>
 #include <mrpt/core/bits_math.h>  // M_PI on MSVC
 #include <mrpt/core/common.h>     // M_PIf on MSVC
+#include <mrpt/maps/CGenericPointsMap.h>
 #include <mrpt/maps/CSimplePointsMap.h>
 #include <mrpt/obs/CObservation2DRangeScan.h>
 #include <mrpt/obs/CObservation3DRangeScan.h>
@@ -479,4 +480,93 @@ TEST(CPointsMapLikelihood, RotatingScanEvaluatedAtItsOwnPose)
   // Perfect match at the true pose:
   EXPECT_NEAR(likTrue, 0.0, 1e-6);
   EXPECT_LT(likWrong, likTrue - 1.0);
+}
+
+namespace
+{
+// A map with extra fields, which must keep the length of X,Y,Z after insertions.
+CGenericPointsMap makeMapWithFields()
+{
+  CGenericPointsMap m;
+  m.registerField_uint8(CPointsMap::POINT_FIELD_COLOR_Ru8);
+  m.registerField_uint8(CPointsMap::POINT_FIELD_COLOR_Gu8);
+  m.registerField_uint8(CPointsMap::POINT_FIELD_COLOR_Bu8);
+  m.registerField_float(CPointsMap::POINT_FIELD_INTENSITY);
+  return m;
+}
+
+void expectFieldsSynced(const CGenericPointsMap& m)
+{
+  for (const auto& f : m.uint8_fields())
+  {
+    EXPECT_EQ(f.second.size(), m.size()) << "field: " << f.first;
+  }
+  for (const auto& f : m.float_fields())
+  {
+    EXPECT_EQ(f.second.size(), m.size()) << "field: " << f.first;
+  }
+}
+}  // namespace
+
+TEST(CPointsMapInsertObs, extraFieldsSyncedAfterInsertingObservations)
+{
+  // 3D range scan with its own 3D points:
+  auto obs3D = CObservation3DRangeScan::Create();
+  obs3D->hasPoints3D = true;
+  obs3D->resizePoints3DVectors(50);
+  for (int i = 0; i < 50; i++)
+  {
+    obs3D->points3D_x[i] = 1.0f + 0.1f * static_cast<float>(i);
+    obs3D->points3D_y[i] = 1.0f;
+    obs3D->points3D_z[i] = 0.5f;
+  }
+
+  auto obsRange = CObservationRange::Create();
+  obsRange->minSensorDistance = 0.1f;
+  obsRange->maxSensorDistance = 10.0f;
+  obsRange->sensorConeAperture = 0.2f;
+  CObservationRange::TMeasurement meas;
+  meas.sensedDistance = 3.0f;
+  obsRange->sensedData.push_back(meas);
+
+  auto obsRot = CObservationRotatingScan::Create();
+  obsRot->rowCount = 2;
+  obsRot->columnCount = 8;
+  obsRot->rangeResolution = 0.01;
+  obsRot->rangeImage.setZero(obsRot->rowCount, obsRot->columnCount);
+  obsRot->intensityImage.setZero(obsRot->rowCount, obsRot->columnCount);
+  obsRot->organizedPoints.resize(obsRot->rowCount, obsRot->columnCount);
+  for (size_t c = 0; c < obsRot->columnCount; c++)
+  {
+    obsRot->rangeImage(0, c) = 500;
+    obsRot->organizedPoints(0, c) = mrpt::math::TPoint3Df(5.0f, static_cast<float>(c), 0.0f);
+  }
+
+  const std::vector<CObservation::Ptr> observations = {makeScan2D(), obs3D, obsRange, obsRot};
+  for (const bool fuse : {false, true})
+  {
+    for (const auto& obs : observations)
+    {
+      auto m = makeMapWithFields();
+      m.insertionOptions.fuseWithExisting = fuse;
+      m.insertionOptions.minDistBetweenLaserPoints = 0;
+      EXPECT_TRUE(m.insertObservation(*obs));
+      // Insert twice, to also test appending to existing points:
+      EXPECT_TRUE(m.insertObservation(*obs, mrpt::poses::CPose3D(20, 0, 0, 0, 0, 0)));
+      EXPECT_GT(m.size(), 0U) << obs->GetRuntimeClass()->className;
+      expectFieldsSynced(m);
+    }
+  }
+
+  // Direct calls to loadFromRangeScan():
+  {
+    auto m = makeMapWithFields();
+    m.loadFromRangeScan(*obs3D, std::nullopt);
+    EXPECT_EQ(m.size(), 50U);
+    expectFieldsSynced(m);
+
+    m.loadFromRangeScan(*makeScan2D(), std::nullopt);
+    EXPECT_GT(m.size(), 0U);
+    expectFieldsSynced(m);
+  }
 }

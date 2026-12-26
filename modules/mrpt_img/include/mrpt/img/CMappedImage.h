@@ -19,8 +19,8 @@ namespace mrpt::img
 {
 /** This class encapsulates a MRPT Image and allows the sampling of individual
  * pixels with sub-pixel accuracy and with a change of coordinates (eg, meters).
- *  Only work with graylevels (for convenience), so if a color image is passed
- * it'll be passed first to grayscale.
+ *  Only work with 8-bit graylevels (for convenience), so if a color or 16-bit
+ * image is passed, a converted copy is used instead.
  *
  * \sa CImage
  * \ingroup mrpt_img_grp

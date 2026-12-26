@@ -37,7 +37,7 @@ namespace mrpt::math
 /** Template for column vectors of dynamic size, compatible with Eigen.
  *
  * \note For a complete introduction to Matrices and vectors in MRPT, see:
- *https://www.mrpt.org/tutorials/programming/maths-and-geometry/matrices_vectors_arrays_and_linear_algebra_mrpt_and_eigen_classes/
+ * https://docs.mrpt.org/reference/latest/group_mrpt_math_vectors_matrices_grp.html
  * \sa CVectorDynamic, CMatrixFixed, CVectorFixed
  * \ingroup mrpt_math_grp
  */

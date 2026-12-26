@@ -16,6 +16,10 @@
 #include <mrpt/maps/CPointCloudFilterByDistance.h>
 #include <mrpt/maps/CSimplePointsMap.h>
 
+#include <algorithm>
+#include <limits>
+#include <vector>
+
 void run_pc_filter_test(
     const double map2_x_off,
     const double map2_tim_off,
@@ -77,4 +81,34 @@ TEST(CPointCloudFilterByDistance, tooOldMap)
 {
   run_pc_filter_test(
       .35 /*map2_x_off*/, 2.0 /*map2_tim_off*/, 8 /*expected_m1_count*/, 8 /*expected_m2_count*/);
+}
+
+// A sensor may give a cloud in which all the points are invalid. It must not stop the filter.
+TEST(CPointCloudFilterByDistance, cloudsWithoutValidPoints)
+{
+  constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+  const auto t0 = mrpt::Clock::now();
+
+  mrpt::maps::CPointCloudFilterByDistance filter;
+  mrpt::maps::CPointCloudFilterByDistance::TExtraFilterParams params;
+  std::vector<bool> deletionMask;
+  params.out_deletion_mask = &deletionMask;
+
+  for (int i = 0; i < 6; i++)
+  {
+    // The clouds number 2 and 3 are not valid:
+    const bool isValid = i != 2 && i != 3;
+    mrpt::maps::CSimplePointsMap map;
+    for (int k = 0; k < 20; k++)
+    {
+      const auto x = 0.01f * static_cast<float>(k);
+      map.insertPoint(isValid ? x : nan, isValid ? 1.0f : nan, isValid ? 0.0f : nan);
+    }
+    EXPECT_NO_THROW(filter.filter(
+        &map, mrpt::system::timestampAdd(t0, 0.1 * i), mrpt::poses::CPose3D(), &params));
+    ASSERT_EQ(deletionMask.size(), 20U) << "i=" << i;
+    // Without points close to these in the former cloud, all of them are marked:
+    const auto numMarked = std::count(deletionMask.begin(), deletionMask.end(), true);
+    EXPECT_EQ(numMarked, i == 0 || i == 1 || i == 5 ? 0 : 20) << "i=" << i;
+  }
 }

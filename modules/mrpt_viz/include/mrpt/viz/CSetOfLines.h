@@ -23,7 +23,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CSetOfLines](preview_CSetOfLines.png)
  *
- * \sa opengl::Scene
+ * \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CSetOfLines :

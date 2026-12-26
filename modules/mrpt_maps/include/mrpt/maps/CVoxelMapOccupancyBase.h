@@ -16,6 +16,7 @@
 
 #include <mrpt/config/CLoadableOptions.h>
 #include <mrpt/config/OptionsCapable.h>
+#include <mrpt/containers/NonCopiableData.h>
 #include <mrpt/maps/CLogOddsGridMapLUT.h>
 #include <mrpt/maps/CSimplePointsMap.h>
 #include <mrpt/maps/CVoxelMapBase.h>
@@ -24,6 +25,10 @@
 #include <mrpt/maps/logoddscell_traits.h>
 #include <mrpt/math/TBoundingBox.h>
 #include <mrpt/obs/obs_frwds.h>
+
+#include <atomic>
+#include <memory>
+#include <mutex>
 
 namespace mrpt::maps
 {
@@ -245,8 +250,11 @@ class CVoxelMapOccupancyBase :
   void updateCell_fast_occupied(
       const Bonxai::CoordT& coord, const occupancy_t logodd_obs, const occupancy_t thres)
   {
+    markAsChanged();
     if (voxel_node_t* cell = base_t::m_impl->accessor.value(coord, true /*create*/); cell)
+    {
       updateCell_fast_occupied(cell, logodd_obs, thres);
+    }
   }
 
   /** Performs Bayesian fusion of a new observation of a cell.
@@ -285,8 +293,11 @@ class CVoxelMapOccupancyBase :
   void updateCell_fast_free(
       const Bonxai::CoordT& coord, const occupancy_t logodd_obs, const occupancy_t thres)
   {
+    markAsChanged();
     if (voxel_node_t* cell = base_t::m_impl->accessor.value(coord, true /*create*/); cell)
+    {
       updateCell_fast_free(cell, logodd_obs, thres);
+    }
   }
 
   /** Lookup tables for log-odds */
@@ -388,9 +399,22 @@ class CVoxelMapOccupancyBase :
  protected:
   void internal_clear() override;
 
-  void markAsChanged() { m_cachedOccupied.reset(); }
+  void markAsChanged()
+  {
+    m_cacheState->isUpdated.store(false, std::memory_order_relaxed);
+    m_cachedOccupied.reset();
+  }
 
   void updateCachedProperties() const;
+
+  /** Lets several threads call updateCachedProperties() at once: once up to
+   * date, the cached members below can be read without the mutex. */
+  struct CacheState
+  {
+    std::mutex mtx;
+    std::atomic_bool isUpdated{false};
+  };
+  mutable mrpt::containers::NonCopiableData<CacheState> m_cacheState;
   mutable mrpt::maps::CSimplePointsMap::Ptr m_cachedOccupied;
   mutable mrpt::math::TBoundingBox m_bbox;
 };
@@ -529,8 +553,10 @@ void CVoxelMapOccupancyBase<voxel_node_t, occupancy_t>::getAsOctoMapVoxels(
 template <typename voxel_node_t, typename occupancy_t>
 void CVoxelMapOccupancyBase<voxel_node_t, occupancy_t>::internal_clear()
 {
-  // Is this enough?
-  base_t::m_impl->grid.root_map.clear();
+  // A new grid, since the accessor has pointers to the blocks of the old one:
+  const auto& grid = base_t::m_impl->grid;
+  base_t::m_impl = std::make_unique<typename base_t::Impl>(
+      grid.resolution, static_cast<uint8_t>(grid.INNER_BITS), static_cast<uint8_t>(grid.LEAF_BITS));
 
   markAsChanged();
 }
@@ -568,7 +594,9 @@ template <typename voxel_node_t, typename occupancy_t>
 bool CVoxelMapOccupancyBase<voxel_node_t, occupancy_t>::getPointOccupancy(
     const double x, const double y, const double z, double& prob_occupancy) const
 {
-  voxel_node_t* cell = base_t::m_impl->accessor.value(
+  // Not the accessor for updates: its cache would change, and there may be other readers.
+  auto accessor = base_t::m_impl->grid.createAccessor();
+  const voxel_node_t* cell = accessor.value(
       Bonxai::PosToCoord({x, y, z}, base_t::m_impl->grid.inv_resolution), false /*create*/);
 
   if (!cell)
@@ -631,37 +659,39 @@ void CVoxelMapOccupancyBase<voxel_node_t, occupancy_t>::insertPointCloudAsRays(
     uint32_t Acy_ = static_cast<uint32_t>(std::abs(Ac.y));
     uint32_t Acz_ = static_cast<uint32_t>(std::abs(Ac.z));
 
+    // (Zero if the end point is in the sensor voxel: only that one is updated)
     const auto nStepsRay = std::max(Acx_, std::max(Acy_, Acz_));
-    if (!nStepsRay) continue;  // May be...
-
-    // Integers store "float values * 128"
-    float N_1 = 1.0f / static_cast<float>(nStepsRay);  // Avoid division twice.
-
-    // Increments at each raytracing step:
-    int frAcx =
-        (Ac.x < 0 ? -1 : +1) * static_cast<int>(round(static_cast<double>(Acx_ << FRBITS) * N_1));
-    int frAcy =
-        (Ac.y < 0 ? -1 : +1) * static_cast<int>(round(static_cast<double>(Acy_ << FRBITS) * N_1));
-    int frAcz =
-        (Ac.z < 0 ? -1 : +1) * static_cast<int>(round(static_cast<double>(Acz_ << FRBITS) * N_1));
-
-    int frCX = sensorCoord.x << FRBITS;
-    int frCY = sensorCoord.y << FRBITS;
-    int frCZ = sensorCoord.z << FRBITS;
-
-    // free space ray:
-    for (unsigned int nStep = 0; nStep < nStepsRay; nStep++)
+    if (nStepsRay != 0)
     {
-      if (voxel_node_t* cell = base_t::m_impl->accessor.value(
-              {frCX >> FRBITS, frCY >> FRBITS, frCZ >> FRBITS}, true /*create*/);
-          cell)
-      {
-        updateCell_fast_free(cell, logodd_observation_free, logodd_thres_free);
-      }
+      // Integers store "float values * 128"
+      float N_1 = 1.0f / static_cast<float>(nStepsRay);  // Avoid division twice.
 
-      frCX += frAcx;
-      frCY += frAcy;
-      frCZ += frAcz;
+      // Increments at each raytracing step:
+      int frAcx =
+          (Ac.x < 0 ? -1 : +1) * static_cast<int>(round(static_cast<double>(Acx_ << FRBITS) * N_1));
+      int frAcy =
+          (Ac.y < 0 ? -1 : +1) * static_cast<int>(round(static_cast<double>(Acy_ << FRBITS) * N_1));
+      int frAcz =
+          (Ac.z < 0 ? -1 : +1) * static_cast<int>(round(static_cast<double>(Acz_ << FRBITS) * N_1));
+
+      int frCX = sensorCoord.x << FRBITS;
+      int frCY = sensorCoord.y << FRBITS;
+      int frCZ = sensorCoord.z << FRBITS;
+
+      // free space ray:
+      for (unsigned int nStep = 0; nStep < nStepsRay; nStep++)
+      {
+        if (voxel_node_t* cell = base_t::m_impl->accessor.value(
+                {frCX >> FRBITS, frCY >> FRBITS, frCZ >> FRBITS}, true /*create*/);
+            cell)
+        {
+          updateCell_fast_free(cell, logodd_observation_free, logodd_thres_free);
+        }
+
+        frCX += frAcx;
+        frCY += frAcy;
+        frCZ += frAcz;
+      }
     }
 
     // and occupied end point:
@@ -710,7 +740,15 @@ void CVoxelMapOccupancyBase<voxel_node_t, occupancy_t>::insertPointCloudAsEndPoi
 template <typename voxel_node_t, typename occupancy_t>
 void CVoxelMapOccupancyBase<voxel_node_t, occupancy_t>::updateCachedProperties() const
 {
-  if (m_cachedOccupied) return;  // done
+  if (m_cacheState->isUpdated.load(std::memory_order_acquire))
+  {
+    return;  // done
+  }
+  const std::lock_guard<std::mutex> lck(m_cacheState->mtx);
+  if (m_cacheState->isUpdated.load(std::memory_order_relaxed))
+  {
+    return;  // done by another thread
+  }
 
   m_cachedOccupied = mrpt::maps::CSimplePointsMap::Create();
   m_bbox = mrpt::math::TBoundingBox::PlusMinusInfinity();
@@ -743,6 +781,8 @@ void CVoxelMapOccupancyBase<voxel_node_t, occupancy_t>::updateCachedProperties()
 
   // If no cell is active, use default bbox:
   if (m_bbox == mrpt::math::TBoundingBox::PlusMinusInfinity()) m_bbox = {};
+
+  m_cacheState->isUpdated.store(true, std::memory_order_release);
 }
 
 template <typename voxel_node_t, typename occupancy_t>

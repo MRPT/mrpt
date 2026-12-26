@@ -16,6 +16,7 @@
 #include <mrpt/serialization/CArchive.h>
 
 #include <atomic>
+#include <cmath>
 #include <filesystem>
 #include <string>
 #include <thread>
@@ -633,4 +634,68 @@ TEST(CGenericPointsMap, PLYRoundTripPreservesColor)
   EXPECT_NEAR(dst.getPointField_float(1, CPointsMap::POINT_FIELD_COLOR_Bf), 0.6f, tol);
 
   std::filesystem::remove(file);
+}
+
+TEST(CGenericPointsMap, PLYSavesUint8Color)
+{
+  CGenericPointsMap src;
+  src.registerField_uint8(CPointsMap::POINT_FIELD_COLOR_Ru8);
+  src.registerField_uint8(CPointsMap::POINT_FIELD_COLOR_Gu8);
+  src.registerField_uint8(CPointsMap::POINT_FIELD_COLOR_Bu8);
+  for (int i = 0; i < 256; i++)
+  {
+    src.insertPointFast(static_cast<float>(i), 0.0f, 0.0f);
+    src.insertPointField_uint8(CPointsMap::POINT_FIELD_COLOR_Ru8, static_cast<uint8_t>(i));
+    src.insertPointField_uint8(CPointsMap::POINT_FIELD_COLOR_Gu8, static_cast<uint8_t>(255 - i));
+    src.insertPointField_uint8(CPointsMap::POINT_FIELD_COLOR_Bu8, static_cast<uint8_t>(i / 2));
+  }
+
+  static std::atomic<int> counter{0};
+  const auto dir = std::filesystem::temp_directory_path();
+  const std::string file =
+      (dir / ("mrpt_CGenericPointsMap_u8color_" + std::to_string(currentProcessId()) + "_" +
+              std::to_string(counter++) + ".ply"))
+          .string();
+
+  ASSERT_TRUE(src.saveToPlyFile(file));
+
+  CGenericPointsMap dst;
+  ASSERT_TRUE(dst.loadFromPlyFile(file));
+  std::filesystem::remove(file);
+
+  ASSERT_EQ(dst.size(), src.size());
+  ASSERT_TRUE(dst.hasColor_f());
+  const auto toU8 = [&](size_t i, const char* field)
+  { return std::lround(dst.getPointField_float(i, field) * 255.0f); };
+  for (size_t i = 0; i < dst.size(); i++)
+  {
+    const long v = static_cast<long>(i);
+    EXPECT_EQ(toU8(i, CPointsMap::POINT_FIELD_COLOR_Rf), v) << "i=" << i;
+    EXPECT_EQ(toU8(i, CPointsMap::POINT_FIELD_COLOR_Gf), 255 - v) << "i=" << i;
+    EXPECT_EQ(toU8(i, CPointsMap::POINT_FIELD_COLOR_Bf), v / 2) << "i=" << i;
+  }
+}
+
+TEST(CGenericPointsMap, PLYWithoutColorHasNoColorFields)
+{
+  CGenericPointsMap src;
+  src.insertPointFast(1.0f, 2.0f, 3.0f);
+  src.insertPointFast(4.0f, 5.0f, 6.0f);
+
+  static std::atomic<int> counter{0};
+  const auto dir = std::filesystem::temp_directory_path();
+  const std::string file =
+      (dir / ("mrpt_CGenericPointsMap_nocolor_" + std::to_string(currentProcessId()) + "_" +
+              std::to_string(counter++) + ".ply"))
+          .string();
+
+  ASSERT_TRUE(src.saveToPlyFile(file));
+
+  CGenericPointsMap dst;
+  ASSERT_TRUE(dst.loadFromPlyFile(file));
+  std::filesystem::remove(file);
+
+  ASSERT_EQ(dst.size(), 2u);
+  EXPECT_FALSE(dst.hasColor_f());
+  EXPECT_FALSE(dst.hasColor_u8());
 }

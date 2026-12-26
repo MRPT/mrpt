@@ -24,20 +24,27 @@
 #include <mrpt/math/CMatrixDynamic.h>
 #include <mrpt/math/CMatrixFixed.h>
 
+#include <set>
+#include <string>
 #include <thread>
 #include <vector>
 
 #include "gui_test_common.h"
+#include "wx_thread_test_utils.h"
+
+#if MRPT_HAS_WXWIDGETS
+#include "../3rdparty/mathplot/mathplot.h"
+#endif
 
 namespace
 {
-mrpt::img::CImage makeTestImage(unsigned w, unsigned h)
+mrpt::img::CImage makeTestImage(
+    unsigned w, unsigned h, const mrpt::img::TColor& color = mrpt::img::TColor(20, 120, 200))
 {
   mrpt::img::CImage img(w, h, mrpt::img::CH_RGB);
   img.filledRectangle(
       mrpt::img::TPixelCoord(0, 0),
-      mrpt::img::TPixelCoord(static_cast<int>(w) - 1, static_cast<int>(h) - 1),
-      mrpt::img::TColor(20, 120, 200));
+      mrpt::img::TPixelCoord(static_cast<int>(w) - 1, static_cast<int>(h) - 1), color);
   return img;
 }
 
@@ -159,3 +166,57 @@ TEST(CDisplayWindowPlots, plot_an_ellipse_and_an_image)
 
   EXPECT_TRUE(win.isOpen());
 }
+
+#if MRPT_HAS_WXWIDGETS
+TEST(CDisplayWindowPlots, images_with_the_same_name_are_updated)
+{
+  SKIP_IF_NO_GUI();
+
+  mrpt::gui::CDisplayWindowPlots win("unit test image update", 320, 240);
+  win.axis(-1, 2, -1, 2);
+
+  size_t numLayers = 0;
+  std::set<std::string> colors;
+
+  // Draws only the image layer, over a white background:
+  const auto drawImageLayer = [&]()
+  {
+    colors.clear();
+    auto* plot = static_cast<mrpt::gui::CWindowDialogPlots*>(win.getWxObject())->m_plot;
+    numLayers = plot->CountAllLayers();
+    mpLayer* layer = plot->GetLayerByName("img");
+    if (layer == nullptr)
+    {
+      return;
+    }
+
+    wxBitmap bmp(plot->GetScrX(), plot->GetScrY());
+    {
+      wxMemoryDC dc(bmp);
+      dc.SetBackground(*wxWHITE_BRUSH);
+      dc.Clear();
+      layer->Plot(dc, *plot);
+    }
+    const wxImage out = bmp.ConvertToImage();
+    for (int y = 0; y < out.GetHeight(); y++)
+    {
+      for (int x = 0; x < out.GetWidth(); x++)
+      {
+        const wxColour c(out.GetRed(x, y), out.GetGreen(x, y), out.GetBlue(x, y));
+        colors.insert(c.GetAsString(wxC2S_HTML_SYNTAX).ToStdString());
+      }
+    }
+  };
+
+  // The second image replaces the first one, and names are not shown:
+  win.image(makeTestImage(64, 48, {255, 0, 0}), 0.0f, 0.0f, 1.0f, 1.0f, "img");
+  ASSERT_TRUE(mrpt::test::runInWxThread(drawImageLayer));
+  EXPECT_EQ(colors, (std::set<std::string>{"#FF0000", "#FFFFFF"}));
+  const size_t numLayersFirst = numLayers;
+
+  win.image(makeTestImage(64, 48, {0, 0, 255}), 0.0f, 0.0f, 1.0f, 1.0f, "img");
+  ASSERT_TRUE(mrpt::test::runInWxThread(drawImageLayer));
+  EXPECT_EQ(colors, (std::set<std::string>{"#0000FF", "#FFFFFF"}));
+  EXPECT_EQ(numLayers, numLayersFirst);
+}
+#endif

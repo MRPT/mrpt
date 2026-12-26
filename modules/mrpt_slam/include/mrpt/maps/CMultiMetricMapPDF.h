@@ -116,17 +116,20 @@ class CMultiMetricMapPDF :
         const std::string& section) override;                 // See base docs
     void dumpToTextStream(std::ostream& out) const override;  // See base docs
 
-    /** [pf optimal proposal only]  Only for PF algorithm=2 (Exact
-     * "pfOptimalProposal")
+    /** [pf optimal proposal only]  Only for PF algorithm=2
+     * ("pfOptimalProposal")
      *   Select the map on which to calculate the optimal
      *    proposal distribution. Values:
      *   0: Gridmap   -> Uses Scan matching-based approximation (based on
      * Stachniss' work)
      *   1: Landmarks -> Uses matching to approximate optimal
-     *   2: Beacons   -> Used for exact optimal proposal in RO-SLAM
+     *   2: Beacons   -> Experimental and incomplete, not recommended: the
+     * particle weights are not updated and the filter may diverge. For
+     * range-only SLAM, use the standard proposal (PF algorithm=0) instead.
      *   3: Pointsmap -> Uses Scan matching-based approximation with a map
      * of points (based on Stachniss' work)
-     *  Default = 0
+     *  Default = 0. This value is mandatory in config files
+     * (`pfOptimalProposal_mapSelection`), even if PF algorithm is not 2.
      */
     int pfOptimalProposal_mapSelection{0};
 

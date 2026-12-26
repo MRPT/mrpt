@@ -4,7 +4,7 @@ cmake_minimum_required(VERSION 3.16)
 
 # --------------------------------------------------------------------------
 #   The list of "libs" which can be included can be found in:
-#     https://www.mrpt.org/Libraries
+#     https://docs.mrpt.org/reference/latest/modules.html
 #
 #   The dependencies of a library are automatically added, so you only
 #    need to specify the top-most libraries your code depend on.

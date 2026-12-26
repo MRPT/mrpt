@@ -49,7 +49,11 @@ void TKLDParams::loadFromConfigFile(
   MRPT_LOAD_CONFIG_VAR(KLD_maxSampleSize, uint32_t, iniFile, section);
 
   MRPT_LOAD_CONFIG_VAR(KLD_binSize_XY, double, iniFile, section);
+  // In degrees, as "KLD_binSize_PHI_deg" (the key used in the example config
+  // files) or as "KLD_binSize_PHI":
   MRPT_LOAD_CONFIG_VAR_DEGREES(KLD_binSize_PHI, iniFile, section);
+  KLD_binSize_PHI =
+      DEG2RAD(iniFile.read_double(section, "KLD_binSize_PHI_deg", RAD2DEG(KLD_binSize_PHI)));
   MRPT_LOAD_CONFIG_VAR(KLD_delta, double, iniFile, section);
   MRPT_LOAD_CONFIG_VAR(KLD_epsilon, double, iniFile, section);
   MRPT_LOAD_CONFIG_VAR(KLD_minSamplesPerBin, double, iniFile, section);

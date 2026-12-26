@@ -69,7 +69,7 @@ namespace mrpt::hwdrivers
  *
  * See available parameters below, and an example config file for
  * rawlog-grabber
- * [here](https://github.com/MRPT/mrpt/blob/master/share/mrpt/config_files/rawlog-grabber/gps.ini)
+ * [here](https://github.com/MRPT/mrpt/blob/develop/modules/mrpt_data/config_files/rawlog-grabber/gps.ini)
  *
  *  \code
  *  PARAMETERS IN THE ".INI"-LIKE CONFIGURATION STRINGS:

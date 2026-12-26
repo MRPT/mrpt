@@ -21,7 +21,7 @@ namespace mrpt::viz
  *
  *  ![mrpt::viz::CArrow](preview_CArrow.png)
  *
- * \sa opengl::Scene
+ * \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CArrow : virtual public CVisualObject, public VisualObjectParams_Triangles

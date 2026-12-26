@@ -2,6 +2,13 @@
 Changelog for package mrpt_viz
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* New CIrradianceVolume: precomputed indirect light for static scenes, see TLightParameters (`#1551 <https://github.com/MRPT/mrpt/issues/1551>`_)
+* COrbitCameraController: the camera roll only depends on the vertical motion of the mouse (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* Detection of the texture alpha mode works with 16-bit images (`#1538 <https://github.com/MRPT/mrpt/issues/1538>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

@@ -48,7 +48,7 @@ jobs:
         if: github.event_name == 'pull_request'
         run: echo "CIBW_BUILD=cp312-*" >> "$GITHUB_ENV"
 
-      - uses: pypa/cibuildwheel@v4.3.5
+      - uses: pypa/cibuildwheel@v4.4.0
         with:
           package-dir: packaging/pip
           output-dir: wheelhouse

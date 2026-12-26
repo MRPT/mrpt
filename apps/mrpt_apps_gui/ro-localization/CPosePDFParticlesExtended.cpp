@@ -187,7 +187,7 @@ TExtendedCPose2D CPosePDFParticlesExtended::getEstimatedPoseState() const
 
   if (!n) return est;
 
-  est.state.resize(m_particles[0].d->state.size());
+  est.state.resize(m_particles[0].d->state.size(), true /*zero*/);
 
   for (i = 0; i < n; i++) W += exp(m_particles[i].log_w);
   if (W == 0) W = 1;
@@ -223,8 +223,6 @@ TExtendedCPose2D CPosePDFParticlesExtended::getEstimatedPoseState() const
       W_phi_R += w;
     }
   }
-
-  est.pose *= (1.0 / W);
 
   // Next: PHI
   // -----------------------------------
@@ -322,15 +320,16 @@ void CPosePDFParticlesExtended::serializeFrom(mrpt::serialization::CArchive& in,
 }
 
 /*---------------------------------------------------------------
-      prediction_and_update_pfStandardProposal
+      offsetTransitionModel
  ---------------------------------------------------------------*/
 void CPosePDFParticlesExtended::offsetTransitionModel(double& val)
 {
   if (getRandomGenerator().drawUniform(0.0, 1.0) < options.probabilityChangingBias)
   {
+    // Asymmetric on purpose: in the UWB data this model was designed for,
+    // sensed ranges may be several meters shorter than the true distance,
+    // but they are rarely longer by more than 1 m.
     val = getRandomGenerator().drawUniform(-options.changingBiasUnifRange, 1.0);
-    //		val = min( val, 0.5f*options.changingBiasUnifRange );
-    //		val = max( val,-0.5f*options.changingBiasUnifRange );
   }
 }
 

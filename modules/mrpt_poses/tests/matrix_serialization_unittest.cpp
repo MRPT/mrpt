@@ -59,3 +59,43 @@ TEST(Matrices, SerializeCMatrixD)
     // OK, exception occurred, as expected
   }
 }
+
+TEST(Matrices, SerializeCMatrixFixedInteger)
+{
+  using vertex_indices_t = CMatrixFixed<uint32_t, 1, 4>;
+  const uint32_t a_vals[4] = {1, 2, 0xFFFFFFFFu, 4};
+  const vertex_indices_t a(a_vals);
+  CMatrixFixed<int16_t, 2, 3> b;
+  b.fill(-7);
+  b(1, 2) = 12345;
+
+  mrpt::io::CMemoryStream membuf;
+  auto arch = mrpt::serialization::archiveFrom(membuf);
+  arch << a << b;
+  // Two uint32_t sizes per matrix, then the elements:
+  EXPECT_EQ(membuf.getTotalBytesCount(), static_cast<uint64_t>(2 * (2 * 4) + 4 * 4 + 6 * 2));
+
+  membuf.Seek(0);
+  vertex_indices_t a2;
+  CMatrixFixed<int16_t, 2, 3> b2;
+  arch >> a2 >> b2;
+  EXPECT_TRUE(a2 == a);
+  EXPECT_TRUE(b2 == b);
+
+  // Deserializing into a matrix of the wrong size must fail:
+  membuf.Seek(0);
+  CMatrixFixed<uint32_t, 4, 1> wrong;
+  EXPECT_THROW(arch >> wrong, std::exception);
+}
+
+TEST(Matrices, SerializeCMatrixFixedIntegerTruncatedPayload)
+{
+  // A valid 1x4 header, but only one of the four elements:
+  mrpt::io::CMemoryStream membuf;
+  auto arch = mrpt::serialization::archiveFrom(membuf);
+  arch.WriteAs<uint32_t>(1).WriteAs<uint32_t>(4).WriteAs<uint32_t>(7);
+
+  membuf.Seek(0);
+  CMatrixFixed<uint32_t, 1, 4> m;
+  EXPECT_THROW(arch >> m, std::exception);
+}

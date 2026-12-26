@@ -3126,6 +3126,7 @@ void mpBitmapLayer::SetBitmap(const wxImage& inBmp, double x, double y, double l
     m_max_x = x + lx;
     m_max_y = y + ly;
     m_validImg = true;
+    m_scaledBitmap = wxBitmap();  // It must be built again from the new image
   }
 }
 

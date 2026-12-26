@@ -25,7 +25,12 @@
 #include <mrpt/serialization/CArchive.h>
 #include <mrpt/viz/COctoMapVoxels.h>
 
+#include <algorithm>
+#include <atomic>
+#include <limits>
 #include <sstream>
+#include <thread>
+#include <vector>
 
 using mrpt::maps::CVoxelMap;
 using mrpt::maps::CVoxelMapRGB;
@@ -33,7 +38,8 @@ using mrpt::maps::CVoxelMapRGB;
 namespace
 {
 // See the note in CColouredOctoMap_unittest.cpp: CVoxelMapRGB's 3D-scan path
-// unprojects via a range image + camera intrinsics, not raw points3D_*.
+// unprojects a range image with the camera intrinsics (and takes colors from
+// the intensity image); it only uses points3D_* if there is no range image.
 mrpt::obs::CObservation3DRangeScan makeRangeImageScan()
 {
   mrpt::obs::CObservation3DRangeScan o;
@@ -47,6 +53,32 @@ mrpt::obs::CObservation3DRangeScan makeRangeImageScan()
   o.rangeImage.fill(2000);  // 2000 * rangeUnits = 2.0 m depth
   o.sensorPose = mrpt::poses::CPose3D::Identity();
   return o;
+}
+
+/** Runs the same function in several threads at once */
+template <typename FUNCTION>
+void runInSeveralThreads(const FUNCTION& f)
+{
+  constexpr int numThreads = 4;
+  std::atomic_int numReady{0};
+  std::vector<std::thread> threads;
+  for (int i = 0; i < numThreads; i++)
+  {
+    threads.emplace_back(
+        [&]()
+        {
+          numReady++;
+          while (numReady < numThreads)
+          {
+            std::this_thread::yield();
+          }
+          f();
+        });
+  }
+  for (auto& t : threads)
+  {
+    t.join();
+  }
 }
 }  // namespace
 
@@ -138,6 +170,26 @@ TEST(CVoxelMap, RayMissMatchesSensorModel)
   }
 }
 
+// A ray ending in the voxel of the sensor has no free voxels, but its end is
+// still an obstacle.
+TEST(CVoxelMap, RayEndingInTheSensorVoxelMarksItOccupied)
+{
+  CVoxelMap m(0.1);
+  m.insertionOptions.ray_trace_free_space = true;
+
+  auto pc = mrpt::maps::CSimplePointsMap::Create();
+  pc->insertPoint(0.05f, 0.05f, 0.05f);
+
+  mrpt::obs::CObservationPointCloud obs;
+  obs.pointcloud = pc;
+  obs.sensorPose = mrpt::poses::CPose3D::Identity();
+  ASSERT_TRUE(m.insertObservation(obs));
+
+  double prob = 0.0;
+  ASSERT_TRUE(m.getPointOccupancy(0.05, 0.05, 0.05, prob));
+  EXPECT_GT(prob, 0.5);
+}
+
 // Repeated observations must saturate at [clamp_min, clamp_max].
 TEST(CVoxelMap, RepeatedUpdatesSaturateAtClamps)
 {
@@ -191,8 +243,125 @@ TEST(CVoxelMap, GetOccupiedVoxels)
 }
 
 // =========================================================================
+//  Queries do not interfere with updates, nor with other queries
+// =========================================================================
+
+TEST(CVoxelMap, UpdateNextToAnUnknownVoxelJustQueried)
+{
+  CVoxelMap m(0.1);
+
+  double prob = 0.0;
+  EXPECT_FALSE(m.getPointOccupancy(1.05, 1.05, 1.05, prob));
+
+  m.updateVoxel(1.05, 1.05, 1.05, true);
+  EXPECT_TRUE(m.getPointOccupancy(1.05, 1.05, 1.05, prob));
+  EXPECT_GT(prob, 0.5);
+}
+
+TEST(CVoxelMap, OccupancyQueriesFromSeveralThreads)
+{
+  // Occupied and free voxels, in alternate blocks:
+  constexpr int numBlocks = 50;
+  constexpr double blockSize = 0.8;
+  CVoxelMap m(0.1);
+  for (int i = 0; i < numBlocks; i++)
+  {
+    m.updateVoxel(blockSize * i + 0.05, 0.05, 0.05, i % 2 == 0);
+  }
+
+  std::atomic_int numWrong{0};
+  runInSeveralThreads(
+      [&]()
+      {
+        for (int k = 0; k < 20000; k++)
+        {
+          const int i = k % numBlocks;
+          double prob = 0.0;
+          const bool found = m.getPointOccupancy(blockSize * i + 0.05, 0.05, 0.05, prob);
+          if (!found || (prob > 0.5) != (i % 2 == 0))
+          {
+            numWrong++;
+          }
+        }
+      });
+  EXPECT_EQ(numWrong, 0);
+}
+
+// The point cloud and the bounding box are computed by the first query:
+TEST(CVoxelMap, FirstOccupiedVoxelsFromSeveralThreads)
+{
+  constexpr int numVoxels = 2000;
+  for (int round = 0; round < 50; round++)
+  {
+    CVoxelMap m(0.1);
+    for (int i = 0; i < numVoxels; i++)
+    {
+      m.updateVoxel(0.1 * i + 0.05, 0.05, 0.05, true);
+    }
+
+    std::atomic_int numWrong{0};
+    runInSeveralThreads(
+        [&]()
+        {
+          const mrpt::maps::CSimplePointsMap::ConstPtr occupied =
+              static_cast<const CVoxelMap&>(m).getOccupiedVoxels();
+          const auto bb = m.boundingBox();
+          if (occupied->size() != static_cast<size_t>(numVoxels) ||
+              std::abs(bb.max.x - bb.min.x - 0.1f * (numVoxels - 1)) > 1e-2f)
+          {
+            numWrong++;
+          }
+        });
+    ASSERT_EQ(numWrong, 0) << "round=" << round;
+  }
+}
+
+// =========================================================================
+//  The cached point cloud follows all the kinds of updates
+// =========================================================================
+
+TEST(CVoxelMap, UpdatesByCellCoordinatesChangeOccupiedVoxels)
+{
+  CVoxelMap m(0.1);
+  m.updateVoxel(0.05, 0.05, 0.05, true);
+  EXPECT_EQ(m.getOccupiedVoxels()->size(), 1U);
+
+  const auto logoddHit = CVoxelMap::p2l(0.9f);
+  const auto minLogodd = CVoxelMap::p2l(0.05f);
+  m.updateCell_fast_occupied({5, 0, 0}, logoddHit, minLogodd);
+  EXPECT_EQ(m.getOccupiedVoxels()->size(), 2U);
+
+  const auto maxLogodd = CVoxelMap::p2l(0.95f);
+  m.updateCell_fast_free({0, 0, 0}, logoddHit, maxLogodd);
+  EXPECT_EQ(m.getOccupiedVoxels()->size(), 1U);
+}
+
+// =========================================================================
 //  clear
 // =========================================================================
+
+TEST(CVoxelMap, UpdateAfterClear)
+{
+  CVoxelMap m(0.1);
+  m.updateVoxel(0.05, 0.05, 0.05, true);
+  m.clear();
+  m.updateVoxel(0.05, 0.05, 0.05, false);
+
+  EXPECT_FALSE(m.isEmpty());
+  double prob = 0.0;
+  EXPECT_TRUE(m.getPointOccupancy(0.05, 0.05, 0.05, prob));
+  EXPECT_LT(prob, 0.5);
+}
+
+TEST(CVoxelMap, ClearKeepsTheParametersOfTheGrid)
+{
+  CVoxelMap m(0.2, 3, 2);
+  m.updateVoxel(0.05, 0.05, 0.05, true);
+  m.clear();
+  EXPECT_EQ(m.grid().resolution, 0.2);
+  EXPECT_EQ(m.grid().INNER_BITS, 3U);
+  EXPECT_EQ(m.grid().LEAF_BITS, 2U);
+}
 
 TEST(CVoxelMap, Clear)
 {
@@ -500,6 +669,142 @@ TEST(CVoxelMapRGB, Insert3DScanWithColour)
   EXPECT_FALSE(m.isEmpty());
 }
 
+TEST(CVoxelMapRGB, Insert3DScanColorsFromIntensityImage)
+{
+  auto obs = makeRangeImageScan();
+  obs.cameraParamsIntensity = obs.cameraParams;
+  const mrpt::img::TColor color(10, 20, 30);
+  obs.hasIntensityImage = true;
+  obs.intensityImage = mrpt::img::CImage(8, 8, mrpt::img::CH_RGB);
+  obs.intensityImage.filledRectangle({0, 0}, {7, 7}, color);
+
+  CVoxelMapRGB m(0.1);
+  ASSERT_TRUE(m.insertObservation(obs));
+
+  mrpt::viz::COctoMapVoxels gl;
+  gl.setVisualizationMode(mrpt::viz::COctoMapVoxels::COLOR_FROM_RGB_DATA);
+  m.getAsOctoMapVoxels(gl);
+  const size_t n = gl.getVoxelCount(mrpt::viz::VOXEL_SET_OCCUPIED);
+  ASSERT_GT(n, 0U);
+  for (size_t i = 0; i < n; i++)
+  {
+    const auto& c = gl.getVoxel(mrpt::viz::VOXEL_SET_OCCUPIED, i).color;
+    EXPECT_EQ(c.R, color.R) << "voxel " << i;
+    EXPECT_EQ(c.G, color.G) << "voxel " << i;
+    EXPECT_EQ(c.B, color.B) << "voxel " << i;
+  }
+}
+
+// The color of each voxel is the average of all its observations: it must not
+// drift when the same color is observed many times.
+TEST(CVoxelMapRGB, Insert3DScanColorAverageDoesNotDrift)
+{
+  auto obs = makeRangeImageScan();
+  obs.cameraParamsIntensity = obs.cameraParams;
+  const mrpt::img::TColor color(10, 20, 30);
+  obs.hasIntensityImage = true;
+  obs.intensityImage = mrpt::img::CImage(8, 8, mrpt::img::CH_RGB);
+  obs.intensityImage.filledRectangle({0, 0}, {7, 7}, color);
+
+  CVoxelMapRGB m(0.1);
+  for (int k = 0; k < 50; k++)
+  {
+    ASSERT_TRUE(m.insertObservation(obs));
+  }
+
+  mrpt::viz::COctoMapVoxels gl;
+  gl.setVisualizationMode(mrpt::viz::COctoMapVoxels::COLOR_FROM_RGB_DATA);
+  m.getAsOctoMapVoxels(gl);
+  const size_t n = gl.getVoxelCount(mrpt::viz::VOXEL_SET_OCCUPIED);
+  ASSERT_GT(n, 0U);
+  for (size_t i = 0; i < n; i++)
+  {
+    const auto& c = gl.getVoxel(mrpt::viz::VOXEL_SET_OCCUPIED, i).color;
+    EXPECT_EQ(c.R, color.R) << "voxel " << i;
+    EXPECT_EQ(c.G, color.G) << "voxel " << i;
+    EXPECT_EQ(c.B, color.B) << "voxel " << i;
+  }
+}
+
+TEST(CVoxelMapRGB, Insert3DScanWithPointsOnly)
+{
+  mrpt::obs::CObservation3DRangeScan obs;
+  obs.sensorPose = mrpt::poses::CPose3D(0, 0, 1.0, 0, 0, 0);
+  obs.hasPoints3D = true;
+  obs.points3D_x = {1.0f, 2.0f, 0.0f};  // the last one is invalid: (0,0,0)
+  obs.points3D_y = {0.0f, 0.0f, 0.0f};
+  obs.points3D_z = {0.0f, 0.0f, 0.0f};
+  obs.points3D_idxs_x = {0, 1, 2};
+  obs.points3D_idxs_y = {0, 0, 0};
+
+  CVoxelMapRGB m(0.1);
+  // Only the end points (the rays are aligned: the second one would free the
+  // first end point):
+  m.insertionOptions.ray_trace_free_space = false;
+  const mrpt::poses::CPose3D robotPose(10.0, 0, 0, 0, 0, 0);
+  ASSERT_TRUE(m.insertObservation(obs, robotPose));
+
+  // Voxel centers near the points in the world frame:
+  const auto occ = m.getOccupiedVoxels();
+  ASSERT_EQ(occ->size(), 2U);
+  for (const double x : {11.0, 12.0})
+  {
+    double minDist = std::numeric_limits<double>::max();
+    for (size_t i = 0; i < occ->size(); i++)
+    {
+      mrpt::math::TPoint3D p;
+      occ->getPoint(i, p);
+      minDist = std::min(minDist, (p - mrpt::math::TPoint3D(x, 0, 1.0)).norm());
+    }
+    EXPECT_LT(minDist, 0.2) << "x=" << x;
+  }
+}
+
+// 3D scans, with or without colors, follow ray_trace_free_space as other observations:
+TEST(CVoxelMapRGB, Insert3DScanRayTracesFreeSpace)
+{
+  mrpt::obs::CObservation3DRangeScan pointsOnly;
+  pointsOnly.hasPoints3D = true;
+  pointsOnly.points3D_x = {2.0f};
+  pointsOnly.points3D_y = {0.0f};
+  pointsOnly.points3D_z = {0.0f};
+  pointsOnly.points3D_idxs_x = {0};
+  pointsOnly.points3D_idxs_y = {0};
+
+  auto colored = makeRangeImageScan();  // depth: 2.0 m
+  colored.cameraParamsIntensity = colored.cameraParams;
+  colored.hasIntensityImage = true;
+  colored.intensityImage = mrpt::img::CImage(8, 8, mrpt::img::CH_RGB);
+  colored.intensityImage.filledRectangle({0, 0}, {7, 7}, mrpt::img::TColor(10, 20, 30));
+
+  for (const auto* obs : {&pointsOnly, &colored})
+  {
+    const bool isColored = obs == &colored;
+    for (const bool rayTrace : {true, false})
+    {
+      CVoxelMapRGB m(0.1);
+      m.insertionOptions.ray_trace_free_space = rayTrace;
+      ASSERT_TRUE(m.insertObservation(*obs));
+
+      // The ray end voxel (+X is forward in the colored scan too):
+      double prob = 0;
+      ASSERT_TRUE(m.getPointOccupancy(2.05, 0.0, 0.0, prob)) << "colored=" << isColored;
+      EXPECT_GT(prob, 0.5);
+
+      // A voxel halfway:
+      if (rayTrace)
+      {
+        ASSERT_TRUE(m.getPointOccupancy(1.05, 0.0, 0.0, prob)) << "colored=" << isColored;
+        EXPECT_LT(prob, 0.5);
+      }
+      else
+      {
+        EXPECT_FALSE(m.getPointOccupancy(1.05, 0.0, 0.0, prob)) << "colored=" << isColored;
+      }
+    }
+  }
+}
+
 TEST(CVoxelMapRGB, InsertGeneric2DScanObservation)
 {
   mrpt::obs::CObservation2DRangeScan scan1;
@@ -635,6 +940,21 @@ TEST(CVoxelMapRGB, RemoveVoxelsFartherThanResetsFarVoxels)
   double probAfter = 0;
   ASSERT_TRUE(m.getPointOccupancy(5.0, 0.0, 0.0, probAfter));
   EXPECT_NEAR(probAfter, 0.5, 1e-3);
+}
+
+// Also if the observation has no points, the cached point cloud must follow the removed voxels:
+TEST(CVoxelMapRGB, RemoveVoxelsFartherThanWithoutNewPoints)
+{
+  CVoxelMapRGB m(0.1);
+  m.insertionOptions.remove_voxels_farther_than = 0.5;
+  m.updateVoxel(5.0, 0.0, 0.0, true);
+  EXPECT_EQ(m.getOccupiedVoxels()->size(), 1U);
+
+  mrpt::obs::CObservation3DRangeScan noPoints;
+  noPoints.hasPoints3D = false;
+  noPoints.hasRangeImage = false;
+  EXPECT_FALSE(m.insertObservation(noPoints));
+  EXPECT_EQ(m.getOccupiedVoxels()->size(), 0U);
 }
 
 TEST(CVoxelMapRGB, InsertGenericObservationAsEndPoints)

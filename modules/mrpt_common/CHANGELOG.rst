@@ -2,6 +2,13 @@
 Changelog for package mrpt_common
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* Python modules can be imported in Debug builds with pybind11 older than 2.12 (`#1555 <https://github.com/MRPT/mrpt/issues/1555>`_)
+* Fix build of SIMD sources with clang and precompiled headers (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* package.xml of all packages: SPDX license identifier, and links to the new website (`#1543 <https://github.com/MRPT/mrpt/issues/1543>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

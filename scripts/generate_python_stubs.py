@@ -88,6 +88,24 @@ def replace_unnamed_types(path):
             f.write(new_text)
 
 
+def accept_seconds_in_time_arguments(path):
+    """Timestamp and duration arguments also take seconds (a float), but
+    pybind11 < 3 has no different type hints for arguments and return values:
+    annotate them as with pybind11 3 (see mrpt/core/Clock_pybind11.h)."""
+    with open(path, encoding="utf-8") as f:
+        text = f.read()
+    lines = []
+    for line in text.split("\n"):
+        if re.match(r"\s*def ", line):
+            line = re.sub(r"(\w: datetime\.datetime) \| None(?=[,)]| =)", r"\1 | float | None", line)
+            line = re.sub(r"(\w: datetime\.timedelta)(?=[,)]| =)", r"\1 | float", line)
+        lines.append(line)
+    new_text = "\n".join(lines)
+    if new_text != text:
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(new_text)
+
+
 def use_public_names(mods, selected):
     """Rewrites "mrpt.X._bindings.Name" as "mrpt.X.Name" in the stubs of the
     selected modules, for the names that the public package re-exports."""
@@ -144,6 +162,7 @@ def main():
             for stub in glob.glob(os.path.join(out_dir, "**", "*.pyi"), recursive=True):
                 clean_stub(stub)
                 replace_unnamed_types(stub)
+                accept_seconds_in_time_arguments(stub)
 
             pkg_dir = mods[name]
             for old in glob.glob(os.path.join(pkg_dir, "**", "*.pyi"), recursive=True):

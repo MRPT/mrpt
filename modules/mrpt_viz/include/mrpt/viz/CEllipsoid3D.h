@@ -31,7 +31,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CEllipsoid3D](preview_CEllipsoid.png)
  *
- *  \sa opengl::Scene
+ *  \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CEllipsoid3D : public CGeneralizedEllipsoidTemplate<3>

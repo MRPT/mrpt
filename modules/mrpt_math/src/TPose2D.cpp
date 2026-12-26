@@ -59,6 +59,12 @@ mrpt::math::TPose2D mrpt::math::TPose2D::operator-(const mrpt::math::TPose2D& b)
 
   return mrpt::math::TPose2D(new_x, new_y, new_phi);
 }
+TPose2D mrpt::math::operator-(const TPose2D& p)
+{
+  // The inverse composition of the identity and p is the inverse of p
+  return TPose2D::Identity() - p;
+}
+
 TPoint2D TPose2D::composePoint(const TPoint2D l) const
 {
   const double ccos = ::cos(phi), csin = ::sin(phi);

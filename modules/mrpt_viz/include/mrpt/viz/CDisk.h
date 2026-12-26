@@ -23,7 +23,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CDisk](preview_CDisk.png)
  *
- *  \sa opengl::Scene
+ *  \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CDisk : virtual public CVisualObject, public VisualObjectParams_Triangles

@@ -44,10 +44,6 @@ set(LIB_PUBLIC_HEADERS
   include/mrpt/tfest/TMatchingPair.h
 )
 
-if (BUILD_TESTING)
-  find_package(mrpt_io REQUIRED) # for unit tests
-endif()
-
 mrpt_add_library(
   TARGET ${PROJECT_NAME}
   SOURCES ${LIB_SOURCES} ${LIB_PUBLIC_HEADERS}
@@ -59,7 +55,6 @@ mrpt_add_library(
   CMAKE_DEPENDENCIES
     mrpt_poses
   UNITTEST_LINK_LIBRARIES
-    mrpt::mrpt_io
     Eigen3::Eigen
 )
 

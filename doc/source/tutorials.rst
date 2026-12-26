@@ -26,10 +26,13 @@ Tutorials
 
   tutorial-slam-for-beginners-the-basics
   tutorial-slam-algorithms
+  tutorial-rbpf-slam
   tutorial-mrpt-maps-model
+  tutorial-occupancy-grids
   range_only_localization_mapping
   tutorial-icp-alignment
   page_maps_observations
+  tutorial-rgbd-point-clouds
   tutorial-motion-models
 
 .. toctree::
@@ -48,7 +51,9 @@ Tutorials
   :maxdepth: 2
   :caption: Maths, Geometry
 
+  tutorial-2d-3d-geometry
   tutorial-ekf
+  tutorial-particle-filters
   page_tutorial_math_levenberg_marquardt
   tutorial-ransac
   tutorial-pdf-over-poses

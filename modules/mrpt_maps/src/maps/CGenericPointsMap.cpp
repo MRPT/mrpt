@@ -97,29 +97,34 @@ CGenericPointsMap& CGenericPointsMap::operator=(const CGenericPointsMap& o)
 
 void CGenericPointsMap::reserve(size_t newLength)
 {
-  newLength = applyReserveGrowthFactor(newLength, m_x.capacity());
-  m_x.reserve(newLength);
-  m_y.reserve(newLength);
-  m_z.reserve(newLength);
+  // The growth factor is applied to each buffer on its own: fields registered after a large
+  // reserve() have a smaller capacity than the coordinates, and would otherwise be reallocated
+  // each time points are added.
+  const auto reserveBuffer = [newLength](auto& v)
+  { v.reserve(applyReserveGrowthFactor(newLength, v.capacity())); };
+
+  reserveBuffer(m_x);
+  reserveBuffer(m_y);
+  reserveBuffer(m_z);
   for (auto& field : m_float_fields)
   {
-    field.second.reserve(newLength);
+    reserveBuffer(field.second);
   }
   for (auto& field : m_double_fields)
   {
-    field.second.reserve(newLength);
+    reserveBuffer(field.second);
   }
   for (auto& field : m_uint16_fields)
   {
-    field.second.reserve(newLength);
+    reserveBuffer(field.second);
   }
   for (auto& field : m_uint8_fields)
   {
-    field.second.reserve(newLength);
+    reserveBuffer(field.second);
   }
   for (auto& field : m_uint32_fields)
   {
-    field.second.reserve(newLength);
+    reserveBuffer(field.second);
   }
 }
 
@@ -441,7 +446,9 @@ bool CGenericPointsMap::registerField_float(const std::string& fieldName)
   {
     THROW_EXCEPTION_FMT("Field '%s' already exists.", fieldName.c_str());
   }
-  m_float_fields[fieldName].resize(size(), 0);
+  auto& v = m_float_fields[fieldName];
+  v.reserve(m_x.capacity());  // as the coordinates, so all grow together
+  v.resize(size(), 0);
   return true;
 }
 
@@ -451,7 +458,9 @@ bool CGenericPointsMap::registerField_double(const std::string& fieldName)
   {
     THROW_EXCEPTION_FMT("Field '%s' already exists.", fieldName.c_str());
   }
-  m_double_fields[fieldName].resize(size(), 0);
+  auto& v = m_double_fields[fieldName];
+  v.reserve(m_x.capacity());  // as the coordinates, so all grow together
+  v.resize(size(), 0);
   return true;
 }
 
@@ -461,7 +470,9 @@ bool CGenericPointsMap::registerField_uint16(const std::string& fieldName)
   {
     THROW_EXCEPTION_FMT("Field '%s' already exists.", fieldName.c_str());
   }
-  m_uint16_fields[fieldName].resize(size(), 0);
+  auto& v = m_uint16_fields[fieldName];
+  v.reserve(m_x.capacity());  // as the coordinates, so all grow together
+  v.resize(size(), 0);
   return true;
 }
 
@@ -471,7 +482,9 @@ bool CGenericPointsMap::registerField_uint8(const std::string& fieldName)
   {
     THROW_EXCEPTION_FMT("Field '%s' already exists.", fieldName.c_str());
   }
-  m_uint8_fields[fieldName].resize(size(), 0);
+  auto& v = m_uint8_fields[fieldName];
+  v.reserve(m_x.capacity());  // as the coordinates, so all grow together
+  v.resize(size(), 0);
   return true;
 }
 
@@ -481,7 +494,9 @@ bool CGenericPointsMap::registerField_uint32(const std::string& fieldName)
   {
     THROW_EXCEPTION_FMT("Field '%s' already exists.", fieldName.c_str());
   }
-  m_uint32_fields[fieldName].resize(size(), 0);
+  auto& v = m_uint32_fields[fieldName];
+  v.reserve(m_x.capacity());  // as the coordinates, so all grow together
+  v.resize(size(), 0);
   return true;
 }
 
@@ -888,6 +903,8 @@ void CGenericPointsMap::loadFromRangeScan(
 {
   mrpt::maps::detail::loadFromRangeImpl<CGenericPointsMap>::templ_loadFromRangeScan(
       *this, rangeScan, robotPose);
+  // Only X,Y,Z are filled in: give default values to the other fields of the new points.
+  resize(size());
 }
 
 void CGenericPointsMap::loadFromRangeScan(
@@ -896,17 +913,12 @@ void CGenericPointsMap::loadFromRangeScan(
 {
   mrpt::maps::detail::loadFromRangeImpl<CGenericPointsMap>::templ_loadFromRangeScan(
       *this, rangeScan, robotPose);
+  // Only X,Y,Z are filled in: give default values to the other fields of the new points.
+  resize(size());
 }
 
 // ====PLY files import & export virtual methods
-void CGenericPointsMap::PLY_import_set_vertex_count(size_t N)
-{
-  // Register R,G,B fields for PLY color
-  if (!hasPointField(POINT_FIELD_COLOR_Rf)) registerField_float(POINT_FIELD_COLOR_Rf);
-  if (!hasPointField(POINT_FIELD_COLOR_Gf)) registerField_float(POINT_FIELD_COLOR_Gf);
-  if (!hasPointField(POINT_FIELD_COLOR_Bf)) registerField_float(POINT_FIELD_COLOR_Bf);
-  this->setSize(N);
-}
+void CGenericPointsMap::PLY_import_set_vertex_count(size_t N) { this->setSize(N); }
 
 void CGenericPointsMap::PLY_import_set_vertex(
     size_t idx, const mrpt::math::TPoint3Df& pt, const TColorf* pt_color)
@@ -914,6 +926,17 @@ void CGenericPointsMap::PLY_import_set_vertex(
   this->setPointFast(idx, pt.x, pt.y, pt.z);
   if (pt_color)
   {
+    // Register the R,G,B fields only if the file has colors:
+    if (!hasColor_f())
+    {
+      for (const auto* f : {POINT_FIELD_COLOR_Rf, POINT_FIELD_COLOR_Gf, POINT_FIELD_COLOR_Bf})
+      {
+        if (!hasPointField(f))
+        {
+          registerField_float(f);
+        }
+      }
+    }
     this->setPointField_float(idx, POINT_FIELD_COLOR_Rf, pt_color->R);
     this->setPointField_float(idx, POINT_FIELD_COLOR_Gf, pt_color->G);
     this->setPointField_float(idx, POINT_FIELD_COLOR_Bf, pt_color->B);
@@ -934,5 +957,12 @@ void CGenericPointsMap::PLY_export_get_vertex(
     pt_color.R = this->getPointField_float(idx, POINT_FIELD_COLOR_Rf);
     pt_color.G = this->getPointField_float(idx, POINT_FIELD_COLOR_Gf);
     pt_color.B = this->getPointField_float(idx, POINT_FIELD_COLOR_Bf);
+  }
+  else if (this->hasColor_u8())
+  {
+    pt_has_color = true;
+    pt_color.R = mrpt::u8tof(this->getPointField_uint8(idx, POINT_FIELD_COLOR_Ru8));
+    pt_color.G = mrpt::u8tof(this->getPointField_uint8(idx, POINT_FIELD_COLOR_Gu8));
+    pt_color.B = mrpt::u8tof(this->getPointField_uint8(idx, POINT_FIELD_COLOR_Bu8));
   }
 }

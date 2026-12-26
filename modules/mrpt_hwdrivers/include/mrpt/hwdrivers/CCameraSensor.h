@@ -93,7 +93,7 @@ namespace mrpt::hwdrivers
  *   [supplied_section_name]
  *    # Select one of the grabber implementations -----------------------
  *    grabber_type       = opencv | dc1394 | bumblebee_dc1394 | ffmpeg | rawlog
- * | svs | kinect | flycap | flycap_stereo | image_dir | myntd
+ * | kinect | openni2 | flycap | flycap_stereo | image_dir | myntd
  *
  *    #  Options for any grabber_type ------------------------------------
  *    preview_decimation = 0     // N<=0 (or not present): No preview; N>0,
@@ -205,23 +205,8 @@ namespace mrpt::hwdrivers
  * is not present, all images found in the rawlog will be retrieved. Otherwise,
  * only those observations with a matching sensor label.
  *
- *    # Options for grabber_type= svs -------------------------------------
- *    svs_camera_index = 0
- *    svs_frame_width = 800
- *    svs_frame_height = 600
- *    svs_framerate = 25.0
- *    svs_NDisp = ...
- *    svs_Corrsize = ...
- *    svs_LR = ...
- *    svs_Thresh = ...
- *    svs_Unique = ...
- *    svs_Horopter = ...
- *    svs_SpeckleSize = ...
- *    svs_procesOnChip = false
- *    svs_calDisparity = true
- *
- *    # Options for grabber_type= XBox kinect
- * -------------------------------------
+ *    # Options for grabber_type= XBox kinect (openni2 also uses the
+ *    # kinect_grab_* options) -------------------------------------
  *    kinect_grab_intensity  = true            // whether to save the intensity
  * (RGB) channel
  *    kinect_grab_3d         = true            // whether to save the 3D points

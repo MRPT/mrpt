@@ -2,6 +2,12 @@
 Changelog for package mrpt_io
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* Compressed files: truncated or corrupted data throws an exception instead of looking like the end of the file; zstd reads continue across frames (`#1544 <https://github.com/MRPT/mrpt/issues/1544>`_)
+* Python: new CCompressedInputStream.getUncompressedPosition() (`#1544 <https://github.com/MRPT/mrpt/issues/1544>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

@@ -18,7 +18,7 @@
   AUTHOR: Jose Luis Blanco Claraco <joseluisblancoc@gmail.com>
 
   For instructions and more:
-   https://www.mrpt.org/list-of-mrpt-apps/application-pf-localization
+   https://docs.mrpt.org/reference/latest/page_app_pf-localization.html
   ---------------------------------------------------------------*/
 
 #include <mrpt/apps_gui/MonteCarloLocalization_App.h>

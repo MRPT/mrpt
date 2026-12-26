@@ -48,7 +48,7 @@ namespace mrpt::viz
  * and storing the desired pose with CVisualObject::setPose(). Pose axis
  * convention is +Z pointing forwards, +X right, +Y down.
  *
- *  \sa opengl::Scene
+ *  \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CCamera : public CVisualObject

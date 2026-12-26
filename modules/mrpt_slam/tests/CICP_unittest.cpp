@@ -13,6 +13,7 @@
 */
 
 #include <gtest/gtest.h>
+#include <mrpt/config/CConfigFileMemory.h>
 #include <mrpt/maps/CSimplePointsMap.h>
 #include <mrpt/obs/CObservation2DRangeScan.h>
 #include <mrpt/obs/stock_observations.h>
@@ -437,4 +438,74 @@ TEST_F(ICPTests, ICP3DRigidAndCovariance)
     EXPECT_LT(std::abs(err[i]), 4 * std::sqrt(g.cov(i, i)) + 1e-4) << "i=" << i;
   }
   EXPECT_LT(std::sqrt(g.cov(0, 0)), 0.05);
+}
+
+TEST(ICPOptions, SaveLoadRoundTrip)
+{
+  CICP::TConfigParams p;
+  p.ICP_algorithm = icpLevenbergMarquardt;
+  p.ICP_covariance_method = icpCovLinealMSE;
+  p.onlyUniqueRobust = true;
+  p.maxIterations = 77;
+  p.minAbsStep_trans = 2e-5;
+  p.minAbsStep_rot = 3e-5;
+  p.thresholdDist = 1.25;
+  p.thresholdAng = mrpt::DEG2RAD(2.5);
+  p.ALFA = 0.75;
+  p.smallestThresholdDist = 0.04;
+  p.covariance_varPoints = 0.03;
+  p.doRANSAC = true;
+  p.ransac_minSetSize = 4;
+  p.ransac_maxSetSize = 30;
+  p.ransac_nSimulations = 55;
+  p.ransac_mahalanobisDistanceThreshold = 4.5;
+  p.normalizationStd = 0.05;
+  p.ransac_fuseByCorrsMatch = false;
+  p.ransac_fuseMaxDiffXY = 0.02;
+  p.ransac_fuseMaxDiffPhi = mrpt::DEG2RAD(0.7);
+  p.kernel_rho = 0.11;
+  p.use_kernel = false;
+  p.Axy_aprox_derivatives = 0.06;
+  p.LM_initial_lambda = 2e-4;
+  p.skip_cov_calculation = true;
+  p.skip_quality_calculation = false;
+  p.corresponding_points_decimation = 3;
+
+  mrpt::config::CConfigFileMemory cfg;
+  p.saveToConfigFile(cfg, "ICP");
+
+  // Angles are stored in degrees, under the same keys the loader reads:
+  EXPECT_NEAR(cfg.read_double("ICP", "thresholdAng_DEG", 0), 2.5, 1e-9);
+  EXPECT_NEAR(cfg.read_double("ICP", "ransac_fuseMaxDiffPhi_DEG", 0), 0.7, 1e-9);
+
+  CICP::TConfigParams q;
+  q.loadFromConfigFile(cfg, "ICP");
+
+  EXPECT_EQ(q.ICP_algorithm, p.ICP_algorithm);
+  EXPECT_EQ(q.ICP_covariance_method, p.ICP_covariance_method);
+  EXPECT_EQ(q.onlyUniqueRobust, p.onlyUniqueRobust);
+  EXPECT_EQ(q.maxIterations, p.maxIterations);
+  EXPECT_NEAR(q.minAbsStep_trans, p.minAbsStep_trans, 1e-12);
+  EXPECT_NEAR(q.minAbsStep_rot, p.minAbsStep_rot, 1e-12);
+  EXPECT_NEAR(q.thresholdDist, p.thresholdDist, 1e-9);
+  EXPECT_NEAR(q.thresholdAng, p.thresholdAng, 1e-9);
+  EXPECT_NEAR(q.ALFA, p.ALFA, 1e-9);
+  EXPECT_NEAR(q.smallestThresholdDist, p.smallestThresholdDist, 1e-9);
+  EXPECT_NEAR(q.covariance_varPoints, p.covariance_varPoints, 1e-9);
+  EXPECT_EQ(q.doRANSAC, p.doRANSAC);
+  EXPECT_EQ(q.ransac_minSetSize, p.ransac_minSetSize);
+  EXPECT_EQ(q.ransac_maxSetSize, p.ransac_maxSetSize);
+  EXPECT_EQ(q.ransac_nSimulations, p.ransac_nSimulations);
+  EXPECT_NEAR(q.ransac_mahalanobisDistanceThreshold, p.ransac_mahalanobisDistanceThreshold, 1e-9);
+  EXPECT_NEAR(q.normalizationStd, p.normalizationStd, 1e-9);
+  EXPECT_EQ(q.ransac_fuseByCorrsMatch, p.ransac_fuseByCorrsMatch);
+  EXPECT_NEAR(q.ransac_fuseMaxDiffXY, p.ransac_fuseMaxDiffXY, 1e-9);
+  EXPECT_NEAR(q.ransac_fuseMaxDiffPhi, p.ransac_fuseMaxDiffPhi, 1e-9);
+  EXPECT_NEAR(q.kernel_rho, p.kernel_rho, 1e-9);
+  EXPECT_EQ(q.use_kernel, p.use_kernel);
+  EXPECT_NEAR(q.Axy_aprox_derivatives, p.Axy_aprox_derivatives, 1e-9);
+  EXPECT_NEAR(q.LM_initial_lambda, p.LM_initial_lambda, 1e-12);
+  EXPECT_EQ(q.skip_cov_calculation, p.skip_cov_calculation);
+  EXPECT_EQ(q.skip_quality_calculation, p.skip_quality_calculation);
+  EXPECT_EQ(q.corresponding_points_decimation, p.corresponding_points_decimation);
 }

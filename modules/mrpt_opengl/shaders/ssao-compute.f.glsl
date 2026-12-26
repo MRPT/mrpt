@@ -8,7 +8,7 @@ precision highp float;
 
 in mediump vec2 frag_UV;
 
-out float fragOcclusion;
+out vec4 fragOcclusion;  // Only red is stored. With alpha=1, blending has no effect
 
 uniform highp sampler2D gPosition;       // view-space position (RGBA32F, w=1 if valid)
 uniform highp sampler2D gNormal;         // view-space normal
@@ -41,7 +41,7 @@ void main()
     highp vec3 fragPos   = fragPosW.xyz;
 
     // If nothing was rendered here (background), no occlusion
-    if (fragPosW.w < 0.5) { fragOcclusion = 1.0; return; }
+    if (fragPosW.w < 0.5) { fragOcclusion = vec4(1.0); return; }
 
     // View-space normals point outward from surfaces (standard convention).
     // For front-facing geometry, the view-space normal points toward the camera (+Z).
@@ -87,6 +87,6 @@ void main()
     }
     occlusion = 1.0 - (occlusion / float(ssao_kernel_size));
 
-    fragOcclusion = clamp(occlusion, 0.0, 1.0);
+    fragOcclusion = vec4(vec3(clamp(occlusion, 0.0, 1.0)), 1.0);
 }
 )XXX"

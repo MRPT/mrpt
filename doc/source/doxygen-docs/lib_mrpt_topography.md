@@ -68,9 +68,9 @@ mrpt::topography::geodeticToUTM(pt, utm, zone, band);
 
 ## Examples
 
-- \ref topography_gps_coords_example: GPS coordinates into local ENU and
+- \ref topography_gps_coords_example "topography_gps_coords_example": GPS coordinates into local ENU and
   geocentric coordinates.
-- \ref topography_coordinate_conversion_example: conversions between
+- \ref topography_coordinate_conversion_example "topography_coordinate_conversion_example": conversions between
   geodetic, geocentric, ENU and UTM coordinates.
 - Python: [mrpt_topography_example.py](pymrpt_example_mrpt_topography_example.html).
 

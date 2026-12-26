@@ -32,8 +32,8 @@ struct TRangeImageFilterParams
    * \note Default value:true */
   bool rangeCheckBetween{true};
   /** (Default: nullptr) If provided, each data range will be tested to be
-   * greater-than (rangeMask_min) or less-than (rangeMask_max) each element in
-   * these matrices
+   * greater than or equal to (rangeMask_min) or less than or equal to
+   * (rangeMask_max) each element in these matrices
    * for each direction (row,col). Values of 0.0f mean no filtering at those
    * directions.
    * If both `rangeMask_min` and `rangeMask_max` are provided, the joint

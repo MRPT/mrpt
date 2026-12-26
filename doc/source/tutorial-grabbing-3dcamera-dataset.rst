@@ -1,4 +1,4 @@
-.. tutorial-grabbing-3dcamera-dataset
+.. _tutorial-grabbing-3dcamera-dataset:
 
 ===================================================================
 Grabbing your own RGBD camera datasets
@@ -9,19 +9,29 @@ Grabbing your own RGBD camera datasets
 Preparation
 ----------------
 
-You will need MRPT compiled with support for Kinect, OpenNI2, or the driver of your specific camera.
-Either download a Windows precompiled version, install the mrpt-apps Ubuntu package or compile MRPT from sources.
+You will need MRPT built with support for your camera: libfreenect for the
+Kinect v1 (``CKinect``; enabled by default in GNU/Linux if libusb-1.0 is
+found, using the system libfreenect or an embedded copy), or OpenNI2
+(``COpenNI2Sensor``) for most other RGB-D cameras. See :ref:`downloadmrpt` and
+:ref:`supported-sensors`.
 
 Make sure the camera is properly working by running one of the tests, for example:
 
   - Example: `hwdrivers_openni2_driver_demo <page_hwdrivers_openni2_driver_demo.html>`_
 
-Under GNU/Linux you may need root privileges (executing as `sudo`) to access the camera.
-To avoid that, install `51-kinect.rules` into `/etc/udev/rules.d/`.
+Under GNU/Linux you may need root privileges (executing as ``sudo``) to access
+a Kinect v1. To avoid that, copy ``scripts/51-kinect.rules`` from the MRPT
+sources into ``/etc/udev/rules.d/``.
 
 Calibrate your camera with any standard tool (e.g. the ROS ``camera_calibration``
-package), and put the resulting intrinsic parameters in the sensor section of the
-``rawlog-grabber`` configuration file.
+package). For ``CKinect`` and ``COpenNI2Sensor``, put the intrinsic parameters
+of the depth and RGB cameras in the ``[<SECTION>_LEFT]`` and
+``[<SECTION>_RIGHT]`` sections of the ``rawlog-grabber`` configuration file,
+and the pose of the RGB camera with respect to the depth camera in
+``[<SECTION>_LEFT2RIGHT_POSE]``, where ``<SECTION>`` is the name of the sensor
+section. Add ``distortion_model = plumb_bob`` to the camera sections:
+otherwise, their ``dist`` coefficients are ignored. The meaning of each
+parameter is explained in :ref:`tutorial-rgbd-point-clouds`.
 
 Make sure you have enough free space in some disk partition with bandwidth enough.
 Prefer native filesystems, that is, e.g. do NOT grab into an NTFS partition from a GNU/Linux OS.
@@ -30,23 +40,33 @@ Make sure you have installed or compiled the programs:
 
   - `rawlog-grabber <page_app_rawlog-grabber.html>`_,
   - `rawlog-edit <page_app_rawlog-edit.html>`_, and
-  - `RawLogViewer <app_RawLogViewer.html>`_.
+  - :ref:`app_RawLogViewer`.
 
 Grabbing
 -------------
 
-Prepare a configuration file for `rawlog-grabber <page_app_rawlog-grabber.html>`_. Start from this template:
-`modules/mrpt_data/config_files/rawlog-grabber/kinect.ini <https://github.com/MRPT/mrpt/blob/develop/modules/mrpt_data/config_files/rawlog-grabber/kinect.ini>`_.
+Prepare a configuration file for `rawlog-grabber <page_app_rawlog-grabber.html>`_.
+Start from one of these templates in ``modules/mrpt_data/config_files/rawlog-grabber/``:
+`kinect.ini <https://github.com/MRPT/mrpt/blob/develop/modules/mrpt_data/config_files/rawlog-grabber/kinect.ini>`_
+or
+`openNI2.ini <https://github.com/MRPT/mrpt/blob/develop/modules/mrpt_data/config_files/rawlog-grabber/openNI2.ini>`_.
+Check the calibration sections of the template against your own calibration:
+the ``resolution`` of each camera must match the size of its images.
 
-Notice that with the default configuration, all data and images will be embedded into one big binary file.
-This is done to reduce the OS overhead of creating dozens of small files per second,
-allocate them in the partition tables, etc.
+Notice that RGB-D camera drivers embed all data and images into one big binary
+file. This is done to reduce the OS overhead of creating dozens of small files
+per second, allocate them in the partition tables, etc. For the same reason,
+keep ``rawlog_GZ_compress_level = 0`` in the ``[global]`` section, as in the
+templates: compressing the data in real time would become a bottleneck.
 
-Typically you should disable the option grab_3D_points to reduce the computational load.
-To regenerate 3D point clouds, use `rawlog-edit <page_app_rawlog-edit.html>`_ or the corresponding
-`C++ APIs <generating_3d_point_clouds_from_rgb_d_observations.html>`_.
+Typically you should disable the option ``grab_3D_points`` to reduce the
+computational load. To regenerate 3D point clouds, use
+``rawlog-edit --generate-3d-pointclouds`` or the C++ APIs explained in
+:ref:`tutorial-rgbd-point-clouds`.
 
-Modify the parameter grab_decimation according to the processing power/bandwidth available in your recording computer. Under ideal conditions, grab_decimation=1 will record all frames.
+Modify the parameter ``grab_decimation`` according to the processing
+power/bandwidth available in your recording computer. Under ideal conditions,
+``grab_decimation = 1`` will record all frames.
 
 By the way: You could also simultaneously grab any other set of sensors by adding new sections to the configuration file. See the examples.
 
@@ -57,14 +77,15 @@ Execute rawlog-grabber to actually record your dataset, invoking it with your co
    rawlog-grabber <YOUR_CONFIG_FILE>
 
 
-Press ESC to end the recording. A single big `.rawlog <rawlog_format.html>`_
-file should have been generated with your dataset.
+Press any key in the console to end the recording. A single big
+:ref:`.rawlog <rawlog_format>` file should have been generated with your
+dataset.
 
 Post-processing
 ---------------------
 
 It is normally preferred to strip the rawlog so RGB & depth images are stored
-in a separate directory (“externalize the rawlog“). In this way, the .rawlog file
+in a separate directory ("externalize the rawlog"). In this way, the .rawlog file
 can be entirely and very quickly loaded into your programs or in RawLogViewer without
 needing GBs of RAM, you can inspect the images with any other standard tool, etc.
 
@@ -76,10 +97,12 @@ To do so, execute this command:
 
 
 Note: MRPT programs expect the external directory with the RGB & depth files to
-be named like: `${RAWLOG_FILENAME}_Images`. This will be normally observed when
-using MRPT tools, but take it into account when modifying the file names manually.
+be named like the rawlog file, without its extension, plus ``_Images`` (e.g.
+``OUTPUT_Images`` for ``OUTPUT.rawlog``). This will be normally observed when
+using MRPT tools, but take it into account when modifying the file names
+manually.
 
-Inspect your dataset with `RawLogViewer <app_RawLogViewer.html>`_
+Inspect your dataset with :ref:`app_RawLogViewer`
 (see the video below) or load it from your program to start with the real work!
 
 .. raw:: html

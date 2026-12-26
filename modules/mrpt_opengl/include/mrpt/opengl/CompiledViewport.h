@@ -312,7 +312,9 @@ class CompiledViewport
   /** Last rendering statistics */
   const ViewportRenderStats& lastRenderStats() const { return m_lastStats; }
 
-  /** Flip vertically at projection level (useful for FBO rendering) */
+  /** Draws everything upside down: the 3D scene, but also the position of this
+   * viewport, its border, text messages, and image view. Useful for offscreen
+   * rendering, since images are stored from top to bottom. */
   void flipVerticalProjection(bool flipEnabled)
   {
     if (flipEnabled != m_flipYProjection)
@@ -322,8 +324,13 @@ class CompiledViewport
     }
   }
 
-  /** Flip vertically at projection level (useful for FBO rendering) */
+  /** \overload */
   [[nodiscard]] bool flipVerticalProjection() const { return m_flipYProjection; }
+
+  /** Set to true to render into an image that holds linear light (e.g. a
+   * floating point one) instead of sRGB colors, so the background color, given
+   * as sRGB, is converted. */
+  void linearColorTarget(bool isLinear) { m_linearColorTarget = isLinear; }
 
   /** @} */
 
@@ -384,6 +391,7 @@ class CompiledViewport
 
   /**  Flip vertically at projection level */
   bool m_flipYProjection = false;
+  bool m_linearColorTarget = false;
 
   /** @} */
 
@@ -490,6 +498,24 @@ class CompiledViewport
 
   /** @} */
 
+  /** @name Precomputed light
+   * @{ */
+
+  /** The volume already in the textures below. Kept to detect changes. */
+  mrpt::viz::CIrradianceVolume::ConstPtr m_uploadedIrradiance;
+
+  /** GL_TEXTURE_3D with the light of each color channel (RGBA16F), and the free
+   * distances and flags of the probes (R32UI) */
+  std::array<unsigned int, 4> m_irradianceTex = {0, 0, 0, 0};
+
+  /** Creates or releases the textures, if the volume in m_lightParams changed */
+  void updateIrradianceTextures();
+
+  /** Sets all the uniforms and textures of precomputed light in a lit shader */
+  void setupIrradiance(Program& shader);
+
+  /** @} */
+
   /** @name SSAO
    * @{ */
 
@@ -591,6 +617,9 @@ class CompiledViewport
 
   /** Renders in image view mode */
   void renderImageView(ShaderProgramManager& shaderManager);
+
+  /** Projection for overlays in pixels: (0,0) is the bottom-left corner */
+  [[nodiscard]] mrpt::math::CMatrixFloat44 pixelProjectionMatrix() const;
 
   /** Renders viewport border */
   void renderBorder(ShaderProgramManager& shaderManager);

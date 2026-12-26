@@ -23,6 +23,7 @@ from mrpt.poses._bindings import CPoseRandomSampler as CPoseRandomSampler
 from mrpt.poses._bindings import SE_average2 as SE_average2
 from mrpt.poses._bindings import SE_average3 as SE_average3
 from mrpt.poses._bindings import TInterpolatorMethod as TInterpolatorMethod
+import numpy as np
 from . import _bindings
 __all__: list = ['CPose2D', 'CPose3D', 'CPose3DQuat', 'CPoint2D', 'CPoint3D', 'CPosePDF', 'CPose3DPDF', 'CPose3DPDFGaussian', 'CPose3DPDFGaussianInf', 'CPosePDFGaussian', 'CPosePDFGaussianInf', 'CPosePDFParticles', 'CPose3DPDFParticles', 'CPosePDFSOG', 'TInterpolatorMethod', 'imSpline', 'imLinear2Neig', 'imLinear4Neig', 'imSSLLLL', 'imSSLSLL', 'imLinearSlerp', 'imSplineSlerp', 'CPose2DInterpolator', 'CPose3DInterpolator', 'CPoseRandomSampler', 'SE_average2', 'SE_average3']
 imLinear2Neig: _bindings.TInterpolatorMethod

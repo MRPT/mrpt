@@ -54,6 +54,11 @@ class Generator_MT19937
 
   void seed(uint32_t seed);
 
+  /** Seeds the generator from a key of any length (the reference MT19937
+   * `init_by_array()`), so that the whole state can depend on more than 32
+   * bits. */
+  void seed(const uint32_t* key, size_t keyLength);
+
  private:
   uint32_t m_MT[624] = {};
   uint32_t m_index{0};
@@ -99,6 +104,10 @@ class CRandomGenerator
   void randomize(uint32_t seed);
   /** Randomize the generators, based on std::random_device */
   void randomize();
+  /** Initialize the PRNG from a key of any length (e.g. 8 words for 256
+   * bits). Unlike randomize(uint32_t), the sequence cannot be found by trying
+   * every 32-bit seed. The key must not be empty. */
+  void randomize(const std::vector<uint32_t>& key);
 
   /** @} */
 

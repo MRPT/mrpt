@@ -194,3 +194,30 @@ TEST(LightGeomData, PoseEqualityTakesCyclesIntoAccount)
   EXPECT_TRUE(TPose3D(0, 0, 0, -2 * M_PI, 0, 0) == TPose3D(0, 0, 0, 0, 0, 0));
   EXPECT_TRUE(TPose3D(0, 0, 0, 0, 0, -2 * M_PI) == TPose3D(0, 0, 0, 0, 0, 0));
 }
+
+TEST(LightGeomData, TPose2DUnaryMinusIsInverse)
+{
+  const TPose2D p(1.0, -2.0, 0.7);
+  const auto inv = -p;
+  static_assert(std::is_same_v<std::decay_t<decltype(inv)>, TPose2D>);
+
+  // Same meaning as TPose3D's unary minus (the SE(3) inverse):
+  const TPose3D inv3 = -TPose3D(p);
+  EXPECT_NEAR(inv.x, inv3.x, 1e-12);
+  EXPECT_NEAR(inv.y, inv3.y, 1e-12);
+  EXPECT_NEAR(inv.phi, inv3.yaw, 1e-12);
+
+  // p (+) p^-1 = identity:
+  const TPose2D id1 = p + inv;
+  const TPose2D id2 = inv + p;
+  for (const auto& id : {id1, id2})
+  {
+    EXPECT_NEAR(id.x, 0.0, 1e-12);
+    EXPECT_NEAR(id.y, 0.0, 1e-12);
+    EXPECT_NEAR(id.phi, 0.0, 1e-12);
+  }
+
+  // phi is kept in [-pi,pi]:
+  const TPose2D q = -TPose2D(0, 0, -M_PI + 1e-3);
+  EXPECT_NEAR(q.phi, M_PI - 1e-3, 1e-12);
+}

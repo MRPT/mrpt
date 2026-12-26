@@ -2,6 +2,22 @@
 Changelog for package mrpt_maps
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* CPointsMap::insertAnotherMap() is much faster (copies whole runs of points), and CGenericPointsMap fields keep the capacity of the coordinates (`#1559 <https://github.com/MRPT/mrpt/issues/1559>`_, `#1560 <https://github.com/MRPT/mrpt/issues/1560>`_, `#1564 <https://github.com/MRPT/mrpt/issues/1564>`_)
+* CPointsMap::boundingBox() can be called from several threads at once, and the box of an empty map is not cached (ABI change) (`#1561 <https://github.com/MRPT/mrpt/issues/1561>`_, `#1565 <https://github.com/MRPT/mrpt/issues/1565>`_)
+* Point maps: points with NaN or infinite coordinates are left out of the k-d trees, so searches never return them (`#1565 <https://github.com/MRPT/mrpt/issues/1565>`_, `#1566 <https://github.com/MRPT/mrpt/issues/1566>`_)
+* CPointCloudFilterByDistance: former clouds without valid points are accepted (`#1566 <https://github.com/MRPT/mrpt/issues/1566>`_)
+* CVoxelMap, CVoxelMapRGB: safe to read from several threads; fix updates lost after a query, a crash after clear(), and an outdated point cloud after removing far voxels (ABI change) (`#1562 <https://github.com/MRPT/mrpt/issues/1562>`_, `#1564 <https://github.com/MRPT/mrpt/issues/1564>`_)
+* COccupancyGridMap3D: maxDistanceInsertion (default: 15 m), maxValidRange and endIsOccupied are now honored, more options are read from config files; new serialization version, which older MRPT versions cannot read (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* COccupancyGridMap2D: fix insertion of sonar readings and the likelihood cache after updateCell(); observations that cannot be used have a neutral likelihood (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* CGenericPointsMap: fix the size of fields after inserting observations, and the colors in PLY files (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* CVoxelMap, CVoxelMapRGB: fix missing colors and ray tracing for 3D scans (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* Fix CPointsMap::loadPCDFile(), which loaded nothing, and build errors of the PCL adapters (`#1541 <https://github.com/MRPT/mrpt/issues/1541>`_, `#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* Fix build error with clang >= 21 in the embedded Bonxai header
+* package.xml: declare all the MRPT packages used directly (`#1554 <https://github.com/MRPT/mrpt/issues/1554>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 * Grid maps: reject streams whose cell count disagrees with the dimensions (`#1534 <https://github.com/MRPT/mrpt/issues/1534>`_)

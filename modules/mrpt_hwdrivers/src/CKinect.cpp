@@ -105,7 +105,7 @@ CKinect::CKinect() :
 
   // ----- Depth -----
   m_cameraParamsDepth.ncols = 640;
-  m_cameraParamsDepth.nrows = 488;
+  m_cameraParamsDepth.nrows = 480;
 
   m_cameraParamsDepth.cx(339.30781);
   m_cameraParamsDepth.cy(242.7391);

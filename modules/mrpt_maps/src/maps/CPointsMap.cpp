@@ -41,7 +41,9 @@
 #include <mrpt/viz/CSetOfObjects.h>
 
 #include <Eigen/Dense>
+#include <algorithm>
 #include <array>
+#include <cmath>
 #include <fstream>
 #include <sstream>
 
@@ -880,88 +882,94 @@ mrpt::math::TBoundingBoxf CPointsMap::boundingBox() const
 {
   MRPT_START
 
+  // Not cached: points may be added to an empty map without calling mark_as_modified()
+  if (m_x.empty())
+  {
+    return mrpt::math::TBoundingBoxf({0, 0, 0}, {0, 0, 0});
+  }
+
+  if (m_boundingBoxIsUpdated.load(std::memory_order_acquire))
+  {
+    return m_boundingBox;
+  }
+
+  // The first reader computes the box while the others wait for it:
+  const std::lock_guard<std::mutex> lck(m_boundingBoxMtx);
+
   const size_t nPoints = m_x.size();
 
-  if (!m_boundingBoxIsUpdated)
+  if (!m_boundingBoxIsUpdated.load(std::memory_order_relaxed))
   {
-    if (!nPoints)
-    {
-      m_boundingBox.min = {0, 0, 0};
-      m_boundingBox.max = {0, 0, 0};
-    }
-    else
-    {
 #if MRPT_HAS_SSE2
-      // Vectorized version: ~ 9x times faster
+    // Vectorized version: ~ 9x times faster
 
-      // Number of 4-floats:
-      size_t nPackets = nPoints / 4;
+    // Number of 4-floats:
+    size_t nPackets = nPoints / 4;
 
-      // For the bounding box:
-      __m128 x_mins = _mm_set1_ps(std::numeric_limits<float>::max());
-      __m128 x_maxs = _mm_set1_ps(std::numeric_limits<float>::lowest());
-      __m128 y_mins = x_mins, y_maxs = x_maxs;
-      __m128 z_mins = x_mins, z_maxs = x_maxs;
+    // For the bounding box:
+    __m128 x_mins = _mm_set1_ps(std::numeric_limits<float>::max());
+    __m128 x_maxs = _mm_set1_ps(std::numeric_limits<float>::lowest());
+    __m128 y_mins = x_mins, y_maxs = x_maxs;
+    __m128 z_mins = x_mins, z_maxs = x_maxs;
 
-      const float* ptr_in_x = &m_x[0];
-      const float* ptr_in_y = &m_y[0];
-      const float* ptr_in_z = &m_z[0];
+    const float* ptr_in_x = &m_x[0];
+    const float* ptr_in_y = &m_y[0];
+    const float* ptr_in_z = &m_z[0];
 
-      for (; nPackets; nPackets--, ptr_in_x += 4, ptr_in_y += 4, ptr_in_z += 4)
-      {
-        const __m128 xs = _mm_loadu_ps(ptr_in_x);  // *Unaligned* load
-        x_mins = _mm_min_ps(x_mins, xs);
-        x_maxs = _mm_max_ps(x_maxs, xs);
+    for (; nPackets; nPackets--, ptr_in_x += 4, ptr_in_y += 4, ptr_in_z += 4)
+    {
+      const __m128 xs = _mm_loadu_ps(ptr_in_x);  // *Unaligned* load
+      x_mins = _mm_min_ps(x_mins, xs);
+      x_maxs = _mm_max_ps(x_maxs, xs);
 
-        const __m128 ys = _mm_loadu_ps(ptr_in_y);
-        y_mins = _mm_min_ps(y_mins, ys);
-        y_maxs = _mm_max_ps(y_maxs, ys);
+      const __m128 ys = _mm_loadu_ps(ptr_in_y);
+      y_mins = _mm_min_ps(y_mins, ys);
+      y_maxs = _mm_max_ps(y_maxs, ys);
 
-        const __m128 zs = _mm_loadu_ps(ptr_in_z);
-        z_mins = _mm_min_ps(z_mins, zs);
-        z_maxs = _mm_max_ps(z_maxs, zs);
-      }
-
-      // Recover the min/max:
-      alignas(MRPT_MAX_STATIC_ALIGN_BYTES) float temp_nums[4];
-
-      _mm_store_ps(temp_nums, x_mins);
-      m_boundingBox.min.x = min(min(temp_nums[0], temp_nums[1]), min(temp_nums[2], temp_nums[3]));
-      _mm_store_ps(temp_nums, y_mins);
-      m_boundingBox.min.y = min(min(temp_nums[0], temp_nums[1]), min(temp_nums[2], temp_nums[3]));
-      _mm_store_ps(temp_nums, z_mins);
-      m_boundingBox.min.z = min(min(temp_nums[0], temp_nums[1]), min(temp_nums[2], temp_nums[3]));
-      _mm_store_ps(temp_nums, x_maxs);
-      m_boundingBox.max.x = max(max(temp_nums[0], temp_nums[1]), max(temp_nums[2], temp_nums[3]));
-      _mm_store_ps(temp_nums, y_maxs);
-      m_boundingBox.max.y = max(max(temp_nums[0], temp_nums[1]), max(temp_nums[2], temp_nums[3]));
-      _mm_store_ps(temp_nums, z_maxs);
-      m_boundingBox.max.z = max(max(temp_nums[0], temp_nums[1]), max(temp_nums[2], temp_nums[3]));
-
-      // extra
-      for (size_t k = 0; k < nPoints % 4; k++)
-        m_boundingBox.updateWithPoint({ptr_in_x[k], ptr_in_y[k], ptr_in_z[k]});
-#else
-      // Non vectorized version:
-      m_boundingBox.min.x = m_boundingBox.min.y = m_boundingBox.min.z =
-          (std::numeric_limits<float>::max)();
-
-      m_boundingBox.max.x = m_boundingBox.max.y = m_boundingBox.max.z =
-          -(std::numeric_limits<float>::max)();
-
-      for (auto xi = m_x.begin(), yi = m_y.begin(), zi = m_z.begin(); xi != m_x.end();
-           xi++, yi++, zi++)
-      {
-        m_boundingBox.min.x = min(m_boundingBox.min.x, *xi);
-        m_boundingBox.max.x = max(m_boundingBox.max.x, *xi);
-        m_boundingBox.min.y = min(m_boundingBox.min.y, *yi);
-        m_boundingBox.max.y = max(m_boundingBox.max.y, *yi);
-        m_boundingBox.min.z = min(m_boundingBox.min.z, *zi);
-        m_boundingBox.max.z = max(m_boundingBox.max.z, *zi);
-      }
-#endif
+      const __m128 zs = _mm_loadu_ps(ptr_in_z);
+      z_mins = _mm_min_ps(z_mins, zs);
+      z_maxs = _mm_max_ps(z_maxs, zs);
     }
-    m_boundingBoxIsUpdated = true;
+
+    // Recover the min/max:
+    alignas(MRPT_MAX_STATIC_ALIGN_BYTES) float temp_nums[4];
+
+    _mm_store_ps(temp_nums, x_mins);
+    m_boundingBox.min.x = min(min(temp_nums[0], temp_nums[1]), min(temp_nums[2], temp_nums[3]));
+    _mm_store_ps(temp_nums, y_mins);
+    m_boundingBox.min.y = min(min(temp_nums[0], temp_nums[1]), min(temp_nums[2], temp_nums[3]));
+    _mm_store_ps(temp_nums, z_mins);
+    m_boundingBox.min.z = min(min(temp_nums[0], temp_nums[1]), min(temp_nums[2], temp_nums[3]));
+    _mm_store_ps(temp_nums, x_maxs);
+    m_boundingBox.max.x = max(max(temp_nums[0], temp_nums[1]), max(temp_nums[2], temp_nums[3]));
+    _mm_store_ps(temp_nums, y_maxs);
+    m_boundingBox.max.y = max(max(temp_nums[0], temp_nums[1]), max(temp_nums[2], temp_nums[3]));
+    _mm_store_ps(temp_nums, z_maxs);
+    m_boundingBox.max.z = max(max(temp_nums[0], temp_nums[1]), max(temp_nums[2], temp_nums[3]));
+
+    // extra
+    for (size_t k = 0; k < nPoints % 4; k++)
+      m_boundingBox.updateWithPoint({ptr_in_x[k], ptr_in_y[k], ptr_in_z[k]});
+#else
+    // Non vectorized version:
+    m_boundingBox.min.x = m_boundingBox.min.y = m_boundingBox.min.z =
+        (std::numeric_limits<float>::max)();
+
+    m_boundingBox.max.x = m_boundingBox.max.y = m_boundingBox.max.z =
+        -(std::numeric_limits<float>::max)();
+
+    for (auto xi = m_x.begin(), yi = m_y.begin(), zi = m_z.begin(); xi != m_x.end();
+         xi++, yi++, zi++)
+    {
+      m_boundingBox.min.x = min(m_boundingBox.min.x, *xi);
+      m_boundingBox.max.x = max(m_boundingBox.max.x, *xi);
+      m_boundingBox.min.y = min(m_boundingBox.min.y, *yi);
+      m_boundingBox.max.y = max(m_boundingBox.max.y, *yi);
+      m_boundingBox.min.z = min(m_boundingBox.min.z, *zi);
+      m_boundingBox.max.z = max(m_boundingBox.max.z, *zi);
+    }
+#endif
+    m_boundingBoxIsUpdated.store(true, std::memory_order_release);
   }
 
   return m_boundingBox;
@@ -1551,6 +1559,50 @@ void CPointsMap::PLY_export_get_vertex(
   pt.z = m_z[idx];
 }
 
+namespace
+{
+/** Appends the elements of `src` in the given runs [first, last) to `dst`, or zeros if there is no
+ * `src`. Both may be the same buffer.
+ * \param count The number of elements in all the runs */
+template <typename VECTOR>
+void appendRuns(
+    VECTOR& dst,
+    const VECTOR* src,
+    const std::vector<std::pair<size_t, size_t>>& runs,
+    size_t count)
+{
+  const size_t n = dst.size();
+  dst.resize(n + count, 0);
+  if (src)
+  {
+    const auto* in = src->data();
+    auto* out = dst.data() + n;
+    for (const auto& [first, last] : runs)
+    {
+      out = std::copy(in + first, in + last, out);
+    }
+  }
+}
+
+/** Appends the elements of `src` with the given indices to `dst`, or zeros if there is no `src`.
+ * Both may be the same buffer. */
+template <typename VECTOR>
+void appendSelected(VECTOR& dst, const VECTOR* src, const std::vector<size_t>& indices)
+{
+  const size_t n = dst.size();
+  dst.resize(n + indices.size(), 0);
+  if (src)
+  {
+    const auto* in = src->data();
+    auto* out = dst.data() + n;
+    for (const size_t i : indices)
+    {
+      *out++ = in[i];
+    }
+  }
+}
+}  // namespace
+
 /*---------------------------------------------------------------
           insertAnotherMap
  ---------------------------------------------------------------*/
@@ -1597,47 +1649,115 @@ void CPointsMap::insertAnotherMap(
   }
   const auto R = otherPose.getRotationMatrix();
 
-  mrpt::math::TPoint3Df pt;
-  for (size_t srcIdx = 0; srcIdx < N_other; srcIdx++)
-  {
-    // Load the next point:
-    otherMap->getPointFast(srcIdx, pt.x, pt.y, pt.z);
+  // Points with NaN coordinates are skipped and, optionally, those at the origin:
+  const auto& xs = *ctx.xs_src;
+  const auto& ys = *ctx.ys_src;
+  const auto& zs = *ctx.zs_src;
+  const auto isSkipped = [&](size_t i) {
+    return std::isnan(xs[i]) || (filterOutPointsAtZero && xs[i] == 0 && ys[i] == 0 && zs[i] == 0);
+  };
 
-    if (filterOutPointsAtZero && pt.x == 0 && pt.y == 0 && pt.z == 0)
+  // Calls the given function for each buffer of this map and its source, null if there is none:
+  const auto forEachBuffer = [&](const auto& func)
+  {
+    func(m_x, &xs);
+    func(m_y, &ys);
+    func(m_z, &zs);
+    const auto forEachField = [&](const auto& fields)
     {
-      continue;  // Skip
+      for (const auto& f : fields)
+      {
+        func(*f.dst_buf, f.src_buf);
+      }
+    };
+    forEachField(ctx.float_fields);
+    forEachField(ctx.double_fields);
+    forEachField(ctx.uint16_fields);
+    forEachField(ctx.uint8_fields);
+    forEachField(ctx.uint32_fields);
+  };
+
+  // In blocks that fit in the cache:
+  constexpr size_t blockLength = 2048;
+  std::vector<std::pair<size_t, size_t>> runs;
+  std::vector<size_t> indices;
+  for (size_t blockStart = 0; blockStart < N_other; blockStart += blockLength)
+  {
+    const size_t blockEnd = std::min(N_other, blockStart + blockLength);
+
+    // The runs [first, last) of points that are not skipped:
+    runs.clear();
+    size_t numValid = 0;
+    for (size_t i = blockStart; i < blockEnd; i++)
+    {
+      if (isSkipped(i))
+      {
+        continue;
+      }
+      const size_t first = i;
+      while (i < blockEnd && !isSkipped(i))
+      {
+        i++;
+      }
+      runs.emplace_back(first, i);
+      numValid += i - first;
     }
-    // filter NANs:
-    if (pt.x != pt.x)  // NOLINT(misc-redundant-expression)
+
+    // Copying each run at once only pays off if they are long enough. In any case, all the points
+    // of the block are copied for one buffer before going to the next one:
+    constexpr size_t minMeanRunLength = 8;
+    if (numValid >= minMeanRunLength * runs.size())
+    {
+      forEachBuffer([&](auto& dst, const auto* src) { appendRuns(dst, src, runs, numValid); });
+      continue;
+    }
+    indices.clear();
+    for (const auto& run : runs)
+    {
+      for (size_t i = run.first; i < run.second; i++)
+      {
+        indices.push_back(i);
+      }
+    }
+    forEachBuffer([&indices](auto& dst, const auto* src) { appendSelected(dst, src, indices); });
+  }
+  mark_as_modified();
+
+  if (identity_tf)
+  {
+    return;
+  }
+
+  // Overwrite the coordinates of the new points:
+  const auto N_now = size();
+  const auto t = otherPose.translation();
+  for (size_t i = N_this; i < N_now; i++)
+  {
+    const double lx = m_x[i];
+    const double ly = m_y[i];
+    const double lz = m_z[i];
+    m_x[i] = static_cast<float>(R(0, 0) * lx + R(0, 1) * ly + R(0, 2) * lz + t.x);
+    m_y[i] = static_cast<float>(R(1, 0) * lx + R(1, 1) * ly + R(1, 2) * lz + t.y);
+    m_z[i] = static_cast<float>(R(2, 0) * lx + R(2, 1) * ly + R(2, 2) * lz + t.z);
+  }
+  // Rotation only:
+  for (const auto& f : dirFields)
+  {
+    if (!f[0] || f[0]->size() != N_now || f[1]->size() != N_now || f[2]->size() != N_now)
     {
       continue;
     }
-
-    // Add to this map:
-    this->insertPointFrom(srcIdx, ctx);
-
-    // and overwrite the XYZ, if needed:
-    if (!identity_tf)
+    for (size_t i = N_this; i < N_now; i++)
     {
-      // Translation:
-      std::tie(m_x.back(), m_y.back(), m_z.back()) =
-          otherPose.composePoint(pt).cast<float>().as_tuple();
-
-      // Rotation only:
-      for (const auto& f : dirFields)
-      {
-        if (!f[0] || f[0]->size() != m_x.size() || f[1]->size() != m_x.size() ||
-            f[2]->size() != m_x.size())
-        {
-          continue;
-        }
-        const double dx = f[0]->back();
-        const double dy = f[1]->back();
-        const double dz = f[2]->back();
-        f[0]->back() = static_cast<float>(R(0, 0) * dx + R(0, 1) * dy + R(0, 2) * dz);
-        f[1]->back() = static_cast<float>(R(1, 0) * dx + R(1, 1) * dy + R(1, 2) * dz);
-        f[2]->back() = static_cast<float>(R(2, 0) * dx + R(2, 1) * dy + R(2, 2) * dz);
-      }
+      float& x = (*f[0])[i];
+      float& y = (*f[1])[i];
+      float& z = (*f[2])[i];
+      const double dx = x;
+      const double dy = y;
+      const double dz = z;
+      x = static_cast<float>(R(0, 0) * dx + R(0, 1) * dy + R(0, 2) * dz);
+      y = static_cast<float>(R(1, 0) * dx + R(1, 1) * dy + R(1, 2) * dz);
+      z = static_cast<float>(R(2, 0) * dx + R(2, 1) * dy + R(2, 2) * dz);
     }
   }
 }
@@ -1818,6 +1938,8 @@ bool CPointsMap::internal_insertObservation(
         }
       }
     }
+    // Only X,Y,Z are filled in: give default values to the other fields of the new points.
+    resize(size());
     return true;
   }
   else if (IS_CLASS(obs, CObservationVelodyneScan))
@@ -1925,6 +2047,8 @@ bool CPointsMap::internal_insertObservation(
           this->insertPointFast(g.x, g.y, g.z);
         }
       }
+      // Only X,Y,Z are filled in: give default values to the other fields of the new points.
+      resize(size());
 
       mark_as_modified();
     }
@@ -2039,6 +2163,8 @@ void CPointsMap::fuseWith(
       if (notFusedPoints) (*notFusedPoints).push_back(false);
     }
   }
+  // Only X,Y,Z are filled in: give default values to the other fields of the new points.
+  resize(size());
 }
 
 void CPointsMap::loadFromVelodyneScan(

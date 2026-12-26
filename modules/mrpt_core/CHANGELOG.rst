@@ -2,6 +2,12 @@
 Changelog for package mrpt_core
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* New Clock_pybind11.h: mrpt::Clock timestamps are UTC datetime objects in Python (None if invalid); UNIX seconds are also accepted, and out of range values raise ValueError (`#1544 <https://github.com/MRPT/mrpt/issues/1544>`_)
+* CMake: remove the unused options MRPT_HAS_ASSERT and MRPT_HAS_STACKED_EXCEPTIONS (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

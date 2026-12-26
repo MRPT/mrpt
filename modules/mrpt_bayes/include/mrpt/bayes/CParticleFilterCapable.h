@@ -32,7 +32,7 @@ static constexpr double INVALID_LIKELIHOOD_VALUE = std::numeric_limits<double>::
  *
  * See the Particle Filter tutorial explaining how to use the particle
  * filter-related classes:
- * https://www.mrpt.org/tutorials/programming/statistics-and-bayes-filtering/particle_filters/
+ * https://docs.mrpt.org/reference/latest/tutorial-particle-filters.html
  * \sa CParticleFilter, CParticleFilterData
  * \ingroup mrpt_bayes_grp
  */
@@ -117,7 +117,7 @@ class CParticleFilterCapable
    *  The action and the observation are declared as "void*" for a greater
    *flexibility.
    *  For a more detailed information see the Particle Filter tutorial:
-   * https://www.mrpt.org/tutorials/programming/statistics-and-bayes-filtering/particle_filters/
+   * https://docs.mrpt.org/reference/latest/tutorial-particle-filters.html
    *  Custom supplied "partEvaluator" functions must take into account the
    *previous particle weight, i.e. multiplying the current observation
    *likelihood by the weights.
@@ -136,7 +136,7 @@ class CParticleFilterCapable
    *when resampling: to vary the number of m_particles in the filter.
    *   See prepareFastDrawSample for more information, or the Particle Filter
    *tutorial:
-   * https://www.mrpt.org/tutorials/programming/statistics-and-bayes-filtering/particle_filters/
+   * https://docs.mrpt.org/reference/latest/tutorial-particle-filters.html
    *
    * NOTES:
    *		- You MUST call "prepareFastDrawSample" ONCE before calling this

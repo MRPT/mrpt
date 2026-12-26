@@ -44,6 +44,7 @@ extensions = [
     'doxyrest',
     'cpplexer',
     'sphinx_design',
+    'sphinx_copybutton',
     'sphinxcontrib.bibtex',
     'm2r2',  # provides: mdinclude
     'autoapi.extension',
@@ -120,6 +121,11 @@ pygments_style = None
 #
 # html_theme = 'alabaster'
 html_theme = "sphinx_rtd_theme"
+
+# "Copy" button in code blocks. Shell and Python prompts are not copied.
+copybutton_prompt_text = r"\$ |>>> |\.\.\. "
+copybutton_prompt_is_regexp = True
+copybutton_only_copy_prompt_lines = False
 
 # This ensures search engines will prefer similar pages starting with:
 html_baseurl = "https://docs.mrpt.org/reference/latest/"

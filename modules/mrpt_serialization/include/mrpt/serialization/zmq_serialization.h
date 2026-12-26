@@ -14,217 +14,169 @@
 #pragma once
 
 #include <mrpt/io/CMemoryStream.h>
+#include <mrpt/serialization/CArchive.h>
 #include <mrpt/serialization/CSerializable.h>
+#include <zmq.h>
 
-#include <cmath>  // ceil()
+#include <algorithm>
+#include <cstddef>
+#include <stdexcept>
+#include <string>
 
-namespace mrpt
-{
-namespace serialization
+namespace mrpt::serialization
 {
 // clang-format off
-/** \addtogroup mrpt_serialization_zmq Serialization functions for ZMQ (v3 or above) (in #include <mrpt/serialization/serialization_zmq.h>)
+/** \addtogroup mrpt_serialization_zmq Serialization functions for ZMQ (in #include <mrpt/serialization/zmq_serialization.h>)
  * \ingroup  mrpt_serialization_grp
+ *
+ * Header-only functions to send and receive MRPT objects through ZeroMQ
+ * sockets. They work even if MRPT was built without ZMQ, but user code
+ * including this header must find libzmq (v3 or above) and link against it
+ * and against `mrpt::mrpt_io`.
+ *
+ * The socket can be a `void*` from the libzmq C API, or anything convertible
+ * to it (e.g. cppzmq's `zmq::socket_t`).
+ *
+ * See example: https://github.com/MRPT/mrpt/tree/develop/doc/mrpt-zeromq-example
  * @{ */
-//clang-format on
+// clang-format on
 
-/** Send an MRPT object to a ZMQ socket.
+/** Sends an MRPT object to a ZMQ socket, as one ZMQ message.
+ * \param[in] zmq_socket The ZMQ socket.
  * \param[in] obj The object to be serialized and sent to the socket.
- * \param[in] zmq_socket The zmq socket object.
- * \param[in] max_packet_len The object will be split into a series of ZMQ
- * "message parts" of this maximum length (in bytes). Default=0, which means do
- * not split in parts.
- * \note Including `<mrpt/serialization/serialization_zmq.h>` requires libzmq to
- * be
- * available in your system and linked
- *  to your user code. This function can be used even if MRPT was built without
- * ZMQ support, thanks to the use of templates.
- * \exception std::exception If the object finds any critical error during
- * serialization or on ZMQ errors.
- * \note See examples of usage in
- * https://github.com/MRPT/mrpt/tree/master/doc/mrpt-zeromq-example
+ * \param[in] max_packet_len The serialized object will be split into ZMQ
+ * "message parts" of at most this length (in bytes). Default=0, which means
+ * sending it as a single part.
+ * \exception std::exception On serialization or ZMQ errors.
+ * \sa mrpt_recv_from_zmq(), mrpt_recv_from_zmq_into()
  */
 template <typename ZMQ_SOCKET_TYPE>
 void mrpt_send_to_zmq(
-	ZMQ_SOCKET_TYPE zmq_socket, const mrpt::serialization::CSerializable& obj,
-	const size_t max_packet_len = 0)
+    ZMQ_SOCKET_TYPE zmq_socket,
+    const mrpt::serialization::CSerializable& obj,
+    const std::size_t max_packet_len = 0)
 {
-	mrpt::io::CMemoryStream* buf = new mrpt::io::CMemoryStream();
-	if (!buf) throw std::bad_alloc();
+  mrpt::io::CMemoryStream buf;
+  mrpt::serialization::archiveFrom(buf) << obj;
 
-	buf->WriteObject(&obj);
-	const size_t nBytes = buf->getTotalBytesCount();
-	if (!nBytes)
-		throw std::runtime_error(
-			"[mrpt_send_to_zmq] Serialized object has 0 bytes, which probably "
-			"means something went wrong...");
-	unsigned int nPkts =
-		(!max_packet_len)
-			? 1U
-			: static_cast<unsigned int>(ceil(double(nBytes) / max_packet_len));
-	for (unsigned int iPkt = 0; iPkt < nPkts; ++iPkt)
-	{
-		// Prepare a msg part:
-		mrpt::serialization::internal::TFreeFnDataForZMQ* fd =
-			new mrpt::serialization::internal::TFreeFnDataForZMQ();
-		if (!fd) throw std::bad_alloc();
-		fd->buf = buf;
-		fd->do_free =
-			iPkt ==
-			(nPkts - 1);  // Free buffer only after the last part is disposed.
-		void* pkt_data = reinterpret_cast<char*>(fd->buf->getRawBufferData()) +
-						 max_packet_len * iPkt;
-		size_t nBytesThisPkt = nBytes - max_packet_len * iPkt;
-		if (max_packet_len != 0 && nBytesThisPkt > max_packet_len)
-			nBytesThisPkt = max_packet_len;
-		// Build ZMQ msg:
-		zmq_msg_t message;
-		if (0 != zmq_msg_init_data(
-					 &message, pkt_data, nBytesThisPkt,
-					 &mrpt::serialization::internal::free_fn_for_zmq, fd))
-			throw std::runtime_error(
-				"[mrpt_send_to_zmq] Error in zmq_msg_init_data()");
-		// Send:
-		const int sent_size =
-			zmq_msg_send(&message, zmq_socket, fd->do_free ? 0 : ZMQ_SNDMORE);
-		if (0 != zmq_msg_close(&message))
-			throw std::runtime_error(
-				"[mrpt_send_to_zmq] Error in zmq_msg_close()");
-		if (sent_size != static_cast<int>(nBytesThisPkt))
-			throw std::runtime_error(
-				"[mrpt_send_to_zmq] Error in zmq_msg_send()");
-	}
+  const auto nBytes = static_cast<std::size_t>(buf.getTotalBytesCount());
+  const auto* data = static_cast<const char*>(buf.getRawBufferData());
+  const std::size_t partLen = (max_packet_len == 0) ? nBytes : max_packet_len;
+
+  // zmq_send() copies the data, so the buffer can be freed upon return:
+  for (std::size_t offset = 0; offset < nBytes; offset += partLen)
+  {
+    const std::size_t len = std::min(partLen, nBytes - offset);
+    const bool isLastPart = (offset + len == nBytes);
+    if (zmq_send(zmq_socket, data + offset, len, isLastPart ? 0 : ZMQ_SNDMORE) < 0)
+    {
+      throw std::runtime_error(
+          std::string("[mrpt_send_to_zmq] Error in zmq_send(): ") + zmq_strerror(zmq_errno()));
+    }
+  }
 }
 
-/** Users may normally call mrpt_recv_from_zmq() and mrpt_recv_from_zmq_into().
- * This function just stores the received data into a memory buffer without
- * parsing it into an MRPT object.
- * \return false on any error */
-template <typename ZMQ_SOCKET_TYPE, typename VECTOR_MSG_T>
+/** Receives one ZMQ message (all its parts) into a memory buffer, without
+ * parsing it into an MRPT object. Users normally call mrpt_recv_from_zmq() or
+ * mrpt_recv_from_zmq_into() instead.
+ * \param[in] zmq_socket The ZMQ socket.
+ * \param[out] target_buf The received bytes, with its read position at the
+ * beginning.
+ * \param[in] dont_wait If true, fails if there is no message ready to be
+ * read. If false (default), blocks until a message arrives.
+ * \param[out] rx_obj_length_in_bytes If not nullptr, the message length is
+ * stored here (0 on errors).
+ * \return false on any ZMQ error, or if `dont_wait` was true and there was no
+ * message ready.
+ */
+template <typename ZMQ_SOCKET_TYPE>
 bool mrpt_recv_from_zmq_buf(
-	ZMQ_SOCKET_TYPE zmq_socket, VECTOR_MSG_T& out_lst_msgs,
-	mrpt::io::CMemoryStream& target_buf, bool dont_wait,
-	size_t* rx_obj_length_in_bytes)
+    ZMQ_SOCKET_TYPE zmq_socket,
+    mrpt::io::CMemoryStream& target_buf,
+    bool dont_wait = false,
+    std::size_t* rx_obj_length_in_bytes = nullptr)
 {
-	if (rx_obj_length_in_bytes) *rx_obj_length_in_bytes = 0;
-	out_lst_msgs.clear();
-	target_buf.clear();
-	int64_t more;
-	size_t more_size = sizeof(more);
-	do
-	{
-		// Init rx msg:
-		zmq_msg_t* msg = new zmq_msg_t();
-		if (0 != zmq_msg_init(msg)) { return false; }
-		out_lst_msgs.push_back(msg);
-		// Recv:
-		int rc = zmq_msg_recv(msg, zmq_socket, dont_wait ? ZMQ_DONTWAIT : 0);
-		if (rc == -1) { return false; }
-		// Determine if more message parts are to follow
-		rc = zmq_getsockopt(zmq_socket, ZMQ_RCVMORE, &more, &more_size);
-		if (rc != 0) { return false; }
-		// Only one part?
-		if (out_lst_msgs.size() == 1 && !more)
-		{
-			target_buf.assignMemoryNotOwn(zmq_msg_data(msg), zmq_msg_size(msg));
-			if (rx_obj_length_in_bytes)
-				*rx_obj_length_in_bytes = zmq_msg_size(msg);
-		}
-	} while (more);
-	// More than 1 part?
-	if (out_lst_msgs.size() > 1)
-	{
-		for (size_t i = 0; i < out_lst_msgs.size(); i++)
-		{
-			target_buf.WriteBuffer(
-				zmq_msg_data(out_lst_msgs[i]), zmq_msg_size(out_lst_msgs[i]));
-		}
-		if (rx_obj_length_in_bytes)
-			*rx_obj_length_in_bytes = target_buf.getTotalBytesCount();
-		target_buf.Seek(0);
-	}
-	return true;
-}
+  if (rx_obj_length_in_bytes)
+  {
+    *rx_obj_length_in_bytes = 0;
+  }
+  target_buf.clear();
 
-namespace internal
-{
-template <typename VECTOR_MSG_T>
-void free_zmq_msg_lst(VECTOR_MSG_T& lst_msgs)
-{
-	for (size_t i = 0; i < lst_msgs.size(); ++i)
-	{
-		zmq_msg_close(lst_msgs[i]);
-		delete lst_msgs[i];
-	}
+  bool morePartsFollow = true;
+  while (morePartsFollow)
+  {
+    zmq_msg_t msg;
+    zmq_msg_init(&msg);
+    if (zmq_msg_recv(&msg, zmq_socket, dont_wait ? ZMQ_DONTWAIT : 0) < 0)
+    {
+      zmq_msg_close(&msg);
+      return false;
+    }
+    if (zmq_msg_size(&msg) > 0)
+    {
+      target_buf.Write(zmq_msg_data(&msg), zmq_msg_size(&msg));
+    }
+    morePartsFollow = (zmq_msg_more(&msg) != 0);
+    zmq_msg_close(&msg);
+  }
+  target_buf.Seek(0);
+
+  if (rx_obj_length_in_bytes)
+  {
+    *rx_obj_length_in_bytes = static_cast<std::size_t>(target_buf.getTotalBytesCount());
+  }
+  return true;
 }
-}  // namespace internal
 
 /** Receives an MRPT object from a ZMQ socket, determining the type of the
- *  object on-the-fly.
- * \param[in] zmq_socket The zmq socket object.
- * \param[in] dont_wait If true, will fail if there is no data ready to
- *  be read. If false (default) this function will block until data arrives.
- * \param[out] rx_obj_length_in_bytes If non-nullptr, the object length will be
+ * object on-the-fly.
+ * \param[in] zmq_socket The ZMQ socket.
+ * \param[in] dont_wait If true, fails if there is no message ready to be
+ * read. If false (default), blocks until a message arrives.
+ * \param[out] rx_obj_length_in_bytes If not nullptr, the object length is
  * stored here.
- * \return An empty smart pointer if there was any error. The received
- *  object if all went OK.
- * \note Including `<mrpt/serialization/serialization_zmq.h>` requires libzmq to
- * be
- *  available in your system and linked to your user code. This function
- *  can be used even if MRPT was built without ZMQ support, thanks to the
- *  use of templates.
- * \exception std::exception If the object finds any critical error during
- * de-serialization.
- * \sa mrpt_recv_from_zmq_into
- * \note See examples of usage in
- * https://github.com/MRPT/mrpt/tree/master/doc/mrpt-zeromq-example
+ * \return The received object, or an empty smart pointer on ZMQ errors.
+ * \exception std::exception On errors while de-serializing the object.
+ * \sa mrpt_recv_from_zmq_into(), mrpt_send_to_zmq()
  */
 template <typename ZMQ_SOCKET_TYPE>
 mrpt::serialization::CSerializable::Ptr mrpt_recv_from_zmq(
-	ZMQ_SOCKET_TYPE zmq_socket, bool dont_wait = false,
-	size_t* rx_obj_length_in_bytes = nullptr)
+    ZMQ_SOCKET_TYPE zmq_socket,
+    bool dont_wait = false,
+    std::size_t* rx_obj_length_in_bytes = nullptr)
 {
-	CMemoryStream target_buf;
-	mrpt::serialization::CSerializable::Ptr obj;
-	std::vector<zmq_msg_t*> lst_msgs_to_close;
-	if (!mrpt_recv_from_zmq_buf(
-			zmq_socket, lst_msgs_to_close, target_buf, dont_wait,
-			rx_obj_length_in_bytes))
-		return obj;
-	// De-serialize:
-	obj = target_buf.ReadObject();
-	internal::free_zmq_msg_lst(lst_msgs_to_close);  // Free msgs mem
-	return obj;
+  mrpt::io::CMemoryStream buf;
+  if (!mrpt_recv_from_zmq_buf(zmq_socket, buf, dont_wait, rx_obj_length_in_bytes))
+  {
+    return {};
+  }
+  return mrpt::serialization::archiveFrom(buf).ReadObject();
 }
-/** Like mrpt_recv_from_zmq() but without dynamically allocating the received
- * object,
- * more efficient to use if the type of the received object is known in
+
+/** Like mrpt_recv_from_zmq(), but de-serializes into an existing object,
+ * which is more efficient if the type of the received object is known in
  * advance.
- * \param[in] target_object The received object will be stored here. An
- * exception will be raised upon type mismatch.
- * \return true if all was OK, false on any ZMQ error.
- * \sa mrpt_recv_from_zmq() for details on the rest of parameters.
- * \note See examples of usage in
- * https://github.com/MRPT/mrpt/tree/master/doc/mrpt-zeromq-example
+ * \param[out] target_object The received object is stored here.
+ * \return true if all went OK, false on ZMQ errors.
+ * \exception std::exception If the received object is not of the type of
+ * `target_object`, or on any other de-serialization error.
+ * \sa mrpt_recv_from_zmq() for the rest of parameters.
  */
 template <typename ZMQ_SOCKET_TYPE>
 bool mrpt_recv_from_zmq_into(
-	ZMQ_SOCKET_TYPE zmq_socket,
-	mrpt::serialization::CSerializable& target_object, bool dont_wait = false,
-	size_t* rx_obj_length_in_bytes = nullptr)
+    ZMQ_SOCKET_TYPE zmq_socket,
+    mrpt::serialization::CSerializable& target_object,
+    bool dont_wait = false,
+    std::size_t* rx_obj_length_in_bytes = nullptr)
 {
-	CMemoryStream target_buf;
-	std::vector<zmq_msg_t*> lst_msgs_to_close;
-	if (!mrpt_recv_from_zmq_buf(
-			zmq_socket, lst_msgs_to_close, target_buf, dont_wait,
-			rx_obj_length_in_bytes))
-		return false;
-	// De-serialize:
-	target_buf.ReadObject(&target_object);
-	internal::free_zmq_msg_lst(lst_msgs_to_close);  // Free msgs mem
-	return true;
+  mrpt::io::CMemoryStream buf;
+  if (!mrpt_recv_from_zmq_buf(zmq_socket, buf, dont_wait, rx_obj_length_in_bytes))
+  {
+    return false;
+  }
+  mrpt::serialization::archiveFrom(buf).ReadObject(&target_object);
+  return true;
 }
 
 /** @} */
-}  // namespace serialization
-}  // namespace mrpt
+}  // namespace mrpt::serialization

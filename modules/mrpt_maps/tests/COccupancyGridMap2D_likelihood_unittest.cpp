@@ -17,6 +17,7 @@
 #include <mrpt/maps/COccupancyGridMap2D.h>
 #include <mrpt/maps/CSimplePointsMap.h>
 #include <mrpt/obs/CObservation2DRangeScan.h>
+#include <mrpt/obs/CObservationOdometry.h>
 #include <mrpt/obs/CObservationRange.h>
 #include <mrpt/poses/CPose2D.h>
 
@@ -435,4 +436,66 @@ TEST(COccupancyGridMap2DLikelihoodTests, LikelihoodFieldThrunGaussianOfDistance)
     EXPECT_NEAR(grid.computeLikelihoodField_Thrun(pts), std::log(expectedSq), 1e-4) << "k=" << k;
     grid.likelihoodOptions.enableLikelihoodCache = true;
   }
+}
+
+// updateCell() changes the map, so it must also update the cached likelihood
+// field.
+TEST(COccupancyGridMap2DLikelihoodTests, LikelihoodFieldThrunCacheUpdatedByUpdateCell)
+{
+  COccupancyGridMap2D grid(-2.0f, 2.0f, -2.0f, 2.0f, 0.1f);
+  grid.fill(0.99f);
+  grid.likelihoodOptions.LF_maxCorrsDistance = 1.0f;
+
+  CSimplePointsMap pts;
+  pts.insertPoint(grid.idx2x(20), grid.idx2y(20), 0);
+  const double before = grid.computeLikelihoodField_Thrun(pts);
+
+  for (int i = 0; i < 20; i++)
+  {
+    grid.updateCell(20, 20, 0.05f);
+  }
+  ASSERT_LT(grid.getCell(20, 20), 0.5f);
+  const double after = grid.computeLikelihoodField_Thrun(pts);
+  EXPECT_GT(after, before + 0.1);
+
+  grid.likelihoodOptions.enableLikelihoodCache = false;
+  EXPECT_NEAR(grid.computeLikelihoodField_Thrun(pts), after, 1e-9);
+}
+
+TEST(COccupancyGridMap2DLikelihoodTests, LikelihoodOptionsLoadRayTracingDecimation)
+{
+  mrpt::config::CConfigFileMemory cfg;
+  cfg.write("lik", "rayTracing_decimation", 3);
+
+  COccupancyGridMap2D::TLikelihoodOptions opts;
+  opts.loadFromConfigFile(cfg, "lik");
+  EXPECT_EQ(opts.rayTracing_decimation, 3);
+}
+
+// Observations that a method cannot evaluate get a neutral log-likelihood.
+TEST(COccupancyGridMap2DLikelihoodTests, UnusableObservationsHaveNeutralLikelihood)
+{
+  auto grid = buildGridWithWall();
+
+  CObservation2DRangeScan nonPlanarScan = buildMatchingScan(grid, CPose2D());
+  nonPlanarScan.sensorPose = CPose3D(0, 0, 0, 0, mrpt::DEG2RAD(30.0), 0);
+
+  const CObservationOdometry odometry;
+
+  for (const auto method :
+       {COccupancyGridMap2D::lmRayTracing, COccupancyGridMap2D::lmConsensus,
+        COccupancyGridMap2D::lmCellsDifference, COccupancyGridMap2D::lmLikelihoodField_Thrun,
+        COccupancyGridMap2D::lmLikelihoodField_II, COccupancyGridMap2D::lmConsensusOWA})
+  {
+    grid.likelihoodOptions.likelihoodMethod = method;
+    EXPECT_DOUBLE_EQ(grid.computeObservationLikelihood(odometry, CPose3D()), 0.0)
+        << "method=" << static_cast<int>(method);
+    EXPECT_DOUBLE_EQ(grid.computeObservationLikelihood(nonPlanarScan, CPose3D()), 0.0)
+        << "method=" << static_cast<int>(method);
+  }
+
+  // Empty point clouds:
+  const CSimplePointsMap noPoints;
+  EXPECT_DOUBLE_EQ(grid.computeLikelihoodField_Thrun(noPoints), 0.0);
+  EXPECT_DOUBLE_EQ(grid.computeLikelihoodField_II(noPoints), 0.0);
 }

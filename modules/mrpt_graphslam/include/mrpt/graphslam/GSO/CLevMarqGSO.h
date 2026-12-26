@@ -106,14 +106,10 @@ namespace mrpt::graphslam::optimizers
  *
  *  \note For a detailed description of the optimization parameters of the
  *  Levenberg-Marquardt scheme, refer to
- *
- https://reference.mrpt.org/devel/group__mrpt__graphslam__grp.html#ga022f4a70be5ec7c432f46374e4bb9d66
+ *  mrpt::graphslam::optimize_graph_spa_levmarq()
  *
  *  \note For a detailed description of the graph visualization parameters
- *  refer to
- *
- https://reference.mrpt.org/devel/group__mrpt__opengl__grp.html#ga30efc9f6fcb49801e989d174e0f65a61
-
+ *  refer to mrpt::viz::graph_tools::graph_visualize()
  *
  * \ingroup mrpt_graphslam_grp
  */

@@ -199,11 +199,10 @@ void COrbitCameraController::applyRotate(int dx, int dy)
   m_params.pointingZ = eyeZ - off1[2];
 }
 
-void COrbitCameraController::applyRoll(int dx, int dy)
+// Vertical motion rolls the camera, so moving back undoes the roll.
+void COrbitCameraController::applyRoll(int /*dx*/, int dy)
 {
-  const float d = std::sqrt(static_cast<float>(dx * dx + dy * dy));
-  const float sign = (dx * dy >= 0) ? 1.0f : -1.0f;
-  m_params.rollDeg += sign * d * rollSensitivity;
+  m_params.rollDeg += static_cast<float>(dy) * rollSensitivity;
 }
 
 // Zoom is applied as an exponential factor, so it is always positive and a

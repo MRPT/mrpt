@@ -2,6 +2,18 @@
 Changelog for package mrpt_opengl
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* CFBORender: high dynamic range images with exposure, white balance, glow and tone curve (setHDR(), render_RGB_linear()); off by default (`#1549 <https://github.com/MRPT/mrpt/issues/1549>`_)
+* CFBORender: antialiasing (`#1550 <https://github.com/MRPT/mrpt/issues/1550>`_)
+* Precomputed indirect light in static scenes (CIrradianceVolume); off by default (`#1551 <https://github.com/MRPT/mrpt/issues/1551>`_)
+* CFBORender: fix upside down overlays, garbage images right after creating a context in a new thread, and interference with other renderers (`#1549 <https://github.com/MRPT/mrpt/issues/1549>`_, `#1550 <https://github.com/MRPT/mrpt/issues/1550>`_, `#1557 <https://github.com/MRPT/mrpt/issues/1557>`_)
+* Fix SSAO after the first frame and in viewports out of the origin (`#1549 <https://github.com/MRPT/mrpt/issues/1549>`_)
+* Cascaded shadows also work if the first light is not the directional one (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* Textures accept 16-bit images (`#1538 <https://github.com/MRPT/mrpt/issues/1538>`_)
+* package.xml: declare all the MRPT packages used directly (`#1554 <https://github.com/MRPT/mrpt/issues/1554>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 * No line smoothing in the shadow map passes (`#1531 <https://github.com/MRPT/mrpt/issues/1531>`_)

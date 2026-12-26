@@ -2,6 +2,12 @@
 Changelog for package mrpt_img
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* CImage::loadFromFile() keeps 16-bit PNG images as D16U; new CImage::toPixelDepth(); conversions, float outputs and saving support 16-bit images (`#1538 <https://github.com/MRPT/mrpt/issues/1538>`_)
+* CMappedImage: fix reading of 16-bit images (`#1538 <https://github.com/MRPT/mrpt/issues/1538>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 * remove_plumb_bob() iterates until converged (up to 100 iterations) instead of a fixed 5, for strong distortion near the image corners (`#1533 <https://github.com/MRPT/mrpt/issues/1533>`_)

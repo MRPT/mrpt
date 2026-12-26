@@ -321,7 +321,7 @@ double math::averageLogLikelihood(
   MRPT_START
 
   // Explained in:
-  // https://www.mrpt.org/tutorials/programming/statistics-and-bayes-filtering/averaging_log-likelihood_values/
+  // https://docs.mrpt.org/reference/latest/tutorial-particle-filters.html#pf-averaging-log-likelihoods
   ASSERT_(logWeights.size() == logLikelihoods.size());
 
   if (logWeights.empty())
@@ -358,7 +358,7 @@ double math::averageLogLikelihood(const CVectorDouble& logLikelihoods)
   MRPT_START
 
   // Explained in:
-  // https://www.mrpt.org/tutorials/programming/statistics-and-bayes-filtering/averaging_log-likelihood_values/
+  // https://docs.mrpt.org/reference/latest/tutorial-particle-filters.html#pf-averaging-log-likelihoods
   size_t N = logLikelihoods.size();
   if (N == 0)
   {

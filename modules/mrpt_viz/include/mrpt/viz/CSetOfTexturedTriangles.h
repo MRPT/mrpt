@@ -20,7 +20,7 @@ namespace mrpt::viz
 /** A set of textured triangles.
  *  This class can be used to draw any solid, arbitrarily complex object with
  * textures.
- *  \sa opengl::Scene
+ *  \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CSetOfTexturedTriangles :

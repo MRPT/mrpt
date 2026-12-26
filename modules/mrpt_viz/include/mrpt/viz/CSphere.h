@@ -21,7 +21,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CSphere](preview_CSphere.png)
  *
- * \sa opengl::Scene
+ * \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CSphere : public CGeneralizedEllipsoidTemplate<3>

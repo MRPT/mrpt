@@ -305,8 +305,8 @@ Run it with ``python3 first_icp.py``:
 
 .. code-block:: text
 
-    True pose:    [0.500000 -0.300000 10.000000deg]
-    ICP estimate: [0.500000 -0.300000 10.000000deg]
+    True pose:    [0.500000 -0.300000 10.000000]
+    ICP estimate: [0.500000 -0.300000 10.000000]
     Iterations:   16
     Goodness:     1.000
     Covariance (x, y, phi):

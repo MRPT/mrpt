@@ -1,1 +1,1 @@
-Tests textured planes with images of many different sizes, including non-power-of-two ones.
+Textured planes (mrpt::viz::CTexturedPlane) with color and grayscale images, of an arbitrary size and of a power-of-two size, with and without a separate transparency (alpha) mask.

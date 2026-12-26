@@ -26,7 +26,7 @@ namespace mrpt::viz
  * framework of each one will be referenced to the parent's one.
  * The list of child objects is accessed directly as in the class Scene
  *
- * \sa opengl::Scene
+ * \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CSetOfObjects : public CVisualObject

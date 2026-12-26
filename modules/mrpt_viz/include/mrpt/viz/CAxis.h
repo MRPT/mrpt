@@ -21,7 +21,7 @@
 namespace mrpt::viz
 {
 /** Draw a 3D world axis, with coordinate marks at some regular interval
- *  \sa opengl::Scene
+ *  \sa mrpt::viz::Scene
  *
  *  ![mrpt::viz::CAxis](preview_CAxis.png)
  *

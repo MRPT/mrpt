@@ -1,4 +1,4 @@
-\page porting_mrpt2 Porting code from MRPT 1.{3,4,5} to MRPT 2.*
+\page porting_mrpt2 Porting code from MRPT 1.x to MRPT 2.x
 
 MRPT 2.0 includes several fundamental changes, most of them related to API
 clean ups and the introduction of C++17 as the minimum supported version of

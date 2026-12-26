@@ -19,7 +19,7 @@ namespace mrpt::poses
 {
 /** A base class for representing a pose in 2D or 3D.
  *   For more information refer to the 2D/3D Geometry tutorial online:
- *   https://www.mrpt.org/tutorials/programming/maths-and-geometry/2d_3d_geometry/
+ *   https://docs.mrpt.org/reference/latest/tutorial-2d-3d-geometry.html
  * \note This class is based on the CRTP design pattern
  * \sa CPoseOrPoint, CPoint
  * \ingroup poses_grp

@@ -45,7 +45,7 @@ def classFactory(arg0: str) -> CObject:
     """
 def findRegisteredClass(className: str, allow_ignore_namespace: bool = True) -> TRuntimeClassId:
     """
-    Returns the class with the given name, or None if not registered.
+    Returns the class with the given name, or None if not registered. Classes of MRPT modules not imported yet are found too: the missing modules are imported on demand.
     """
 def getAllRegisteredClasses() -> list[TRuntimeClassId]:
     """

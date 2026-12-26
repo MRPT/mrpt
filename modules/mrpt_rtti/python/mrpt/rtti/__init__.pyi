@@ -22,3 +22,14 @@ def _check_numpy_compatibility():
         shadows the system one.
         
     """
+def _import_all_modules():
+    """
+    Imports all the installed mrpt.* Python modules.
+    
+        Called from C++ when a class name is not in the registry (e.g. while
+        reading a file): importing a module loads its C++ library, which registers
+        its classes. Modules already imported are skipped by Python, and those
+        being imported by another thread are waited for. Returns True if any
+        module could be imported.
+        
+    """

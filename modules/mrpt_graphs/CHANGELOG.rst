@@ -2,6 +2,11 @@
 Changelog for package mrpt_graphs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* Python: importing the module also imports the MRPT Python modules it depends on (`#1544 <https://github.com/MRPT/mrpt/issues/1544>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

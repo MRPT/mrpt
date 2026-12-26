@@ -2,6 +2,12 @@
 Changelog for package mrpt_hwdrivers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* COpenNI2_RGBD360: getNextObservation() returns the grabbed images, and the sensor label and pose (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* package.xml: declare all the MRPT packages used directly (`#1554 <https://github.com/MRPT/mrpt/issues/1554>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

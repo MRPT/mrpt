@@ -60,6 +60,7 @@ set(LIB_SOURCES
   src/CGridPlaneXY.cpp
   src/CLight.cpp
   src/CGridPlaneXZ.cpp
+  src/CIrradianceVolume.cpp
   src/CMesh3D.cpp
   src/CMesh.cpp
   src/CMeshFast.cpp
@@ -99,6 +100,7 @@ set(LIB_UNIT_TEST_SOURCES
   tests/CAssimpModel_unittest.cpp
   tests/CFileGZStreams_unittest.cpp
   tests/CGeneralizedEllipsoid_unittest.cpp
+  tests/CIrradianceVolume_unittest.cpp
   tests/COrbitCameraController_unittest.cpp
   tests/CPolyhedron_unittest.cpp
   tests/CSerializable_unittest.cpp
@@ -139,6 +141,7 @@ set(LIB_PUBLIC_HEADERS
   include/mrpt/viz/CPointCloudColoured.h
   include/mrpt/viz/graph_tools_impl.h
   include/mrpt/viz/CGridPlaneXZ.h
+  include/mrpt/viz/CIrradianceVolume.h
   include/mrpt/viz/CArrow.h
   include/mrpt/viz/CEllipsoid2D.h
   include/mrpt/viz/TLightParameters.h

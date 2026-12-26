@@ -2,6 +2,14 @@
 Changelog for package mrpt_apps_gui
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* RawLogViewer: 3D scans show their RGB colors; graph-slam viewer: fix keys that threw exceptions (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* ReactiveNavigationDemo: fix the config template, "Allow skip waypoints" and the preprogrammed sequences; ptg-configurator: fix the empty "VelCmds" tab and stale robot shapes (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* ro-localization: fix uninitialized bias state, and a crash with 3DSceneFrequency=0 (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* package.xml: declare all the MRPT packages used directly (`#1554 <https://github.com/MRPT/mrpt/issues/1554>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

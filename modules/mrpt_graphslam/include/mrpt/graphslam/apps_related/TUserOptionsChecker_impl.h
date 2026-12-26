@@ -54,7 +54,7 @@ void TUserOptionsChecker<GRAPH_t>::createDeciderOptimizerMappings()
   edge_regs_map["CEmptyERD"] = &createEdgeRegistrationDecider<CEmptyERD<GRAPH_t>>;
   // optimizers
   optimizers_map["CLevMarqGSO"] = &createGraphSlamOptimizer<CLevMarqGSO<GRAPH_t>>;
-  optimizers_map["CEmptyGSO"] = &createGraphSlamOptimizer<CLevMarqGSO<GRAPH_t>>;
+  optimizers_map["CEmptyGSO"] = &createGraphSlamOptimizer<CEmptyGSO<GRAPH_t>>;
 
   // create the decider optimizer, specific to the GRAPH_T template type
   this->_createDeciderOptimizerMappings();
@@ -67,11 +67,13 @@ void TUserOptionsChecker<GRAPH_t>::_createDeciderOptimizerMappings()
 {
 }
 
-// deciders/optpimizers specific to the 2D SLAM cases
+// deciders/optimizers specific to the 2D SLAM cases
 template <>
-void TUserOptionsChecker<mrpt::graphs::CNetworkOfPoses2DInf>::_createDeciderOptimizerMappings()
+inline void
+TUserOptionsChecker<mrpt::graphs::CNetworkOfPoses2DInf>::_createDeciderOptimizerMappings()
 {
   using namespace mrpt::graphs;
+  using namespace mrpt::graphslam::deciders;
 
   node_regs_map["CICPCriteriaNRD"] =
       &createNodeRegistrationDecider<CICPCriteriaNRD<CNetworkOfPoses2DInf>>;
@@ -80,22 +82,11 @@ void TUserOptionsChecker<mrpt::graphs::CNetworkOfPoses2DInf>::_createDeciderOpti
   edge_regs_map["CLoopCloserERD"] =
       &createEdgeRegistrationDecider<CLoopCloserERD<CNetworkOfPoses2DInf>>;
 }
-template <>
-void TUserOptionsChecker<mrpt::graphs::CNetworkOfPoses2DInf_NA>::_createDeciderOptimizerMappings()
-{
-  using namespace mrpt::graphs;
 
-  node_regs_map["CICPCriteriaNRD"] =
-      &createNodeRegistrationDecider<CICPCriteriaNRD<CNetworkOfPoses2DInf_NA>>;
-  edge_regs_map["CICPCriteriaERD"] =
-      &createEdgeRegistrationDecider<CICPCriteriaERD<CNetworkOfPoses2DInf_NA>>;
-  edge_regs_map["CLoopCloserERD"] =
-      &createEdgeRegistrationDecider<CLoopCloserERD<CNetworkOfPoses2DInf_NA>>;
-}
-
-// deciders/optpimizers specific to the 3D SLAM cases
+// deciders/optimizers specific to the 3D SLAM cases
 template <>
-void TUserOptionsChecker<mrpt::graphs::CNetworkOfPoses3DInf>::_createDeciderOptimizerMappings()
+inline void
+TUserOptionsChecker<mrpt::graphs::CNetworkOfPoses3DInf>::_createDeciderOptimizerMappings()
 {
 }
 

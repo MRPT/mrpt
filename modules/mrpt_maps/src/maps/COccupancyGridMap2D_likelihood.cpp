@@ -28,17 +28,17 @@ using namespace std;
 double COccupancyGridMap2D::internal_computeObservationLikelihood(
     const CObservation& obs, const CPose3D& takenFrom3D) const
 {
-  // Ignore laser scans if they are not planar or they are not
-  //  at the altitude of this grid map:
+  // Ignore laser scans if they are not planar or they are not at the
+  // altitude of this grid map. Observations that cannot be evaluated get a
+  // neutral log-likelihood (0), as in other maps:
   if (IS_CLASS(obs, CObservation2DRangeScan))
   {
     const auto& scan = dynamic_cast<const CObservation2DRangeScan&>(obs);
-    if (!scan.isPlanarScan(insertionOptions.horizontalTolerance)) return -10;
-    if (insertionOptions.useMapAltitude &&
-        fabs(insertionOptions.mapAltitude - scan.sensorPose.z()) > 0.01)
-      return -10;
-
-    // OK, go on...
+    if (!scan.isPlanarScan(insertionOptions.horizontalTolerance) ||
+        !isAtMapAltitude(scan.sensorPose.z()))
+    {
+      return 0;
+    }
   }
 
   // Execute according to the selected method:
@@ -83,9 +83,7 @@ double COccupancyGridMap2D::computeObservationLikelihood_Consensus(
   // -----------------------------------------------------
   if (!IS_CLASS(obs, CObservation2DRangeScan))
   {
-    // THROW_EXCEPTION("This method is defined for 'CObservation2DRangeScan'
-    // classes only.");
-    return 1e-3;
+    return 0;  // Neutral log-likelihood: this method only handles 2D scans
   }
   // Observation is a laser range scan:
   // -------------------------------------------
@@ -94,7 +92,9 @@ double COccupancyGridMap2D::computeObservationLikelihood_Consensus(
   // Insert only HORIZONTAL scans, since the grid is supposed to
   //  be a horizontal representation of space.
   if (!o.isPlanarScan(insertionOptions.horizontalTolerance))
-    return 0.5f;  // NO WAY TO ESTIMATE NON HORIZONTAL SCANS!!
+  {
+    return 0;  // No way to evaluate non-horizontal scans
+  }
 
   // Assure we have a 2D points-map representation of the points from the
   // scan:
@@ -121,7 +121,11 @@ double COccupancyGridMap2D::computeObservationLikelihood_Consensus(
     likResult += 1 - getCell(cx0, cy0);
     Denom++;
   }
-  if (Denom) likResult /= static_cast<double>(Denom);
+  if (!Denom)
+  {
+    return 0;  // No points: neutral log-likelihood
+  }
+  likResult /= static_cast<double>(Denom);
   likResult = pow(likResult, static_cast<double>(likelihoodOptions.consensus_pow));
 
   return log(likResult);
@@ -139,9 +143,7 @@ double COccupancyGridMap2D::computeObservationLikelihood_ConsensusOWA(
   // -----------------------------------------------------
   if (!IS_CLASS(obs, CObservation2DRangeScan))
   {
-    // THROW_EXCEPTION("This method is defined for 'CObservation2DRangeScan'
-    // classes only.");
-    return 1e-3;
+    return 0;  // Neutral log-likelihood: this method only handles 2D scans
   }
   // Observation is a laser range scan:
   // -------------------------------------------
@@ -151,7 +153,7 @@ double COccupancyGridMap2D::computeObservationLikelihood_ConsensusOWA(
   //  be a horizontal representation of space.
   if (!o.isPlanarScan(insertionOptions.horizontalTolerance))
   {
-    return 0.5;  // NO WAY TO ESTIMATE NON HORIZONTAL SCANS!!
+    return 0;  // No way to evaluate non-horizontal scans
   }
 
   // Assure we have a 2D points-map representation of the points from the
@@ -228,7 +230,8 @@ double COccupancyGridMap2D::computeObservationLikelihood_ConsensusOWA(
 double COccupancyGridMap2D::computeObservationLikelihood_CellsDifference(
     const CObservation& obs, const CPose2D& takenFrom) const
 {
-  double ret = 0.5;
+  // Neutral log-likelihood (log(1)) for observations other than 2D scans:
+  double ret = 1;
 
   // This function depends on the observation type:
   // -----------------------------------------------------
@@ -241,7 +244,9 @@ double COccupancyGridMap2D::computeObservationLikelihood_CellsDifference(
     // Insert only HORIZONTAL scans, since the grid is supposed to
     //  be a horizontal representation of space.
     if (!o.isPlanarScan(insertionOptions.horizontalTolerance))
-      return 0.5;  // NO WAY TO ESTIMATE NON HORIZONTAL SCANS!!
+    {
+      return 0;  // No way to evaluate non-horizontal scans
+    }
 
     // Build a copy of this occupancy grid:
     COccupancyGridMap2D compareGrid(
@@ -282,6 +287,10 @@ double COccupancyGridMap2D::computeObservationLikelihood_CellsDifference(
           if ((c1 > 0.5 && c2 < 0.5) || (c1 < 0.5 && c2 > 0.5)) cellsDifference++;
         }
       }
+    }
+    if (!nCellsCompared)
+    {
+      return 0;  // No cells to compare: neutral log-likelihood
     }
     ret = 1 - cellsDifference / static_cast<float>(nCellsCompared);
   }
@@ -349,7 +358,9 @@ double COccupancyGridMap2D::computeObservationLikelihood_rayTracing(
     // Insert only HORIZONTAL scans, since the grid is supposed to
     //  be a horizontal representation of space.
     if (!o.isPlanarScan(insertionOptions.horizontalTolerance))
-      return 0.5;  // NO WAY TO ESTIMATE NON HORIZONTAL SCANS!!
+    {
+      return 0;  // No way to evaluate non-horizontal scans
+    }
 
     // The number of simulated rays will be original range scan rays /
     // DOWNRATIO
@@ -421,7 +432,10 @@ double COccupancyGridMap2D::computeObservationLikelihood_likelihoodField_Thrun(
 
     // Insert only HORIZONTAL scans, since the grid is supposed to
     //  be a horizontal representation of space.
-    if (!o.isPlanarScan(insertionOptions.horizontalTolerance)) return -10;
+    if (!o.isPlanarScan(insertionOptions.horizontalTolerance))
+    {
+      return 0;  // No way to evaluate non-horizontal scans
+    }
 
     // Assure we have a 2D points-map representation of the points from the
     // scan:
@@ -476,7 +490,9 @@ double COccupancyGridMap2D::computeObservationLikelihood_likelihoodField_II(
     // Insert only HORIZONTAL scans, since the grid is supposed to
     //  be a horizontal representation of space.
     if (!o.isPlanarScan(insertionOptions.horizontalTolerance))
-      return 0.5f;  // NO WAY TO ESTIMATE NON HORIZONTAL SCANS!!
+    {
+      return 0;  // No way to evaluate non-horizontal scans
+    }
 
     // Assure we have a 2D points-map representation of the points from the
     // scan:
@@ -509,7 +525,7 @@ double COccupancyGridMap2D::computeLikelihoodField_Thrun(
 
   if (!N)
   {
-    return -100;  // No way to estimate this likelihood!!
+    return 0;  // No points: neutral log-likelihood
   }
 
   // Compute the likelihoods for each point:
@@ -716,7 +732,7 @@ double COccupancyGridMap2D::computeLikelihoodField_II(
 
   if (!N)
   {
-    return 1e-100;  // No way to estimate this likelihood!!
+    return 0;  // No points: neutral log-likelihood
   }
 
   // Compute the likelihoods for each point:
@@ -834,6 +850,7 @@ void COccupancyGridMap2D::TLikelihoodOptions::loadFromConfigFile(
 
   rayTracing_useDistanceFilter =
       iniFile.read_bool(section, "rayTracing_useDistanceFilter", rayTracing_useDistanceFilter);
+  rayTracing_decimation = iniFile.read_int(section, "rayTracing_decimation", rayTracing_decimation);
   rayTracing_stdHit = iniFile.read_float(section, "rayTracing_stdHit", rayTracing_stdHit);
 
   consensus_takeEachRange =
@@ -930,16 +947,8 @@ bool COccupancyGridMap2D::internal_canComputeObservationLikelihood(
   {
     const auto& scan = dynamic_cast<const CObservation2DRangeScan&>(obs);
 
-    if (!scan.isPlanarScan(insertionOptions.horizontalTolerance))
-    {
-      return false;
-    }
-    if (insertionOptions.useMapAltitude &&
-        fabs(insertionOptions.mapAltitude - scan.sensorPose.z()) > 0.01)
-      return false;
-
-    // OK, go on...
-    return true;
+    return scan.isPlanarScan(insertionOptions.horizontalTolerance) &&
+           isAtMapAltitude(scan.sensorPose.z());
   }
   else  // Is not a laser scanner...
   {

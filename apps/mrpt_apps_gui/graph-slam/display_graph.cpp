@@ -109,8 +109,12 @@ void display_graph(const GRAPHTYPE& g)
         showing_help(false),
         hiding_help(false)
     {
+      // All keys toggled or changed by the keyboard handler must exist:
+      params["show_ID_labels"] = false;
       params["show_edges"] = true;
       params["show_node_corners"] = true;
+      params["show_edge_rel_poses"] = false;
+      params["nodes_point_size"] = 0.0;
       params["nodes_corner_scale"] = 0.7;
       params["nodes_edges_corner_scale"] = 0.4;
     }
@@ -156,6 +160,10 @@ void display_graph(const GRAPHTYPE& g)
             const std::string sFil = mrpt::format("dump_graph_%05i.3Dscene", ++cnt);
             std::cout << "Dumping scene to file: " << sFil << "\n";
 
+            if (!m_new_3dobj)
+            {
+              m_new_3dobj = mrpt::viz::graph_tools::graph_visualize(m_graph, params);
+            }
             mrpt::viz::Scene scene;
             scene.insert(m_new_3dobj);
             mrpt::io::CCompressedOutputStream f(sFil);
@@ -168,6 +176,7 @@ void display_graph(const GRAPHTYPE& g)
             rebuild_3d_obj = true;
             break;
           case '+':
+          case '=':  // '+' is reported as Shift+'=' on some keyboard layouts
             params["nodes_point_size"] = params["nodes_point_size"].template as<double>() + 1.0;
             rebuild_3d_obj = true;
             break;

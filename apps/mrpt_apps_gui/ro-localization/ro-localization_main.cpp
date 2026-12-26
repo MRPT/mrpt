@@ -18,10 +18,12 @@
 
  DESCRIPTION: Localization with PF, with an extended model to
         cope with unknown, dynamic biases in the beacon
-        ranges. Refer to the paper:
- https://www.mrpt.org/paperuwb-particle-filter-localization/
+        ranges. Refer to the paper: J. Gonzalez et al., "Mobile robot
+        localization based on Ultra-Wide-Band ranging: A particle filter
+        approach", Robotics and Autonomous Systems, 2009.
+ See: https://docs.mrpt.org/reference/latest/page_app_ro-localization.html
  Demo config file:
- https://github.com/MRPT/mrpt/blob/master/share/mrpt/config_files/ro-localization/UWB_localization_demo.ini
+ modules/mrpt_data/config_files/ro-localization/UWB_localization_demo.ini
 
  Antonio J. Ortiz de Galisteo worked hard in the first version of this program.
   Gracias!! :-)
@@ -825,8 +827,11 @@ void TestParticlesLocalization()
         }
 #endif
 
-        if ((step % SCENE3D_FREQ) == 0)
+        // 3DSceneFrequency<=0 disables saving scenes:
+        if (SCENE3D_FREQ > 0 && (step % SCENE3D_FREQ) == 0)
+        {
           scene->saveToFile(mrpt::format("%s/3Dscene_%03u.3Dscene", OUT_DIR.c_str(), step));
+        }
 
         step++;
       }  // while rawlogEntries

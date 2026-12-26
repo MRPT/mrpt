@@ -22,7 +22,7 @@ namespace mrpt::math
 /**  This class is a "CSerializable" wrapper for
  * "CMatrixDynamic<double>".
  * \note For a complete introduction to Matrices and vectors in MRPT, see:
- * https://www.mrpt.org/tutorials/programming/maths-and-geometry/matrices_vectors_arrays_and_linear_algebra_mrpt_and_eigen_classes/
+ * https://docs.mrpt.org/reference/latest/group_mrpt_math_vectors_matrices_grp.html
  * \ingroup mrpt_math_grp
  */
 class CMatrixD : public mrpt::serialization::CSerializable, public CMatrixDynamic<double>

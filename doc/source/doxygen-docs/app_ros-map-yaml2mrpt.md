@@ -55,5 +55,5 @@ details of the conversion.
 
 # See also
 
-- \ref app_image2gridmap: converts a plain image into a grid map.
+- \ref app_image2gridmap "image2gridmap": converts a plain image into a grid map.
 - mrpt::maps::COccupancyGridMap2D::FromROSMapServerYAML().

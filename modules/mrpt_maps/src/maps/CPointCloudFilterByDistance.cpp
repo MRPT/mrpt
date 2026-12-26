@@ -109,12 +109,12 @@ void CPointCloudFilterByDistance::filter(
         rel_poses[k].composePoint(pt_k, pt_km1[k]);
 
       // Look for neighbors in "time=k"
-      std::vector<TPoint3D> neig_k;
+      std::vector<TPoint3Df> neig_k;
       std::vector<float> neig_sq_dist_k;
-      pc->kdTreeNClosestPoint3D(pt_k, 2 /*num queries*/, neig_k, neig_sq_dist_k);
+      std::vector<uint64_t> neig_idx_k;
+      pc->nn_multiple_search(ptf_k, 2 /*num queries*/, neig_k, neig_sq_dist_k, neig_idx_k);
 
       // Look for neighbors in "time=k-i"
-      std::vector<TPoint3D> neig_kmi(options.previous_keyframes);
       std::vector<float> neig_sq_dist_kmi(
           options.previous_keyframes, std::numeric_limits<float>::max());
 
@@ -124,8 +124,16 @@ void CPointCloudFilterByDistance::filter(
         {
           if (prev_pc[prev_tim_idx]->pc->size() > 0)
           {
-            prev_pc[prev_tim_idx]->pc->kdTreeClosestPoint3D(
-                pt_km1[prev_tim_idx], neig_kmi[prev_tim_idx], neig_sq_dist_kmi[prev_tim_idx]);
+            // This finds nothing if the points of that cloud are not valid:
+            std::vector<TPoint3Df> closest;
+            std::vector<float> closest_sq_dist;
+            std::vector<uint64_t> closest_idx;
+            prev_pc[prev_tim_idx]->pc->nn_multiple_search(
+                pt_km1[prev_tim_idx].cast<float>(), 1, closest, closest_sq_dist, closest_idx);
+            if (!closest_sq_dist.empty())
+            {
+              neig_sq_dist_kmi[prev_tim_idx] = closest_sq_dist[0];
+            }
           }
         }
       }

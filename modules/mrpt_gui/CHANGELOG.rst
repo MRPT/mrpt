@@ -2,6 +2,17 @@
 Changelog for package mrpt_gui
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* Fix usage of wx windows from several threads, and their safe destruction (`#1558 <https://github.com/MRPT/mrpt/issues/1558>`_)
+* CDisplayWindowPlots::image() updates the image with the same name instead of adding layers (`#1558 <https://github.com/MRPT/mrpt/issues/1558>`_)
+* Fix crashes at program exit after closing the last window (`#1556 <https://github.com/MRPT/mrpt/issues/1556>`_)
+* Windows and icons accept 16-bit images (`#1538 <https://github.com/MRPT/mrpt/issues/1538>`_)
+* mrpt_nanogui: the installed CMake config finds Eigen3 (`#1541 <https://github.com/MRPT/mrpt/issues/1541>`_)
+* Fix build with MRPT_OPENGL_PROFILER=ON (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* package.xml: declare all the MRPT packages used directly (`#1554 <https://github.com/MRPT/mrpt/issues/1554>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

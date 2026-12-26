@@ -82,6 +82,8 @@ set(LIB_UNIT_TEST_SOURCES
   tests/CGlCanvasBase_unittest.cpp
   tests/CDisplayWindow_unittest.cpp
   tests/CDisplayWindow3D_unittest.cpp
+  tests/WindowThreads_unittest.cpp
+  tests/WxSubsystem_unittest.cpp
   tests/WxUtils_unittest.cpp
 )
 
@@ -156,7 +158,8 @@ if (CMAKE_MRPT_HAS_NANOGUI)
   target_link_libraries(${PROJECT_NAME} PUBLIC mrpt_nanogui)
 endif()
 
-# Use the mrpt::opengl profiler option here too for the opengl GUIs:
+option(MRPT_OPENGL_PROFILER
+  "Measure the render times of the 3D canvases of GUI windows (printed at program exit)" OFF)
 if (MRPT_OPENGL_PROFILER)
   target_compile_definitions(${PROJECT_NAME} PRIVATE MRPT_OPENGL_PROFILER)
 endif()

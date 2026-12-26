@@ -2,6 +2,14 @@
 Changelog for package mrpt_slam
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* CMonteCarloLocalization2D: fix resetUniformFreeSpace() hanging if the sampling box is outside the map (`#1540 <https://github.com/MRPT/mrpt/issues/1540>`_)
+* CICP options: fix angles lost when saved to and loaded from config files; TKLDParams reads KLD_binSize_PHI_deg (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* CRejectionSamplingRangeOnlyLocalization.h compiles when included on its own (`#1541 <https://github.com/MRPT/mrpt/issues/1541>`_)
+* package.xml: declare all the MRPT packages used directly (`#1554 <https://github.com/MRPT/mrpt/issues/1554>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

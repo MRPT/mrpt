@@ -20,16 +20,21 @@
 #include <mrpt/math/TPoint2D.h>
 #include <mrpt/math/TPoint3D.h>
 
+#include <algorithm>
 #include <array>
 #include <atomic>
+#include <cmath>
 #include <cstdint>
 #include <istream>
+#include <limits>
 #include <memory>  // unique_ptr
 #include <mutex>
 #include <nanoflann.hpp>
 #include <optional>
 #include <ostream>
 #include <string>
+#include <utility>
+#include <vector>
 
 // KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex, required to load an
 // index without immediately rebuilding it, was added in nanoflann v1.4.3.
@@ -73,6 +78,18 @@ namespace mrpt::math
  *  \ingroup mrpt_math_grp
  *  @{ */
 
+namespace internal
+{
+/** The points that a KDTreeCapable is building an index with, or nullptr. One for each thread,
+ * since others may use the same cloud at once, also to make their own indexes with nanoflann. */
+template <class BuildData>
+BuildData*& currentKDTreeBuild()
+{
+  thread_local BuildData* current = nullptr;
+  return current;
+}
+}  // namespace internal
+
 /** Adaptor class providing Nearest Neighbor (NN) search via `nanoflann`,
  * making use of the CRTP design pattern.
  *
@@ -92,20 +109,11 @@ namespace mrpt::math
  *
  *   // Returns the dim'th component of the idx'th point in the class:
  *   num_t kdtree_get_pt(const size_t idx, int dim) const { ... }
- *
- *   // Optional bounding-box computation: return false to default to a
- *   // standard bbox computation loop. Return true if the BBOX was already
- *   // computed by the class and returned in "bb" so it can be avoided to
- *   // redo it again.
- *   // Look at bb.size() to find out the expected dimensionality
- *   // (e.g. 2 or 3 for point clouds):
- *   template <class BBOX>
- *   bool kdtree_get_bbox(BBOX &bb) const
- *   {
- *      bb[0].low = ...; bb[0].high = ...;  // "x" limits
- *      return true;
- *   }
  *  \endcode
+ *
+ * Do not implement `kdtree_get_bbox()`, which was also part of the interface in
+ * older versions. Classes that still have it work as they did then, i.e. their
+ * points must have finite coordinates.
  *
  * The KD-tree index will be built on demand only upon call of any of the query
  * methods provided by this class.
@@ -114,12 +122,17 @@ namespace mrpt::math
  * dimensionalities can be mixed. Both are discarded when the derived class
  * calls `kdtree_mark_as_outdated()`.
  *
+ * \note Points with any coordinate that is NaN or infinite are left out of the
+ * index, so searches never return them. The rest of points keep their indices.
+ * Only the first two coordinates count for the 2D index. If there are points but
+ * none is valid, the searches of N points and those within a radius find nothing,
+ * and those of the closest one or two throw, as they do in an empty cloud.
+ *
  * \note The k-NN query methods return squared distances as `float`, and
  * currently only compile for `num_t=float`.
  *
  * \sa See some of the derived classes for example implementations. See also
  * the documentation of nanoflann
- * \ingroup mrpt_math_grp
  */
 template <
     class Derived,
@@ -192,7 +205,10 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_2D();  // First: Create the 2D KD-Tree if required
-    if (!m_kdtree2d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
+    if (!m_kdtree2d_data.index)
+    {
+      THROW_EXCEPTION("There are no points in the KD-tree.");
+    }
 
     const size_t knn = 1;  // Number of points to retrieve
     size_t ret_index;
@@ -217,7 +233,10 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_2D();  // First: Create the 2D KD-Tree if required
-    if (!m_kdtree2d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
+    if (!m_kdtree2d_data.index)
+    {
+      THROW_EXCEPTION("There are no points in the KD-tree.");
+    }
 
     const size_t knn = 1;  // Number of points to retrieve
     size_t ret_index;
@@ -289,7 +308,10 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_2D();  // First: Create the 2D KD-Tree if required
-    if (!m_kdtree2d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
+    if (!m_kdtree2d_data.index)
+    {
+      THROW_EXCEPTION("There are no points in the KD-tree.");
+    }
 
     const size_t knn = 2;  // Number of points to retrieve
     size_t ret_indexes[2];
@@ -368,10 +390,12 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_2D();  // First: Create the 2D KD-Tree if required
-    if (!m_kdtree2d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
-
-    if (knn == 0)
+    if (knn == 0 || !m_kdtree2d_data.index)
     {
+      if (!m_kdtree2d_data.m_num_points)
+      {
+        THROW_EXCEPTION("There are no points in the KD-tree.");
+      }
       out_x.clear();
       out_y.clear();
       out_dist_sqr.clear();
@@ -469,10 +493,12 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_2D();  // First: Create the 2D KD-Tree if required
-    if (!m_kdtree2d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
-
-    if (knn == 0)
+    if (knn == 0 || !m_kdtree2d_data.index)
     {
+      if (!m_kdtree2d_data.m_num_points)
+      {
+        THROW_EXCEPTION("There are no points in the KD-tree.");
+      }
       out_idx.clear();
       out_dist_sqr.clear();
       return;
@@ -542,7 +568,10 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_3D();  // First: Create the 3D KD-Tree if required
-    if (!m_kdtree3d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
+    if (!m_kdtree3d_data.index)
+    {
+      THROW_EXCEPTION("There are no points in the KD-tree.");
+    }
 
     const size_t knn = 1;  // Number of points to retrieve
     size_t ret_index;
@@ -568,7 +597,10 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_3D();  // First: Create the 3D KD-Tree if required
-    if (!m_kdtree3d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
+    if (!m_kdtree3d_data.index)
+    {
+      THROW_EXCEPTION("There are no points in the KD-tree.");
+    }
 
     const size_t knn = 1;  // Number of points to retrieve
     size_t ret_index;
@@ -632,10 +664,12 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_3D();  // First: Create the 3D KD-Tree if required
-    if (!m_kdtree3d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
-
-    if (knn == 0)
+    if (knn == 0 || !m_kdtree3d_data.index)
     {
+      if (!m_kdtree3d_data.m_num_points)
+      {
+        THROW_EXCEPTION("There are no points in the KD-tree.");
+      }
       out_x.clear();
       out_y.clear();
       out_z.clear();
@@ -723,10 +757,12 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_3D();  // First: Create the 3D KD-Tree if required
-    if (!m_kdtree3d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
-
-    if (knn == 0)
+    if (knn == 0 || !m_kdtree3d_data.index)
     {
+      if (!m_kdtree3d_data.m_num_points)
+      {
+        THROW_EXCEPTION("There are no points in the KD-tree.");
+      }
       out_x.clear();
       out_y.clear();
       out_z.clear();
@@ -825,7 +861,7 @@ class KDTreeCapable
     MRPT_START
     rebuild_kdTree_3D();  // First: Create the 3D KD-Tree if required
     out_indices_dist.clear();
-    if (m_kdtree3d_data.m_num_points != 0)
+    if (m_kdtree3d_data.index)
     {
       const num_t xyz[3] = {x0, y0, z0};
       (void)m_kdtree3d_data.index->radiusSearch(&xyz[0], maxRadiusSqr, out_indices_dist, {});
@@ -858,7 +894,7 @@ class KDTreeCapable
     MRPT_START
     rebuild_kdTree_2D();  // First: Create the 2D KD-Tree if required
     out_indices_dist.clear();
-    if (m_kdtree2d_data.m_num_points != 0)
+    if (m_kdtree2d_data.index)
     {
       const num_t xyz[2] = {x0, y0};
       (void)m_kdtree2d_data.index->radiusSearch(&xyz[0], maxRadiusSqr, out_indices_dist, {});
@@ -894,10 +930,12 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_3D();  // First: Create the 3D KD-Tree if required
-    if (!m_kdtree3d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
-
-    if (knn == 0)
+    if (knn == 0 || !m_kdtree3d_data.index)
     {
+      if (!m_kdtree3d_data.m_num_points)
+      {
+        THROW_EXCEPTION("There are no points in the KD-tree.");
+      }
       out_idx.clear();
       out_dist_sqr.clear();
       return;
@@ -945,6 +983,15 @@ class KDTreeCapable
 
   void kdTreeEnsureIndexBuilt3D() { rebuild_kdTree_3D(); }
   void kdTreeEnsureIndexBuilt2D() { rebuild_kdTree_2D(); }
+
+  /** nanoflann calls this while it builds the index. It is what leaves out the points that are not
+   *  valid, so derived classes should not have another method with this name. */
+  template <class BBOX>
+  bool kdtree_get_bbox(BBOX& bb) const
+  {
+    return bb.size() == 2 ? TKDTreeDataHolder<2>::useValidPoints(bb)
+                          : TKDTreeDataHolder<3>::useValidPoints(bb);
+  }
 
   /** @name KD-tree index (de)serialization
    *  @{ */
@@ -1021,10 +1068,9 @@ class KDTreeCapable
       // SkipInitialBuildIndex: construct the index WITHOUT building it, since
       // loadIndex() below installs the deserialized tree instead.
       newIndex = std::make_unique<tree3d_t>(
-          3, derived(),
-          nanoflann::KDTreeSingleIndexAdaptorParams(
-              kdtree_search_params.leaf_max_size,
-              nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex));
+          derived(), nanoflann::KDTreeSingleIndexAdaptorParams(
+                         kdtree_search_params.leaf_max_size,
+                         nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex));
       newIndex->loadIndex(in);
       ASSERTMSG_(static_cast<bool>(in), "kdtree_load_index_3D(): failed to read serialized index.");
     }
@@ -1033,8 +1079,15 @@ class KDTreeCapable
     m_kdtree2d_data.clear();
     m_kdtree3d_data.clear();
     m_kdtree3d_data.m_num_points = N;
-    m_kdtree3d_data.m_dim = 3;
     m_kdtree3d_data.index = std::move(newIndex);
+    if (N != 0)
+    {
+      m_kdtree3d_data.isBuilt = true;
+    }
+    else
+    {
+      m_kdtree3d_data.sizeOfEmptyCloud = 0;
+    }
     m_kdtree_is_uptodate = true;
 #else
     THROW_EXCEPTION("kdtree_load_index_3D() requires nanoflann >= v1.5.0.");
@@ -1091,10 +1144,9 @@ class KDTreeCapable
       // SkipInitialBuildIndex: construct the index WITHOUT building it, since
       // loadIndex() below installs the deserialized tree instead.
       newIndex = std::make_unique<tree2d_t>(
-          2, derived(),
-          nanoflann::KDTreeSingleIndexAdaptorParams(
-              kdtree_search_params.leaf_max_size,
-              nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex));
+          derived(), nanoflann::KDTreeSingleIndexAdaptorParams(
+                         kdtree_search_params.leaf_max_size,
+                         nanoflann::KDTreeSingleIndexAdaptorFlags::SkipInitialBuildIndex));
       newIndex->loadIndex(in);
       ASSERTMSG_(static_cast<bool>(in), "kdtree_load_index_2D(): failed to read serialized index.");
     }
@@ -1103,8 +1155,15 @@ class KDTreeCapable
     m_kdtree2d_data.clear();
     m_kdtree3d_data.clear();
     m_kdtree2d_data.m_num_points = N;
-    m_kdtree2d_data.m_dim = 2;
     m_kdtree2d_data.index = std::move(newIndex);
+    if (N != 0)
+    {
+      m_kdtree2d_data.isBuilt = true;
+    }
+    else
+    {
+      m_kdtree2d_data.sizeOfEmptyCloud = 0;
+    }
     m_kdtree_is_uptodate = true;
 #else
     THROW_EXCEPTION("kdtree_load_index_2D() requires nanoflann >= v1.5.0.");
@@ -1181,15 +1240,129 @@ class KDTreeCapable
     }
 
     /** Free memory (if allocated)  */
-    void clear() noexcept { index.reset(); }
-    using kdtree_index_t =
+    void clear() noexcept
+    {
+      isBuilt = false;
+      sizeOfEmptyCloud = NOT_EMPTY;
+      index.reset();
+    }
+
+    using nanoflann_index_t =
         nanoflann::KDTreeSingleIndexAdaptor<metric_t, Derived, _DIM, std::size_t /*index*/>;
+
+    struct BuildData;
+
+    /** The index, with access to some members of nanoflann, whose names depend on the version. */
+    struct kdtree_index_t : public nanoflann_index_t
+    {
+      /** An index to be loaded. */
+      kdtree_index_t(
+          const Derived& points, const nanoflann::KDTreeSingleIndexAdaptorParams& params) :
+          nanoflann_index_t(_DIM, points, params)
+      {
+      }
+
+      /** Builds an index. The base class does it in its constructor, and calls useValidPoints()
+       *  from there, so `data` needs to know the index before. */
+      kdtree_index_t(
+          BuildData& data,
+          const Derived& points,
+          const nanoflann::KDTreeSingleIndexAdaptorParams& params) :
+          nanoflann_index_t((data.index = this, _DIM), points, params)
+      {
+#if NANOFLANN_VERSION < 0x140
+        // Old versions do not build the index in the constructor
+        this->buildIndex();
+#endif
+      }
+
+#if NANOFLANN_VERSION < 0x140
+      auto& pointList() { return this->vind; }
+#elif NANOFLANN_VERSION < 0x150
+      auto& pointList() { return this->vAcc; }
+#else
+      auto& pointList() { return this->vAcc_; }
+#endif
+
+#if NANOFLANN_VERSION < 0x150
+      auto& pointCount() { return this->m_size; }
+      auto& boundingBox() { return this->root_bbox; }
+#else
+      auto& pointCount() { return this->size_; }
+      auto& boundingBox() { return this->root_bbox_; }
+#endif
+    };
+
+    /** The points to build an index with. It exists only while the index is built. */
+    struct BuildData
+    {
+      BuildData() : m_previous(internal::currentKDTreeBuild<BuildData>())
+      {
+        internal::currentKDTreeBuild<BuildData>() = this;
+      }
+      ~BuildData() { internal::currentKDTreeBuild<BuildData>() = m_previous; }
+      BuildData(const BuildData&) = delete;
+      BuildData& operator=(const BuildData&) = delete;
+
+      struct Limits
+      {
+        num_t low = (std::numeric_limits<num_t>::max)();
+        num_t high = std::numeric_limits<num_t>::lowest();
+
+        void add(num_t value)
+        {
+          low = std::min(low, value);
+          high = std::max(high, value);
+        }
+      };
+      /** Limits of the valid points */
+      std::array<Limits, static_cast<size_t>(_DIM)> limits;
+      /** Indices of the valid points. Empty if all of them are. */
+      std::vector<size_t> validPoints;
+      kdtree_index_t* index = nullptr;
+
+     private:
+      /** Only if reading the points of a cloud needs to build the index of another one. */
+      BuildData* const m_previous;
+    };
+
+    /** nanoflann calls this, via kdtree_get_bbox(), when it has just listed all the points and is
+     *  about to sort them: leaves only the valid ones in the list, and gives their limits. */
+    template <class BBOX>
+    static bool useValidPoints(BBOX& bb)
+    {
+      const BuildData* build = internal::currentKDTreeBuild<BuildData>();
+      if (!build)
+      {
+        // It is another index, made by the user with nanoflann
+        return false;
+      }
+      if (!build->validPoints.empty())
+      {
+        build->index->pointList() = build->validPoints;
+        build->index->pointCount() = build->validPoints.size();
+      }
+      for (size_t dim = 0; dim < build->limits.size(); dim++)
+      {
+        bb[dim].low = build->limits[dim].low;
+        bb[dim].high = build->limits[dim].high;
+      }
+      return true;
+    }
 
     /** nullptr or the up-to-date index */
     std::unique_ptr<kdtree_index_t> index;
 
-    /** Dimensionality. typ: 2,3 */
-    size_t m_dim = _DIM;
+    /** Set once `index` is complete: only then it can be used without locking the mutex. The
+     * index for the other dimensionality may be in use already while this one is built. */
+    std::atomic_bool isBuilt{false};
+
+    /** Set instead of `isBuilt` if the cloud had no valid points, so there is no `index`: the
+     * number of points of the cloud, to notice that others were added. */
+    std::atomic<size_t> sizeOfEmptyCloud{NOT_EMPTY};
+    static constexpr size_t NOT_EMPTY = (std::numeric_limits<size_t>::max)();
+
+    /** Number of points of the cloud when the tree was built, also those that are not valid. */
     size_t m_num_points = 0;
   };
 
@@ -1214,39 +1387,112 @@ class KDTreeCapable
         m_kdtree_disabled_reason.c_str());
   }
 
+  /** Whether a tree can be used as it is, also without locking the mutex. One made for a cloud
+   *  without valid points cannot be used any more if points were added, even if nobody called
+   *  kdtree_mark_as_outdated(). */
+  template <int _DIM>
+  [[nodiscard]] bool isTreeReady(const TKDTreeDataHolder<_DIM>& tree) const
+  {
+    return m_kdtree_is_uptodate &&
+           (tree.isBuilt || tree.sizeOfEmptyCloud == derived().kdtree_get_point_count());
+  }
+
+  /** Finds the limits of the valid points. Returns true if all of them are, or lists them
+   *  otherwise. */
+  template <int _DIM>
+  bool findValidPoints(
+      typename TKDTreeDataHolder<_DIM>::BuildData& data, size_t numCloudPoints) const
+  {
+    constexpr size_t dims = _DIM;
+    auto limits = data.limits;
+    // Almost all the clouds have no invalid points, so look for them in the cheapest way: these
+    // sums are not finite if any coordinate is not.
+    std::array<num_t, dims> sums;
+    sums.fill(0);
+    const auto addCoordinate = [&](size_t i, size_t dim)
+    {
+      const num_t v = derived().kdtree_get_pt(i, static_cast<int>(dim));
+      limits[dim].add(v);
+      sums[dim] += v;
+    };
+    for (size_t i = 0; i < numCloudPoints; i++)
+    {
+      // Not in a loop, since compilers do not always unroll it:
+      addCoordinate(i, 0);
+      addCoordinate(i, 1);
+      if constexpr (dims == 3)
+      {
+        addCoordinate(i, 2);
+      }
+    }
+    const bool allValid =
+        std::all_of(sums.begin(), sums.end(), [](num_t v) { return std::isfinite(v); });
+    if (!allValid)
+    {
+      limits.fill({});
+      for (size_t i = 0; i < numCloudPoints; i++)
+      {
+        std::array<num_t, dims> pt;
+        for (size_t dim = 0; dim < dims; dim++)
+        {
+          pt[dim] = derived().kdtree_get_pt(i, static_cast<int>(dim));
+        }
+        if (!std::all_of(pt.begin(), pt.end(), [](num_t v) { return std::isfinite(v); }))
+        {
+          continue;
+        }
+        data.validPoints.push_back(i);
+        for (size_t dim = 0; dim < dims; dim++)
+        {
+          limits[dim].add(pt[dim]);
+        }
+      }
+    }
+    data.limits = limits;
+    return allValid;
+  }
+
+  /// Builds a tree, replacing the former one. To be called with the mutex locked.
+  template <int _DIM>
+  void buildTree(TKDTreeDataHolder<_DIM>& tree) const
+  {
+    using index_t = typename TKDTreeDataHolder<_DIM>::kdtree_index_t;
+
+    tree.clear();
+    const size_t N = derived().kdtree_get_point_count();
+    typename TKDTreeDataHolder<_DIM>::BuildData data;
+    const bool allValid = findValidPoints<_DIM>(data, N);
+    tree.m_num_points = N;
+    if (N == 0 || (!allValid && data.validPoints.empty()))
+    {
+      tree.sizeOfEmptyCloud = N;
+      return;
+    }
+    tree.index = std::make_unique<index_t>(
+        data, derived(),
+        nanoflann::KDTreeSingleIndexAdaptorParams(kdtree_search_params.leaf_max_size));
+    tree.isBuilt = true;
+  }
+
   /// Rebuild, if needed the KD-tree for 2D (nDims=2), 3D (nDims=3), ...
   /// asking the child class for the data points.
   void rebuild_kdTree_2D() const
   {
-    if (m_kdtree_is_uptodate && m_kdtree2d_data.index)
+    if (isTreeReady(m_kdtree2d_data))
     {
       return;
     }
     kdtree_assert_enabled();
     std::lock_guard<std::mutex> lck(m_kdtree_mtx);
-    using tree2d_t = typename TKDTreeDataHolder<2>::kdtree_index_t;
-
     if (!m_kdtree_is_uptodate)
     {
       m_kdtree2d_data.clear();
       m_kdtree3d_data.clear();
     }
 
-    if (!m_kdtree2d_data.index)
+    if (!isTreeReady(m_kdtree2d_data))
     {
-      // Erase previous tree:
-      m_kdtree2d_data.clear();
-      // And build new index:
-      const size_t N = derived().kdtree_get_point_count();
-      m_kdtree2d_data.m_num_points = N;
-      m_kdtree2d_data.m_dim = 2;
-      if (N)
-      {
-        m_kdtree2d_data.index = std::make_unique<tree2d_t>(
-            2, derived(),
-            nanoflann::KDTreeSingleIndexAdaptorParams(kdtree_search_params.leaf_max_size));
-        m_kdtree2d_data.index->buildIndex();
-      }
+      buildTree(m_kdtree2d_data);
       m_kdtree_is_uptodate = true;
     }
   }
@@ -1255,35 +1501,21 @@ class KDTreeCapable
   /// asking the child class for the data points.
   void rebuild_kdTree_3D() const
   {
-    if (m_kdtree_is_uptodate && m_kdtree3d_data.index)
+    if (isTreeReady(m_kdtree3d_data))
     {
       return;
     }
     kdtree_assert_enabled();
     std::lock_guard<std::mutex> lck(m_kdtree_mtx);
-    using tree3d_t = typename TKDTreeDataHolder<3>::kdtree_index_t;
-
     if (!m_kdtree_is_uptodate)
     {
       m_kdtree2d_data.clear();
       m_kdtree3d_data.clear();
     }
 
-    if (!m_kdtree3d_data.index)
+    if (!isTreeReady(m_kdtree3d_data))
     {
-      // Erase previous tree:
-      m_kdtree3d_data.clear();
-      // And build new index:
-      const size_t N = derived().kdtree_get_point_count();
-      m_kdtree3d_data.m_num_points = N;
-      m_kdtree3d_data.m_dim = 3;
-      if (N)
-      {
-        m_kdtree3d_data.index = std::make_unique<tree3d_t>(
-            3, derived(),
-            nanoflann::KDTreeSingleIndexAdaptorParams(kdtree_search_params.leaf_max_size));
-        m_kdtree3d_data.index->buildIndex();
-      }
+      buildTree(m_kdtree3d_data);
       m_kdtree_is_uptodate = true;
     }
   }

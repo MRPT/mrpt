@@ -69,9 +69,9 @@ siblings are added to it.
 
 ## Examples
 
-- \ref containers_yaml_example: parsing, building, iterating and printing
+- \ref containers_yaml_example "containers_yaml_example": parsing, building, iterating and printing
   YAML documents, including comments.
-- \ref containers_params_by_name: passing a variable set of named parameters
+- \ref containers_params_by_name "containers_params_by_name": passing a variable set of named parameters
   to a function.
 - Python: [mrpt_containers_example.py](pymrpt_example_mrpt_containers_example.html).
 

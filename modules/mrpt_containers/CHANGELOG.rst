@@ -2,6 +2,9 @@
 Changelog for package mrpt_containers
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+
 3.8.1 (2026-12-11)
 ------------------
 * CDynamicGrid3D: reject streams whose cell count disagrees with the dimensions; fix an off-by-one bound in cell index checks (`#1534 <https://github.com/MRPT/mrpt/issues/1534>`_)

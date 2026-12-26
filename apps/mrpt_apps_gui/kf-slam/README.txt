@@ -19,7 +19,7 @@ of the filter and the maps.
 The Kalman Filter can be selected to be a EKF, a IEKF, or a UKF.
 
 See the application description page for more information:
- https://www.mrpt.org/list-of-mrpt::apps/application-KF-SLAM
+ https://docs.mrpt.org/reference/latest/page_app_kf-slam.html
 
 --------------
  COMPILING
@@ -27,7 +27,7 @@ See the application description page for more information:
 Under Linux, invoke "make" at this directory. In windows build this from the global MRPT solution.
 
 For more information check out: 
-http://www.mrpt.org/Building_and_Installing_Instructions
+https://docs.mrpt.org/reference/latest/compiling.html
 
 --------------
   CHANGE LOG

@@ -17,6 +17,9 @@ jobs:
       CTEST_OUTPUT_ON_FAILURE: ON
       # Environment for colcon
       COLCON_HOME: ${{ github.workspace }}/.colcon
+      # Compiler of each matrix entry (CMake picks them up from CC/CXX):
+      CC: ${{ matrix.compiler == 'clang' && 'clang' || 'gcc' }}
+      CXX: ${{ matrix.compiler == 'clang' && 'clang++' || 'g++' }}
 
     strategy:
       fail-fast: false
@@ -67,7 +70,8 @@ jobs:
                            lcov yamllint \
                            libicu-dev libsimpleini-dev \
                            libcli11-dev \
-                           libzstd-dev libtbb-dev
+                           libzstd-dev libtbb-dev \
+                           libzmq3-dev
 
           # libjpeg-turbo only in the gcc job, so CI builds both JPEG
           # decoder configurations (libjpeg-turbo and stb_image):
@@ -78,6 +82,10 @@ jobs:
           # Virtual X display + Mesa software GL, so that the mrpt_gui window
           # tests can run headlessly (they self-skip without a display):
           sudo apt install -y xvfb libgl1-mesa-dri
+
+          if [ "${{ matrix.compiler }}" = "clang" ]; then
+            sudo apt install -y clang
+          fi
 
           # Added: python3-pip and colcon installation via pip
           sudo apt install -y pybind11-dev python3-dev python3-pip
@@ -97,7 +105,8 @@ jobs:
         run: |
           # `xvfb-run` provides the virtual display the mrpt_gui tests need;
           # every other test is unaffected by it.
-          xvfb-run -a --server-args="-screen 0 1280x1024x24" \
+          # `-noreset`: it must keep running after the last window is closed.
+          xvfb-run -a --server-args="-screen 0 1280x1024x24 -noreset" \
             colcon test \
               --event-handlers console_direct+ \
               --return-code-on-test-failure

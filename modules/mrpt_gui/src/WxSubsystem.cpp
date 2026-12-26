@@ -27,24 +27,16 @@
 #include <mathplot/mathplot.h>
 #endif
 
-#include <queue>
+#include <algorithm>
+#include <condition_variable>
+#include <deque>
+#include <iterator>
+#include <vector>
 
 namespace
 {
 const auto WX_SUBSYSTEM_VERBOSE = mrpt::get_env<bool>("MRPT_WX_SUBSYSTEM_VERBOSE", false);
 }
-
-// ------------------------------------------------------------------------
-// Defined: Try to wait for all windows & the thread to exit cleanly.
-// Undefined: Just do a std::this_thread::sleep_for(ms) and quit crossing our
-// fingers.
-//
-//  Problem with the "clean way" is: As of feb/2011, I get this error
-//   at the end:
-//  ** (MRPT:11711): CRITICAL **: giop_thread_request_push: assertion `tdata !=
-//  NULL' failed
-// ------------------------------------------------------------------------
-// #define WXSHUTDOWN_DO_IT_CLEAN
 
 #if MRPT_HAS_WXWIDGETS
 
@@ -62,20 +54,27 @@ bool isConsoleApp_value = true;
 
 // ---------------------------------------------------------------------------
 // Module-local singleton holding mutable global state.
+//
+// NOTE: This is intentionally never destroyed, since the wx thread may still be
+// using it while the static objects are destroyed at program exit.
 // ---------------------------------------------------------------------------
 class WxSubSystemGlobalData
 {
  public:
   static WxSubSystemGlobalData& Instance()
   {
-    static WxSubSystemGlobalData d;
-    return d;
+    static auto* d = new WxSubSystemGlobalData;
+    return *d;
   }
 
   int windowCount{0};
   std::mutex cs_windowCount;
 
-  std::queue<std::unique_ptr<WxSubsystem::TRequestToWxMainThread>> listPendingWxRequests;
+  std::deque<std::unique_ptr<WxSubsystem::TRequestToWxMainThread>> listPendingWxRequests;
+  /** The window that sent the request being processed now, if any. */
+  const void* runningRequestSource{nullptr};
+  std::condition_variable requestDone;
+  /** Protects all the fields about requests. */
   std::mutex cs_listPendingWxRequests;
 
  private:
@@ -92,7 +91,35 @@ bool WxSubsystem::isConsoleApp() { return isConsoleApp_value; }
 namespace
 {
 WxSubsystem::CAuxWxSubsystemShutdowner global_wx_subsystem_shutdown;
+
+/** Waits for the end of the wx thread, since it must not be running while the
+ * libraries it uses are finalized. The wait is limited, in case the thread is
+ * blocked, e.g. by a modal dialog. */
+void waitForWxThreadEnd()
+{
+  auto& wxmtd = WxSubsystem::GetWxMainThreadInstance();
+
+  // Nothing to wait for if it was never launched, or if it is the one exiting:
+  if (!wxmtd.m_wxMainThreadId.joinable() ||
+      wxmtd.m_wxMainThreadId.get_id() == std::this_thread::get_id())
+  {
+    return;
+  }
+
+#ifdef _WIN32
+  // Windows terminates all other threads before unloading the DLLs, so the
+  // thread may never get to signal its end:
+  constexpr auto maxWait = 100ms;
+#else
+  constexpr auto maxWait = 5000ms;
+#endif
+
+  if (wxmtd.m_done.get_future().wait_for(maxWait) == std::future_status::timeout)
+  {
+    std::cerr << "[WxSubsystem] Timeout waiting for the wx thread to end.\n";
+  }
 }
+}  // namespace
 
 WxSubsystem::CAuxWxSubsystemShutdowner::CAuxWxSubsystemShutdowner() = default;
 
@@ -111,7 +138,7 @@ WxSubsystem::CAuxWxSubsystemShutdowner::~CAuxWxSubsystemShutdowner()
       REQ->OPCODE = OpCode::SHUTDOWN;
       WxSubsystem::PushPendingWxRequest(std::move(REQ));
 
-      WxSubsystem::waitWxShutdownsIfNoWindows();
+      waitForWxThreadEnd();
     }
     catch (const std::exception& e)
     {
@@ -237,23 +264,11 @@ int WxSubsystem::CWXMainFrame::notifyWindowDestruction()
     ret = --wxd.windowCount;
   }
 
-  if (ret == 0)
+  // Do not end the wx thread with the last window: it could not be started again
+  // for new windows. That is done at program exit instead.
+  if (ret == 0 && WX_SUBSYSTEM_VERBOSE)
   {
-    // Last window closed; request shutdown of the wx subsystem.
-    if (oneInstance != nullptr)
-    {
-#ifdef WXSHUTDOWN_DO_IT_CLEAN
-      // Cast away volatile: safe here because we are in the wx thread.
-      auto* me = const_cast<CWXMainFrame*>(static_cast<const CWXMainFrame*>(oneInstance));
-      me->Close();
-#endif
-
-      if (WX_SUBSYSTEM_VERBOSE)
-      {
-        std::cout << "[CWXMainFrame::notifyWindowDestruction] numWindows=0. "
-                     "me->Close() called.\n";
-      }
-    }
+    std::cout << "[CWXMainFrame::notifyWindowDestruction] numWindows=0.\n";
   }
 
   return ret;
@@ -262,10 +277,45 @@ int WxSubsystem::CWXMainFrame::notifyWindowDestruction()
 // ---------------------------------------------------------------------------
 // Request queue helpers
 // ---------------------------------------------------------------------------
+namespace
+{
+/** The window that sent a request, or nullptr if none. */
+const void* sourceOf(const WxSubsystem::TRequestToWxMainThread& r)
+{
+  if (r.source2D != nullptr)
+  {
+    return r.source2D;
+  }
+  if (r.source3D != nullptr)
+  {
+    return r.source3D;
+  }
+  return r.sourcePlots;
+}
+
+/** Closes a window whose user object no longer exists. */
+template <class FRAME>
+void closeWithoutUserWindow(void* voidPtr)
+{
+  auto* frame = static_cast<FRAME*>(voidPtr);
+  // It may have been closed and deleted in the meantime:
+  if (frame == nullptr || wxTopLevelWindows.Find(frame) == nullptr)
+  {
+    return;
+  }
+  frame->forgetUserWindow();
+  frame->Close(true /*force*/);
+}
+}  // namespace
+
 std::unique_ptr<WxSubsystem::TRequestToWxMainThread> WxSubsystem::PopPendingWxRequest()
 {
   auto& wxd = WxSubSystemGlobalData::Instance();
   std::lock_guard<std::mutex> locker(wxd.cs_listPendingWxRequests);
+
+  // Asking for the next request means that the previous one is done:
+  wxd.runningRequestSource = nullptr;
+  wxd.requestDone.notify_all();
 
   if (wxd.listPendingWxRequests.empty())
   {
@@ -273,7 +323,8 @@ std::unique_ptr<WxSubsystem::TRequestToWxMainThread> WxSubsystem::PopPendingWxRe
   }
 
   auto ret = std::move(wxd.listPendingWxRequests.front());
-  wxd.listPendingWxRequests.pop();
+  wxd.listPendingWxRequests.pop_front();
+  wxd.runningRequestSource = sourceOf(*ret);
   return ret;
 }
 
@@ -291,7 +342,33 @@ void WxSubsystem::PushPendingWxRequest(std::unique_ptr<TRequestToWxMainThread>&&
 
   auto& wxd = WxSubSystemGlobalData::Instance();
   std::lock_guard<std::mutex> locker(wxd.cs_listPendingWxRequests);
-  wxd.listPendingWxRequests.emplace(std::move(data));
+  wxd.listPendingWxRequests.emplace_back(std::move(data));
+}
+
+void WxSubsystem::DiscardPendingWxRequests(const void* window, std::chrono::milliseconds maxWait)
+{
+  auto& wxd = WxSubSystemGlobalData::Instance();
+
+  // Declared before the lock to destroy the requests without it, since user
+  // functions may own any kind of object:
+  std::vector<std::unique_ptr<TRequestToWxMainThread>> discarded;
+
+  std::unique_lock<std::mutex> locker(wxd.cs_listPendingWxRequests);
+  auto& requests = wxd.listPendingWxRequests;
+
+  const auto itFirst = std::stable_partition(
+      requests.begin(), requests.end(), [window](const auto& r) { return sourceOf(*r) != window; });
+
+  std::move(itFirst, requests.end(), std::back_inserter(discarded));
+  requests.erase(itFirst, requests.end());
+
+  // The wx thread would be waiting for itself:
+  if (wxIsMainThread())
+  {
+    return;
+  }
+  wxd.requestDone.wait_for(
+      locker, maxWait, [&wxd, window]() { return wxd.runningRequestSource != window; });
 }
 
 // ---------------------------------------------------------------------------
@@ -342,28 +419,23 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
         {
           if (msg->source2D != nullptr)
           {
-            auto* wnd = static_cast<CWindowDialog*>(msg->voidPtr);
-            if (wnd == nullptr)
+            auto* wnd = static_cast<CWindowDialog*>(msg->source2D->getWxObject());
+            if (wnd == nullptr || !msg->image)
             {
               break;
             }
-            auto* img = static_cast<wxImage*>(msg->voidPtr2);
-            if (img == nullptr)
-            {
-              break;
-            }
+            const wxImage& img = *msg->image;
 
-            wnd->m_image->AssignImage(new wxBitmap(*img));
+            wnd->m_image->AssignImage(new wxBitmap(img));
 
-            if (wnd->m_image->GetSize().GetX() != img->GetWidth() &&
-                wnd->m_image->GetSize().GetY() != img->GetHeight())
+            if (wnd->m_image->GetSize().GetX() != img.GetWidth() &&
+                wnd->m_image->GetSize().GetY() != img.GetHeight())
             {
-              wnd->m_image->SetSize(img->GetWidth(), img->GetHeight());
-              wnd->m_image->SetMinSize(wxSize(img->GetWidth(), img->GetHeight()));
-              wnd->m_image->SetMaxSize(wxSize(img->GetWidth(), img->GetHeight()));
+              wnd->m_image->SetSize(img.GetWidth(), img.GetHeight());
+              wnd->m_image->SetMinSize(wxSize(img.GetWidth(), img.GetHeight()));
+              wnd->m_image->SetMaxSize(wxSize(img.GetWidth(), img.GetHeight()));
               wnd->Fit();
             }
-            delete img;
             wnd->m_image->Refresh(false);  // false: don't erase bg (avoids flicker)
             wnd->m_image->Update();
           }
@@ -416,8 +488,12 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
             auto* wnd = static_cast<CWindowDialog*>(msg->source2D->getWxObject());
             if (wnd != nullptr)
             {
-              wnd->Close();
+              wnd->Close(true /*force*/);
             }
+          }
+          else
+          {
+            closeWithoutUserWindow<CWindowDialog>(msg->voidPtr);
           }
         }
         break;
@@ -500,8 +576,12 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
             auto* wnd = static_cast<C3DWindowDialog*>(msg->source3D->getWxObject());
             if (wnd != nullptr)
             {
-              wnd->Close();
+              wnd->Close(true /*force*/);
             }
+          }
+          else
+          {
+            closeWithoutUserWindow<C3DWindowDialog>(msg->voidPtr);
           }
         }
         break;
@@ -668,10 +748,10 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
           if (msg->sourcePlots != nullptr)
           {
             auto* wnd = static_cast<CWindowDialogPlots*>(msg->sourcePlots->getWxObject());
-            if (wnd != nullptr)
+            if (wnd != nullptr && msg->image)
             {
               wnd->image(
-                  msg->voidPtr2, msg->vector_x[0], msg->vector_x[1], msg->vector_x[2],
+                  *msg->image, msg->vector_x[0], msg->vector_x[1], msg->vector_x[2],
                   msg->vector_x[3], msg->plotName);
             }
           }
@@ -711,8 +791,12 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
             auto* wnd = static_cast<CWindowDialogPlots*>(msg->sourcePlots->getWxObject());
             if (wnd != nullptr)
             {
-              wnd->Close();
+              wnd->Close(true /*force*/);
             }
+          }
+          else
+          {
+            closeWithoutUserWindow<CWindowDialogPlots>(msg->voidPtr);
           }
         }
         break;
@@ -787,6 +871,9 @@ void WxSubsystem::CWXMainFrame::OnTimerProcessRequests(wxTimerEvent& /*event*/)
             ASSERT_(frame);
             frame->Close();
           }
+          // Closing the frame is not enough: wx deletes it in its next idle event,
+          // which may never come.
+          wxTheApp->ExitMainLoop();
           if (WX_SUBSYSTEM_VERBOSE)
           {
             std::cout << "[WxSubsystem::SHUTDOWN] Done\n";
@@ -897,9 +984,7 @@ int CDisplayWindow_WXAPP::OnExit()
 
   std::lock_guard<std::mutex> lock(WxSubsystem::GetWxMainThreadInstance().m_csWxMainThreadId);
 
-  wxApp::OnExit();
-  CleanUp();
-  return 0;
+  return wxApp::OnExit();  // wxEntryCleanup() will call CleanUp()
 }
 
 // ---------------------------------------------------------------------------
@@ -907,45 +992,11 @@ int CDisplayWindow_WXAPP::OnExit()
 // ---------------------------------------------------------------------------
 void WxSubsystem::waitWxShutdownsIfNoWindows()
 {
-#ifndef WXSHUTDOWN_DO_IT_CLEAN
-
   if (WX_SUBSYSTEM_VERBOSE)
   {
     std::cout << "[WxSubsystem::waitWxShutdownsIfNoWindows] Quick sleep and return.\n";
   }
   std::this_thread::sleep_for(100ms);
-
-#else
-
-  auto& wxd = WxSubSystemGlobalData::Instance();
-  int nOpenWnds;
-  {
-    std::lock_guard<std::mutex> lock(wxd.cs_windowCount);
-    nOpenWnds = wxd.windowCount;
-  }
-
-  if (!nOpenWnds && WxSubsystem::isConsoleApp())
-  {
-    if (WXSUBSYSTEM_VERBOSE)
-    {
-      std::cout << "[WxSubsystem::waitWxShutdownsIfNoWindows] Waiting for "
-                   "WxWidgets thread to shut down...\n";
-    }
-
-    const int maxTimeout =
-#ifdef _DEBUG
-        30000;
-#else
-        5000;
-#endif
-    if (GetWxMainThreadInstance().m_done.get_future().wait_for(
-            std::chrono::milliseconds(maxTimeout)) == std::future_status::timeout)
-    {
-      cerr << "[WxSubsystem::waitWxShutdownsIfNoWindows] Timeout waiting "
-              "for WxWidgets thread to shut down!\n";
-    }
-  }
-#endif
 }
 
 // ---------------------------------------------------------------------------
@@ -1025,7 +1076,7 @@ void wxMainThread()
       std::cout << "[wxMainThread] Finished\n";
     }
 
-    WxSubsystem::GetWxMainThreadInstance().m_done.set_value();
+    WxSubsystem::GetWxMainThreadInstance().m_done.set_value_at_thread_exit();
   }
   else
   {

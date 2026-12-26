@@ -76,5 +76,26 @@ check("loadPluginModule of a missing file", not ok and "no_such_plugin.so" in er
 ok, err = loadPluginModules(_sysb.__file__ + "," + missing)
 check("loadPluginModules with one missing file", not ok and "no_such_plugin.so" in err, err)
 
+print("Timestamps (UTC datetimes)")
+import datetime
+from mrpt.system import (TTimeParts, buildTimestampFromParts, timestampToParts, timeDifference,
+                         timestampAdd, dateTimeToString)
+UTC = datetime.timezone.utc
+parts = TTimeParts()
+parts.year, parts.month, parts.day = 2024, 2, 29
+parts.hour, parts.minute, parts.second = 12, 30, 15.5
+ts = buildTimestampFromParts(parts)
+check("buildTimestampFromParts", ts == datetime.datetime(2024, 2, 29, 12, 30, 15, 500000, tzinfo=UTC),
+      f"got {ts!r}")
+back = timestampToParts(datetime.datetime(2024, 2, 29, 12, 30, 15, 500000, tzinfo=UTC))
+check("timestampToParts", (back.year, back.month, back.day, back.hour, back.minute) ==
+      (2024, 2, 29, 12, 30) and abs(back.second - 15.5) < 1e-6)
+ts2 = timestampAdd(ts, 3661.5)
+check("timestampAdd", ts2 - ts == datetime.timedelta(seconds=3661.5))
+check("timeDifference", abs(timeDifference(ts, ts2) - 3661.5) < 1e-6)
+check("timeDifference with UNIX seconds", abs(timeDifference(100.0, 101.25) - 1.25) < 1e-9)
+check("dateTimeToString", dateTimeToString(ts).startswith("2024/02/29,12:30:15"),
+      dateTimeToString(ts))
+
 print(f"\nResults: {PASS} passed, {FAIL} failed")
 sys.exit(1 if FAIL else 0)

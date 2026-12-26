@@ -102,6 +102,47 @@ void Generator_MT19937::seed(const uint32_t seed)
   m_index = 0;
 }
 
+void Generator_MT19937::seed(const uint32_t* key, const size_t keyLength)
+{
+  if (key == nullptr || keyLength == 0)
+  {
+    throw std::invalid_argument("Generator_MT19937::seed(): empty key");
+  }
+  // init_by_array() of the reference implementation (mt19937ar.c):
+  const uint32_t N = 624;
+  seed(19650218U);
+  uint32_t i = 1;
+  size_t j = 0;
+  for (size_t k = std::max<size_t>(N, keyLength); k; k--)
+  {
+    m_MT[i] = (m_MT[i] ^ ((m_MT[i - 1] ^ (m_MT[i - 1] >> 30)) * 1664525U)) + key[j] +
+              static_cast<uint32_t>(j);
+    i++;
+    j++;
+    if (i >= N)
+    {
+      m_MT[0] = m_MT[N - 1];
+      i = 1;
+    }
+    if (j >= keyLength)
+    {
+      j = 0;
+    }
+  }
+  for (uint32_t k = N - 1; k; k--)
+  {
+    m_MT[i] = (m_MT[i] ^ ((m_MT[i - 1] ^ (m_MT[i - 1] >> 30)) * 1566083941U)) - i;
+    i++;
+    if (i >= N)
+    {
+      m_MT[0] = m_MT[N - 1];
+      i = 1;
+    }
+  }
+  m_MT[0] = 0x80000000U;  // non-zero initial state
+  m_index = 0;
+}
+
 CRandomGenerator& mrpt::random::getRandomGenerator() { return randomGenerator; }
 uint64_t CRandomGenerator::drawUniform64bit() { return m_uint64(m_MT19937); }
 uint32_t CRandomGenerator::drawUniform32bit() { return m_uint32(m_MT19937); }
@@ -115,5 +156,14 @@ void CRandomGenerator::randomize(const uint32_t seed)
 }
 
 void CRandomGenerator::randomize() { randomize(std::random_device{}()); }
+
+void CRandomGenerator::randomize(const std::vector<uint32_t>& key)
+{
+  m_MT19937.seed(key.data(), key.size());
+  // Drop any state cached from the previous sequence:
+  m_normdistribution.reset();
+  m_uint32.reset();
+  m_uint64.reset();
+}
 
 double CRandomGenerator::drawGaussian1D_normalized() { return m_normdistribution(m_MT19937); }

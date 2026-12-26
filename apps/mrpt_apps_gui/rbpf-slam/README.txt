@@ -18,7 +18,7 @@ of the filter and the maps.
 
 See the application description page for more information:
  
- https://www.mrpt.org/list-of-mrpt::apps/application-RBPF-SLAM
+ https://docs.mrpt.org/reference/latest/page_app_rbpf-slam.html
 
 --------------
  COMPILING
@@ -26,7 +26,7 @@ See the application description page for more information:
 Under Linux, invoke "make" at this directory. In windows build this from the global MRPT solution.
 
 For more information check out: 
-http://www.mrpt.org/Building_and_Installing_Instructions
+https://docs.mrpt.org/reference/latest/compiling.html
 
 --------------
   CHANGE LOG

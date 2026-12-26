@@ -1,4 +1,4 @@
-R"XXX(#version 300 es
+R"XXX(// #version 300 es (already in the included header)
 
 // FRAGMENT SHADER: Default shader for MRPT CRenderizable objects
 // Jose Luis Blanco Claraco (C) 2019-2026
@@ -9,7 +9,7 @@ R"XXX(#version 300 es
 
 uniform int num_lights;
 uniform int light_type[MAX_LIGHTS];       // 0=directional, 1=point, 2=spot
-uniform lowp vec3 light_color[MAX_LIGHTS];
+uniform mediump vec3 light_color[MAX_LIGHTS];
 uniform mediump float light_diffuse[MAX_LIGHTS];
 uniform mediump float light_specular[MAX_LIGHTS];
 uniform highp vec3 light_direction[MAX_LIGHTS];
@@ -28,7 +28,7 @@ uniform highp vec3 cam_position;
 uniform highp vec3 cam_ortho_view_dir;
 uniform lowp float materialSpecular;
 uniform highp float materialSpecularExponent;
-uniform lowp vec3 materialEmissive;
+uniform mediump vec3 materialEmissive;
 
 uniform bool fog_enabled;
 uniform lowp vec3 fog_color;
@@ -39,13 +39,14 @@ uniform highp float fog_density;
 
 uniform bool ssao_enabled;
 uniform mediump sampler2D ssaoTexture;
+uniform highp vec2 ssao_viewport_origin; // Pixels: ssaoTexture only covers the viewport
 uniform mediump float ssao_power;
 uniform mediump float ssao_ambient_floor;
 
 in highp vec3 frag_position, frag_normal;
 in lowp vec4 frag_materialColor;
 
-out lowp vec4 color;
+out mediump vec4 color;
 
 void main()
 {
@@ -62,12 +63,21 @@ void main()
 
     // Hemisphere ambient: blend sky/ground color based on world-space normal.z
     mediump vec3 ambientColor = mix(ambient_ground_color, ambient_sky_color, 0.5 + 0.5 * normal.z);
-    mediump float ao_raw = ssao_enabled ? pow(texture(ssaoTexture, gl_FragCoord.xy / vec2(textureSize(ssaoTexture, 0))).r, ssao_power) : 1.0;
+    mediump float ao_raw = ssao_enabled ? pow(texture(ssaoTexture, (gl_FragCoord.xy - ssao_viewport_origin) / vec2(textureSize(ssaoTexture, 0))).r, ssao_power) : 1.0;
     // Remap [0,1] -> [ssao_ambient_floor, 1] so fully-occluded back-lit faces
     // retain some ambient and never go pitch-black.
     mediump float ao = mix(ssao_ambient_floor, 1.0, ao_raw);
     mediump vec3 totalDiffuse = ao * light_ambient * ambientColor;
     mediump vec3 totalSpecular = vec3(0.0);
+
+    // Precomputed light, instead of the ambient one:
+    highp vec3 bakedDiffuse;
+    highp vec3 bakedReflection;
+    if (PrecomputedLight(frag_position, normal, normal, viewDirection, bakedDiffuse, bakedReflection))
+    {
+        totalDiffuse = ao * bakedDiffuse;
+        totalSpecular = ao * materialSpecular * bakedReflection;
+    }
 
     for (int i = 0; i < num_lights; i++)
     {

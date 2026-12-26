@@ -19,7 +19,7 @@
   See example config files in
    https://github.com/MRPT/mrpt/tree/master/share/mrpt/config_files/icp-slam-live/
   or docs in
-   https://www.mrpt.org/list-of-mrpt-apps/application-icp-slam-live/
+   https://docs.mrpt.org/reference/latest/page_app_icp-slam-live.html
   ---------------------------------------------------------------*/
 
 #include <mrpt/apps_gui/ICP_SLAM_App.h>

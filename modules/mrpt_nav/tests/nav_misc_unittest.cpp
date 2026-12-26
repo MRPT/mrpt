@@ -887,3 +887,29 @@ TEST(PlannerSimple2D, origin_and_target_in_the_same_cell)
   ASSERT_EQ(path->size(), 1U);
   EXPECT_NEAR(path->front().x, 0.02, 1e-9);
 }
+
+TEST(PlannerSimple2D, same_cell_close_to_an_obstacle_is_not_found)
+{
+  mrpt::maps::COccupancyGridMap2D grid;
+  grid.setSize(-5.0f, 5.0f, -5.0f, 5.0f, 0.10f);
+  grid.fill(0.9f);
+  const float res = grid.getResolution();
+  grid.setPos(0.5f * res, 0.5f * res, 0.0f);  // a single occupied cell
+
+  PlannerSimple2D planner;
+  planner.robotRadius = 0.3f;  // obstacles are enlarged by 3 cells
+
+  // Targets at increasing cell distances from the obstacle: the result must
+  // be the same whether the origin is far away or in the target cell.
+  for (int d = 0; d <= 5; d++)
+  {
+    const mrpt::poses::CPose2D target((d + 0.5) * res, 0.5 * res, 0);
+    const mrpt::poses::CPose2D sameCell((d + 0.4) * res, 0.4 * res, 0);
+    const mrpt::poses::CPose2D far(-3.0, -3.0, 0);
+
+    const bool foundFromFar = planner.computePath(grid, far, target).has_value();
+    const bool foundFromSameCell = planner.computePath(grid, sameCell, target).has_value();
+    EXPECT_EQ(foundFromFar, d >= 3) << "d=" << d;
+    EXPECT_EQ(foundFromSameCell, foundFromFar) << "d=" << d;
+  }
+}

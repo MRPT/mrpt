@@ -29,9 +29,8 @@ class CMyGLCanvas_DisplayWindow3D;
 
 /** A graphical user interface (GUI) for efficiently rendering 3D scenes in
  * real-time.
- *  This class always contains internally an instance of opengl::Scene,
- * which
- *   the objects, viewports, etc. to be rendered.
+ *  This class always contains internally an instance of mrpt::viz::Scene,
+ * which holds the objects, viewports, etc. to be rendered.
  *
  *  Images can be grabbed automatically to disk for easy creation of videos.
  *  See CDisplayWindow3D::grabImagesStart  (and for creating videos,
@@ -434,7 +433,7 @@ class CDisplayWindow3D : public mrpt::gui::CBaseGUIWindow
 /**  An event sent by a CDisplayWindow3D window when an image is saved after
  * enabling this feature with CDisplayWindow3D::grabImagesStart()
  *
- *  IMPORTANTE NOTICE: Event handlers in your observer class will be invoked
+ *  IMPORTANT NOTICE: Event handlers in your observer class will be invoked
  * from the wxWidgets internal MRPT thread,
  *    so all your code in the handler must be thread safe.
  */

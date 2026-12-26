@@ -2,6 +2,11 @@
 Changelog for package mrpt_data
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* Config files: fix the depth resolution and missing distortion model in kinect.ini and openNI2.ini, tune ro-localization-demo.ini, and remove keys ignored by MRPT 3 (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

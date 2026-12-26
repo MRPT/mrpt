@@ -22,7 +22,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CGridPlaneXY](preview_CGridPlaneXY.png)
  *
- * \sa opengl::Scene
+ * \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CGridPlaneXY : virtual public CVisualObject, public VisualObjectParams_Lines

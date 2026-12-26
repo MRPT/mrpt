@@ -48,6 +48,7 @@ See :ref:`downloadmrpt`.
   page_app_simul-beacons.rst
   page_app_simul-gridmap.rst
   page_app_velodyne-view.rst
+  page_app_kinect-3d-view.rst
   page_app_mrpt-performance.rst
 
 Viewers and GUI tools
@@ -341,6 +342,13 @@ Simulation, sensors and benchmarks
     :class-card: mrpt-app-card-text
 
     View live Velodyne LiDAR data or PCAP files, and record datasets.
+
+  .. grid-item-card:: kinect-3d-view
+    :link: page_app_kinect-3d-view
+    :link-type: doc
+    :class-card: mrpt-app-card-text
+
+    View live RGB+D data from a Kinect (v1) sensor in 3D.
 
   .. grid-item-card:: mrpt-performance
     :link: page_app_mrpt-performance

@@ -41,6 +41,8 @@
 #include <mrpt/viz/CSetOfObjects.h>
 #include <mrpt/viz/Viewport.h>
 
+#include <vector>
+
 // JLBC: Unix X headers have these funny things...
 #ifdef Button1
 #undef Button1
@@ -265,6 +267,9 @@ class ptgConfiguratorframe : public wxFrame
   mpFXYVector *m_graph_head_all, *m_graph_head_indiv;
   mpFXYVector *m_graph_path_x, *m_graph_path_y, *m_graph_path_phi, *m_graph_path_dist;
   mpFXYVector *m_graph_path_vx, *m_graph_path_vy, *m_graph_path_omega;
+  /** One curve per velocity command component, vs. the path index */
+  std::vector<mpFXYVector*> m_graph_velcmds;
 
   static void prepareRobotPathPlot(mpWindow* plot, mpFXYVector** graph, const std::string& name);
+  void updateVelCmdsPlot();
 };

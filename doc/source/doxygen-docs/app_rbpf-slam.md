@@ -26,7 +26,7 @@ Run from the config directory, since the dataset paths are relative:
     cd modules/mrpt_data/config_files/rbpf-slam
     rbpf-slam gridmapping_RBPF_grid_ICPbased_malaga.ini   # grid mapping, 2D laser
     rbpf-slam gridmapping_optimal_sampling.ini            # grid mapping, optimal sampling
-    rbpf-slam RO-SLAM_simulatedData_MC.ini                # range-only SLAM (beacons)
+    rbpf-slam RO-SLAM_simulatedData_SOG.ini               # range-only SLAM (beacons)
 
 # Configuration file
 
@@ -49,8 +49,10 @@ All options are in the `[MappingApplication]` section:
   `localizeLinDistance`, `localizeAngDistance_deg`.
 - Particle filter (mrpt::bayes::CParticleFilter::TParticleFilterOptions):
   `PF_algorithm` (0: standard proposal, 1: auxiliary PF, 2: optimal proposal
-  (ICP-based for grid maps), 3: auxiliary PF with optimal sampling),
-  `resamplingMethod`, `sampleSize`, `adaptiveSampleSize`, `BETA`, ...
+  (ICP-based for grid or point maps), 3: auxiliary PF with optimal sampling),
+  `resamplingMethod`, `sampleSize`, `adaptiveSampleSize`, `BETA`, ... See
+  [RBPF-SLAM algorithms](tutorial-rbpf-slam.html) for which algorithm to use
+  with each map type.
 - The metric maps (`occupancyGrid_count`, `pointsMap_count`, `beaconMap_count`,
   ...) and their options in sections `[MappingApplication_occupancyGrid_00_creationOpts]`,
   `[..._insertOpts]`, `[..._likelihoodOpts]`, as described in
@@ -80,4 +82,6 @@ The `.simplemap` can be turned into other maps with
 # See also
 
 - [icp-slam](page_app_icp-slam.html): faster, but without loop closure.
+- [Range-only localization and mapping](range_only_localization_mapping.html):
+  range-only SLAM with beacon maps.
 - mrpt::slam::CMetricMapBuilderRBPF, mrpt::maps::CMultiMetricMapPDF

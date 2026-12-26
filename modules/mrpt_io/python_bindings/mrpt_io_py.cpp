@@ -432,6 +432,9 @@ PYBIND11_MODULE(_bindings, m)
           "Method for getting the current cursor position in the compressed data, where 0 is the "
           "first byte and TotalBytesCount-1 the last one.")
       .def(
+          "getUncompressedPosition", &mrpt::io::CCompressedInputStream::getUncompressedPosition,
+          "Returns the number of bytes read so far, after decompression.")
+      .def(
           "getStreamDescription", &mrpt::io::CCompressedInputStream::getStreamDescription,
           "Returns a human-friendly description of the stream, e.g. a filename.")
       .def(

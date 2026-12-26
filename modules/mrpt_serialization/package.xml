@@ -5,13 +5,15 @@
 -->
 <package format="3">
   <name>mrpt_serialization</name>
-  <version>3.8.1</version>
+  <version>3.9.0</version>
   <description>The MRPT C++ library mrpt_serialization</description>
 
   <maintainer email="joseluisblancoc@gmail.com">Jose-Luis Blanco-Claraco</maintainer>
-  <license file="LICENSE">BSD</license>
+  <license file="LICENSE">BSD-3-Clause</license>
 
-  <url type="website">https://github.com/MRPT/</url>
+  <url type="website">https://www.mrpt.org/</url>
+  <url type="repository">https://github.com/MRPT/mrpt</url>
+  <url type="bugtracker">https://github.com/MRPT/mrpt/issues</url>
 
   <!-- BUILD TOOLS -->
   <buildtool_depend>cmake</buildtool_depend>

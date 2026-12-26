@@ -236,8 +236,8 @@ bool CMemoryStream::loadBufferFromFile(const std::string& file_name)
   }
 }
 
-// Used in mrpt_send_to_zmq(). `hint` points to a `TFreeFnDataForZMQ` struct, to
-// be freed here.
+// Unused, kept for ABI compatibility. `hint` points to a `TFreeFnDataForZMQ`
+// struct, to be freed here.
 void mrpt::io::internal::free_fn_for_zmq(void* /* data*/, void* hint)
 {
   auto* fd = reinterpret_cast<mrpt::io::internal::TFreeFnDataForZMQ*>(hint);

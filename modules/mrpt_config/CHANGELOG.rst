@@ -2,6 +2,12 @@
 Changelog for package mrpt_config
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* CConfigFilePrefixer: fix wrong names from getAllKeys() and getAllSections() (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* INI files: "key = // comment" is now an empty value, so values cannot start with "//" (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

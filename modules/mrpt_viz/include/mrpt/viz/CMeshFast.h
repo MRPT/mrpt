@@ -30,7 +30,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CMeshFast](preview_CMeshFast.png)
  *
- *  \sa opengl::Scene
+ *  \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 class CMeshFast : virtual public CVisualObject, public VisualObjectParams_Points

@@ -15,6 +15,7 @@
 #include <gtest/gtest.h>
 #include <mrpt/apps_gui/MonteCarloLocalization_App.h>
 #include <mrpt/poses/Lie/SE.h>
+#include <mrpt/system/CDirectoryExplorer.h>
 #include <mrpt/system/filesystem.h>
 #include <test_mrpt_common.h>
 
@@ -141,4 +142,30 @@ TEST(MonteCarloLocalization_Rawlog, RunForSampleDataset_3D)
 
     if (tester_result_ok) break;
   }
+}
+
+TEST(MonteCarloLocalization_Rawlog, SceneFrequencyZeroDisablesScenes)
+{
+  using namespace std::string_literals;
+  const std::string outPrefix = mrpt::system::getTempFileName() + "_dir"s;
+  constexpr int numParticles = 2000;
+
+  generic_pf_test(
+      "localization_demo.ini", "localization_demo.rawlog", "localization_demo.simplemap.gz",
+      [&](mrpt::config::CConfigFileBase& cfg)
+      {
+        cfg.write(MCL::sect, "3DSceneFrequency", 0);
+        cfg.write(MCL::sect, "particles_count", numParticles);
+        cfg.write(MCL::sect, "logOutput_dir", outPrefix);
+      },
+      [&](mrpt::apps::MonteCarloLocalization_Base& o)
+      {
+        // The whole dataset must be processed, without saving any 3D scene:
+        EXPECT_EQ(o.out_estimated_path.size(), 37U);
+
+        const auto dir3D = mrpt::format("%s_000_%07i/3D", outPrefix.c_str(), numParticles);
+        ASSERT_DIRECTORY_EXISTS_(dir3D);
+        const auto files = mrpt::system::CDirectoryExplorer::explore(dir3D, FILE_ATTRIB_ARCHIVE);
+        EXPECT_TRUE(files.empty());
+      });
 }

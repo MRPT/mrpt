@@ -35,53 +35,27 @@ namespace obs
 // mrpt::poses::CPose3D * robotPoseInTheWorld, const bool PROJ3D_USE_LUT);
 //	}
 
-/** Declares a class derived from "CObservation" that
- *      encapsules an omnidirectional RGBD measurement from a set of RGBD
- *sensors.
- *  This kind of observations can carry one or more of these data fields:
- *    - 3D point cloud (as float's).
- *    - 2D range image (as a matrix): Each entry in the matrix
- *"rangeImage(ROW,COLUMN)" contains a distance or a depth (in meters), depending
- *on \a range_is_depth.
- *    - 2D intensity (grayscale or RGB) image (as a mrpt::img::CImage): For
- *SwissRanger cameras, a logarithmic A-law compression is used to convert the
- *original 16bit intensity to a more standard 8bit graylevel.
+/** An omnidirectional RGB+D observation from a set of NUM_SENSORS RGB+D
+ * cameras, as grabbed by mrpt::hwdrivers::COpenNI2_RGBD360.
  *
- *  The coordinates of the 3D point cloud are in millimeters with respect to the
- *RGB camera origin of coordinates
+ * For each sensor, it can carry:
+ *    - A range image (`rangeImages[i]`, if `hasRangeImage`): each entry
+ *      `rangeImages[i](ROW,COLUMN)` is a range, in units of `rangeUnits`
+ *      meters.
+ *    - An intensity (grayscale or RGB) image (`intensityImages[i]`, if
+ *      `hasIntensityImage`).
  *
- *  The 2D images and matrices are stored as common images, with an up->down
- *rows order and left->right, as usual.
- *   Optionally, the intensity and confidence channels can be set to
- *delayed-load images for off-rawlog storage so it saves
- *   memory by having loaded in memory just the needed images. See the methods
- *load() and unload().
- *  Due to the intensive storage requirements of this kind of observations, this
- *observation is the only one in MRPT
- *   for which it's recommended to always call "load()" and "unload()" before
- *and after using the observation, *ONLY* when
- *   the observation was read from a rawlog dataset, in order to make sure that
- *all the externally stored data fields are
- *   loaded and ready in memory.
+ * The 2D images and matrices are stored as common images, with an up->down
+ * rows order and left->right, as usual.
+ * The intensity images can be delayed-load images, for off-rawlog storage
+ * (see mrpt::img::CImage::setExternalStorage()).
  *
- *  Classes that grab observations of this type are:
- *		- mrpt::hwdrivers::CKinect
+ * This class does not provide a conversion into 3D point clouds (there is no
+ * unprojectInto(), unlike in mrpt::obs::CObservation3DRangeScan): the range
+ * images must be unprojected by the user code.
  *
- *
- *  3D point clouds can be generated at any moment after grabbing with
- *CObservationRGBD360::unprojectInto() and
- *CObservationRGBD360::unprojectInto(), provided the correct
- *   calibration parameters.
- *
- *  \note Starting at serialization version 3 (MRPT 0.9.1+), the 3D point cloud
- *and the rangeImage can both be stored externally to save rawlog space.
- *  \note Starting at serialization version 5 (MRPT 0.9.5+), the new field \a
- *range_is_depth
- *  \note Starting at serialization version 6 (MRPT 0.9.5+), the new field \a
- *intensityImageChannel
- *
- * \sa mrpt::hwdrivers::CSwissRanger3DCamera, mrpt::hwdrivers::COpenNI2_RGBD360,
- *CObservation
+ * \sa mrpt::hwdrivers::COpenNI2_RGBD360, mrpt::obs::CObservation3DRangeScan,
+ * CObservation
  * \ingroup mrpt_obs_grp
  */
 class CObservationRGBD360 : public CObservation
@@ -111,8 +85,8 @@ class CObservationRGBD360 : public CObservation
 
   /** true means the field rangeImage contains valid data */
   bool hasRangeImage{false};
-  /** If hasRangeImage=true, a matrix of floats with the range data as
-   * captured by the camera (in meters) \sa range_is_depth */
+  /** If hasRangeImage=true, the range images as captured by each camera, in
+   * units of \a rangeUnits */
   mrpt::math::CMatrix_u16 rangeImages[NUM_SENSORS];
 
   /** Units for integer depth values in rangeImages */
@@ -124,10 +98,10 @@ class CObservationRGBD360 : public CObservation
 
   /** true means the field intensityImage contains valid data */
   bool hasIntensityImage{false};
-  /** If hasIntensityImage=true, a color or gray-level intensity image of the
-   * same size than "rangeImage" */
+  /** If hasIntensityImage=true, a color or gray-level intensity image from
+   * each camera */
   mrpt::img::CImage intensityImages[NUM_SENSORS];
-  /** Projection parameters of the 8 RGBD sensor. */
+  /** Projection parameters of each RGBD sensor. */
   mrpt::img::TCamera sensorParamss[NUM_SENSORS];
 
   /** The maximum range allowed by the device, in meters (e.g. 8.0m, 5.0m,...)

@@ -45,7 +45,7 @@ namespace bayes
  *    Jacobians and the Kalman gain are re-evaluated at each of the
  *    TKF_options::IKF_iterations iterates.
  *
- *  For further details see: https://www.mrpt.org/Kalman_Filters
+ *  For further details see: https://docs.mrpt.org/reference/latest/tutorial-ekf.html
  * \sa bayes::CKalmanFilterCapable::KF_options
  * \ingroup mrpt_bayes_grp
  */
@@ -209,7 +209,7 @@ void addNewLandmarks(
  * - 2009/DEC: Totally rewritten as a generic template using fixed-size
  *   matrices where possible (JLBC).
  *
- * For further details and examples see: https://www.mrpt.org/Kalman_Filters
+ * For further details and examples see: https://docs.mrpt.org/reference/latest/tutorial-ekf.html
  *
  * \sa mrpt::slam::CRangeBearingKFSLAM, mrpt::slam::CRangeBearingKFSLAM2D
  * \ingroup mrpt_bayes_grp
@@ -648,7 +648,7 @@ class CKalmanFilterCapable : public mrpt::system::COutputLogger
    *  It is protected since derived classes must provide a problem-specific
    * entry point for users.
    *  The exact order in which this method calls the virtual method is
-   * explained in https://www.mrpt.org/Kalman_Filters
+   * explained in https://docs.mrpt.org/reference/latest/tutorial-ekf.html
    */
   void runOneKalmanIteration();
 

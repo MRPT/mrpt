@@ -170,6 +170,8 @@ void COpenNI2_RGBD360::getNextObservation(
   if (m_grab_depth || m_grab_3D_points) newObs.hasRangeImage = true;
 
   newObs.timestamp = mrpt::Clock::now();
+  newObs.sensorLabel = m_sensorLabel;
+  newObs.sensorPose = m_sensorPoseOnRobot;
 
   for (unsigned sensor_id = 0; sensor_id < (unsigned int)NUM_SENSORS; sensor_id++)
   {
@@ -180,6 +182,8 @@ void COpenNI2_RGBD360::getNextObservation(
         newObs.rangeImages[sensor_id], newObs.timestamps[sensor_id], there_is_obs, hardware_error,
         sensor_id);
   }
+
+  out_obs = newObs;
 
 #else
   THROW_EXCEPTION("MRPT was built without OpenNI2 support");

@@ -41,7 +41,7 @@ namespace mrpt::graphs
  * once.
  *   - Call updateEstimation() to run one step of the linear SparseQR solver.
  *
- * \ingroup mrpt_graph_grp
+ * \ingroup mrpt_graphs_grp
  */
 class ScalarFactorGraph : public mrpt::system::COutputLogger
 {

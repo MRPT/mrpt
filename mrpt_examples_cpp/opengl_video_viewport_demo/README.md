@@ -1,1 +1,1 @@
-Shows live camera images in a 2D viewport overlaid on a 3D scene.
+Shows the frames of a camera or video file, chosen by the user at startup, in viewports in image mode (mrpt::viz::Viewport::setImageView()): one filling a window, and a small transparent one over a 3D scene in a second window.

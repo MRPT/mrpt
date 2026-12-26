@@ -199,7 +199,7 @@ int main(int argc, char** argv)
           // There are several methods to do this.
           //  Switch the #if's to select among the options:
           // See also:
-          // https://www.mrpt.org/Generating_3D_point_clouds_from_RGB_D_observations
+          // https://docs.mrpt.org/reference/latest/tutorial-rgbd-point-clouds.html
           // -------------------------------------------------------
           if (newObs->hasRangeImage)
           {

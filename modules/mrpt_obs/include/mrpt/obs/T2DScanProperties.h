@@ -13,6 +13,8 @@
 */
 #pragma once
 
+#include <cstddef>
+
 namespace mrpt::obs
 {
 /** Auxiliary struct that holds all the relevant *geometry* information about a
@@ -24,7 +26,7 @@ namespace mrpt::obs
  */
 struct T2DScanProperties
 {
-  size_t nRays;
+  std::size_t nRays;
   double aperture;
   /** Angles storage order: true=counterclockwise; false=clockwise */
   bool rightToLeft;

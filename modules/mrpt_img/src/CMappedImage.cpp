@@ -28,6 +28,11 @@ CMappedImage::CMappedImage(
     CImage::Ptr img, double x0, double x1, double y0, double y1, TInterpolationMethod method) :
     m_img(std::move(img)), m_x0(x0), m_x1(x1), m_y0(y0), m_y1(y1), m_pixel_size(0), m_method(method)
 {
+  // getPixel() reads 8-bit gray pixels:
+  if (m_img->getPixelDepth() != PixelDepth::D8U)
+  {
+    m_img = std::make_shared<CImage>(m_img->toPixelDepth(PixelDepth::D8U));
+  }
   if (m_img->isColor())
   {
     auto new_img = CImage::Create();

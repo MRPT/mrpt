@@ -20,13 +20,13 @@ serializing 3-D scenes. In MRPT 3.0 this API moved from the former
 migration details).
 
 Key entry points:
-- mrpt::viz::CVisualObject — base class for all 3-D visual objects
+- mrpt::viz::CVisualObject: base class for all 3-D visual objects
   (renamed from the former `CRenderizable`).
-- mrpt::viz::Scene — a complete 3-D scene (renamed from `COpenGLScene`).
-- mrpt::viz::Viewport — a sub-region of a scene with its own camera
+- mrpt::viz::Scene: a complete 3-D scene (renamed from `COpenGLScene`).
+- mrpt::viz::Viewport: a sub-region of a scene with its own camera
   (renamed from `COpenGLViewport`).
-- mrpt::viz::CCamera — camera parameters for a viewport.
-- mrpt::viz::stock_objects — convenience factory functions for common
+- mrpt::viz::CCamera: camera parameters for a viewport.
+- mrpt::viz::stock_objects: convenience factory functions for common
   objects (coordinate axes, robot models, etc.).
 
 To actually **render** a scene on screen, use mrpt::gui::CDisplayWindow3D
@@ -54,6 +54,8 @@ Below is a list of the available rendering primitive classes.
 - mrpt::viz::CMeshFast: ![CMeshFast](preview_CMeshFast.png)
 - mrpt::viz::CPointCloud: ![CPointCloud](preview_CPointCloud.png)
 - mrpt::viz::CPointCloudColoured: ![CPointCloudColoured](preview_CPointCloudColoured.png)
+  (see [3D point clouds from RGB-D observations](tutorial-rgbd-point-clouds.html)
+  to fill these clouds from depth cameras)
 - mrpt::viz::CPolyhedron: ![CPolyhedron](preview_CPolyhedron.png)
 - mrpt::viz::CSetOfLines: ![CSetOfLines](preview_CSetOfLines.png)
 - mrpt::viz::CSphere: ![CSphere](preview_CSphere.png)
@@ -85,6 +87,7 @@ Note: The following extra visual classes are provided by other libraries:
 ## Multi-light API
 
 MRPT 3.0 supports up to 8 simultaneous lights via
-mrpt::viz::TLightParameters. See \ref porting_mrpt3 section 10 for details.
+mrpt::viz::TLightParameters (directional, point and spot lights). See the
+`mrpt_viz` section of \ref porting_mrpt3 for details.
 
 # Library contents

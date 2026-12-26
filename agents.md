@@ -21,6 +21,8 @@ or reviewing code in this repository.
 * Build: `colcon build --packages-up-to mrpt_XXX`, then `. install/setup.bash`
   to run executables or tests. `colcon_defaults.yaml` at the repo root already
   sets symlink install, RelWithDebInfo and `CMAKE_EXPORT_COMPILE_COMMANDS`.
+  Installed headers are still copies: after editing a header, rebuild its own
+  module before building or testing the modules that include it.
 * CMake: `cmake_minimum_required(VERSION 3.16)`, always
   `find_package(mrpt_common REQUIRED)`, and define libraries with
   `mrpt_add_library` (handles C++ standard, exports, install, .so versioning):
@@ -53,7 +55,9 @@ mrpt_add_library(
   the first paragraph of `mrpt_examples_cpp/<name>/README.md` or the first
   docstring line of `mrpt_examples_py/<name>.py`; the optional thumbnail is
   `doc/source/images/<name>_screenshot.webp`; an optional `mrpt-example:` line
-  declares `requires=gui,hardware,dataset`, tags or a video.
+  declares `requires=gui,hardware,dataset`, tags or a video. READMEs are also
+  read on GitHub: link docs pages with absolute
+  `https://docs.mrpt.org/reference/latest/...` URLs.
 
 ## 2. C++ guidelines
 
@@ -165,6 +169,12 @@ mrpt_add_library(
   store a separate count field. Missing entries read as 0, `false` or `""`.
   Large per-element arrays in `mrpt_obs` use the base64 blobs of
   `src/schema_base64_array.h` (`{"dtype": "<f4", "base64": ...}`) instead.
+  `CArchive::read()` overrides must return 0 at the end of the data, not
+  throw: only that is a `CExceptionEOF` where an object starts. Exceptions of
+  the stream (e.g. `CCompressedInputStream` on truncated or corrupted data)
+  pass through.
+  The header-only `zmq_serialization.h` is tested in `mrpt_poses`, only if
+  libzmq (`libzmq3-dev`) is found.
 * **mrpt_img**: `CImage::at<T>()` is a raw `reinterpret_cast`; for 3-channel
   images use `at<uint8_t>(x, y, channel)`, not `at<TColor>()`.
   `scaleHalf()`/`grayscale()` dispatch to SSE2/SSSE3 kernels and return whether
@@ -172,6 +182,9 @@ mrpt_add_library(
   in place. `scaleHalf()` with `IMG_INTERP_NN` point-samples.
   `BayerPattern` names the top-left 2x2 block (ROS convention); OpenCV's
   `COLOR_Bayer*` names are shifted (ROS `RGGB` == `COLOR_BayerBG2RGB`).
+  `loadFromFile()`/`loadFromEncodedBuffer()` keep 16-bit files (PNG...) as
+  `PixelDepth::D16U`; drawing and filters are 8-bit only (convert with
+  `toPixelDepth()`), and `saveToFile()` writes 8 bits per channel.
   JPEG is decoded with libjpeg-turbo if found at build time, else stb_image:
   pixels differ by a few levels between builds, so tests must not compare
   decoded JPEG pixels exactly (`CImage::setUseLibJpegTurbo(false)` or
@@ -196,9 +209,14 @@ mrpt_add_library(
   identity outside instanced draws).
   Texture units are fixed in `DefaultShaders.h`; every sampler a shader
   declares must be set to a unit even when unused, never one used by a sampler
-  of another type (a GL error); disabled `sampler2D`s may point to unit 0. The cube face convention of point light
+  of another type (a GL error); disabled `sampler2D`s may point to unit 0.
+  `irradiance-volume.f.glsl` and `mrpt::viz::CIrradianceVolume::lightAt()` do
+  the same math: change both. The cube face convention of point light
   shadow maps is duplicated in `CompiledViewport.cpp` and
-  `shadow-calculation.f.glsl`: change both. Each cube face is cached by a
+  `shadow-calculation.f.glsl`: change both. So is the choice of the light with
+  cascaded shadows (the first directional one), in
+  `TLightParameters::primaryDirectionalDirection()` and the
+  `*triangles-shadow-2nd.f.glsl` shaders. Each cube face is cached by a
   hash of the `m_changeCount` of the proxies in its frustum, so
   `CompiledScene` must bump it only on actual changes.
   `glLineWidth()` > 1 does not work in core profile/ES/WebGL: lines wider
@@ -210,10 +228,15 @@ mrpt_add_library(
   (u,v) at the corner of pixel (u,v), not its center: rendered objects appear
   0.5 px up-left of `camera_geometry` projections. `CFBORender` lens
   distortion follows the same convention.
+  `CFBORender::setHDR()` renders the scene into a `GL_RGBA16F` image: fragment
+  shaders must not clamp lit colors, nor output them as `lowp` (up to 2.0 in ES).
+  `glGenerateMipmap()` is only an exact average for power-of-two sizes; in others,
+  each driver shifts or drops texels.
 * **mrpt_imgui**: the shared framework of the ImGui apps (app shell with
   docking, background scene, timeline, image/plot/log panels, file dialogs,
   `AsyncTask`). It links Dear ImGui + ImPlot PUBLIC from `mrpt_imgui_vendor`
-  (static library; both packages are skipped without `libglfw3-dev`). Keep it
+  (static library; without GLFW, configuring the vendor package fails unless
+  `-DMRPT_IMGUI_VENDOR_ENABLE=OFF`, and then both packages are skipped). Keep it
   free of `mrpt_obs`/`mrpt_maps`: per-observation panels belong to the
   registry in `apps/mrpt_apps_gui/imgui-common/` (internal, not installed).
   `renderAsBackground()` draws from an ImGui draw callback straight into the
@@ -223,6 +246,11 @@ mrpt_add_library(
   links wxWidgets privately; test targets need
   `target_link_libraries(... PRIVATE imp_wxwidgets)`. macOS/Windows CI builds
   with `-DDISABLE_WXWIDGETS=ON`.
+  The wx thread is not stopped with the last window but at program exit, while
+  static objects are destroyed: never destroy global data that it uses.
+  wx windows can only be modified from the wx thread: other threads must send
+  requests (`PushPendingWxRequest()`), and lock `CBaseGUIWindow::m_mtx` to read
+  from the window. Never hold it while publishing events.
 * **mrpt_hwdrivers**: several `MRPT_HAS_*` macros (`MRPT_HAS_OPENCV`,
   `MRPT_HAS_ROBOPEAK_LIDAR`, `MRPT_HAS_NIDAQMX*`, `MRPT_HAS_PGR_FLYCAPTURE2`,
   `MRPT_HAS_KINECT_CL_NUI`) are never defined in 3.x, so those paths are
@@ -243,13 +271,16 @@ mrpt_add_library(
   `CObservation3DRangeScan::unprojectInto()` colors points straight from the
   intensity pixel of each depth pixel only if both cameras coincide and their
   images have the same size; otherwise it projects them, with the intensity lens
-  distortion (feature macro `MRPT_HAS_3DSCAN_INTENSITY_PROJECTION`).
+  distortion (feature macro `MRPT_HAS_3DSCAN_INTENSITY_PROJECTION`). Into
+  another container, it stores each output pixel in `points3D_idxs_{x,y}` only
+  if `hasPoints3D` is false: the observation's own points are never altered.
   GNSS message fields are `#pragma pack(1)`: copy them before binding them to a
   reference (e.g. in `EXPECT_EQ`), or they crash on armhf (Bus error).
 * **mrpt_maps**: `CVoxelMapRGB` / `CColouredOctoMap` color 3D scans via
   `hasRangeImage` + camera intrinsics, not `hasPoints3D` (a hand-built
   `CObservation3DRangeScan` needs `setIntrinsicParamsFromValues()` and a filled
-  `rangeImage`). `CGasConcentrationGridMap2D::build_Gaussian_Wind_Grid()`
+  `rangeImage`); without a range image, `CVoxelMapRGB` inserts the uncolored
+  `points3D_*`. `CGasConcentrationGridMap2D::build_Gaussian_Wind_Grid()`
   caches a LUT file in the current working directory.
   `COccupancyGridMap3D`'s `determineMatching2D()` and `compute3DMatchingRatio()`
   are unimplemented and throw; it has no observation likelihood
@@ -281,8 +312,9 @@ mrpt_add_library(
   exceptions; longitude 180 is zone 1).
 * Known-unreachable code kept on purpose: `mrpt_rtti`'s deferred
   class-registration queue, the `shared_ptr<yaml>` alternative in
-  `mrpt_containers`' `scalar_t` (ABI-affecting), and `mrpt_viz`'s
-  `CTextMessageCapable::regenerateGLobjects()`.
+  `mrpt_containers`' `scalar_t` (ABI-affecting), `mrpt_viz`'s
+  `CTextMessageCapable::regenerateGLobjects()`, and `mrpt_io`'s
+  `internal::free_fn_for_zmq()` (ABI).
 
 ## 5. Recurring defect shapes worth grepping for
 
@@ -293,6 +325,9 @@ mrpt_add_library(
   accessors trusting those sizes then index past the buffer.
 * `for (size_t i = 0; i < n - 1; i++)` underflows when `n == 0`; write
   `i + 1 < n`.
+* Grid indices from `x2idx()`/`y2idx()` are negative for points outside the
+  map: stored in unsigned variables (or compared to unsigned loop counters)
+  they wrap into huge ranges.
 * A method taking a non-recursive lock and calling another one that locks the
   same mutex.
 * Output parameters read instead of written, output containers taken by value
@@ -314,6 +349,10 @@ mrpt_add_library(
   the environment, which may use a decimal comma.
 * Plain `char` used as a signed byte: it is unsigned on ARM and s390x. Use
   `int8_t` / `signed char`.
+* Public headers using a macro or type (`MRPT_WARNING`, `size_t`, `std::deque`)
+  without including its header: they only compile after other includes. Check
+  with `echo '#include <mrpt/x/y.h>' | g++ -fsyntax-only -x c++ -I... -`
+  (`*_impl.h` files and headers documented to need Eigen first are exempt).
 * Members read but never written; declared-but-never-defined functions.
 * Documented defaults set only in `loadFromConfigFile()`, with the member
   itself left uninitialized.
@@ -372,6 +411,15 @@ mrpt_add_library(
     the `py::class_` object first, add `.def`s later), and import the
     modules of other types used in signatures in `__init__.py`; otherwise
     signatures and stubs show unnamed C++ types.
+  * `__init__.py` must also import the Python modules of every MRPT library
+    its C++ library links: objects of classes whose Python module is not
+    imported come back typed as their nearest bound base class. Classes of
+    libraries not loaded at all are registered on demand: `mrpt.rtti` sets a
+    `setClassNotFoundHandler()` that imports the missing modules.
+  * Timestamps: include `<mrpt/core/Clock_pybind11.h>` in every binding
+    source taking or returning `mrpt::Clock::time_point` (UTC `datetime`,
+    `None` if invalid; UNIX seconds accepted as input). With only
+    `pybind11/chrono.h` they become `timedelta`s since 1601.
   * NumPy: Eigen types convert automatically (zero-copy via
     `Eigen::Map<const RowMajorMatrix>`); `CImage` exposes a
     `py::array_t<uint8_t>` with the Python object as buffer base.
@@ -426,7 +474,7 @@ scripts/coverage_module_report.py coverage.json mrpt_math   # per-file + aggrega
 * Build the coverage tree as `RelWithDebInfo`, not Debug: GCC 13 at `-O0` may
   place a return-slot temporary of an `alignas(32)` `CMatrixFixed` at 16-byte
   alignment, and Eigen's aligned-map assertion then aborts the whole test
-  binary, so it writes no coverage data. Debug also renames the Python modules.
+  binary, so it writes no coverage data.
 * The Codecov uploader runs its own gcov pass unless `plugins: noop` and
   `disable_search: true` are set, which re-adds apps, tests and system headers.
 * Always use `scripts/coverage_module_report.py`: with symlink install every

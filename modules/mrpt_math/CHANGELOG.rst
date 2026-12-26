@@ -2,6 +2,14 @@
 Changelog for package mrpt_math
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* KDTreeCapable: points with NaN or infinite coordinates are left out of the trees. Derived classes should no longer define kdtree_get_bbox() (`#1566 <https://github.com/MRPT/mrpt/issues/1566>`_)
+* KDTreeCapable: each tree is built once instead of twice, so the first search takes about half the time (`#1563 <https://github.com/MRPT/mrpt/issues/1563>`_)
+* KDTreeCapable: simultaneous first queries are safe if the tree of the other dimensionality (2D or 3D) was already built (ABI change) (`#1562 <https://github.com/MRPT/mrpt/issues/1562>`_)
+* TPose2D: new unary minus operator (inverse pose); fixed-size integer matrices can be serialized (`#1548 <https://github.com/MRPT/mrpt/issues/1548>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

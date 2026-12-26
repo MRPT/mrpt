@@ -2,6 +2,12 @@
 Changelog for package mrpt_serialization
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+3.9.0 (2026-12-26)
+------------------
+* CArchive::ReadObject() no longer reports read errors as the end of the file (`#1544 <https://github.com/MRPT/mrpt/issues/1544>`_)
+* zmq_serialization.h: ported to the MRPT 3.x API (`#1541 <https://github.com/MRPT/mrpt/issues/1541>`_)
+* Contributors: Jose Luis Blanco-Claraco
+
 3.8.1 (2026-12-11)
 ------------------
 

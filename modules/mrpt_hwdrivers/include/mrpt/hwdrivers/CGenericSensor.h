@@ -70,7 +70,7 @@ struct TSensorClassId
  *
  *
  *  For more details on RawLogGrabber refer to the wiki page:
- *    https://www.mrpt.org/Application:RawLogGrabber
+ *    https://docs.mrpt.org/reference/latest/page_app_rawlog-grabber.html
  * \ingroup mrpt_hwdrivers_grp
  */
 class CGenericSensor

@@ -32,8 +32,10 @@
 #include <mrpt/viz/PLY_import_export.h>
 #include <mrpt/viz/pointcloud_adapters.h>
 
+#include <atomic>
 #include <iosfwd>
 #include <map>
+#include <mutex>
 #include <string>
 #include <utility>
 
@@ -616,7 +618,7 @@ class CPointsMap :
     {
       return false;
     }
-    this->getPCLPointCloud(cloud);
+    this->setFromPCLPointCloud(cloud);
     return true;
   }
 #endif
@@ -1444,7 +1446,8 @@ class CPointsMap :
   /** Computes the bounding box of all the points, or (0,0 ,0,0, 0,0) if there
    * are no points.
    *  Results are cached unless the map is somehow modified to avoid repeated
-   * calculations.
+   * calculations. It can be called from several threads at once, as long as
+   * none of them modifies the map.
    */
   mrpt::math::TBoundingBoxf boundingBox() const override;
 
@@ -1515,16 +1518,15 @@ class CPointsMap :
     @{ */
 
   /** Use to convert this MRPT point cloud object into a PCL point cloud
-   * object (PointCloud<PointXYZ>).
+   * object (PointCloud<PointXYZ>). Only the XYZ coordinates are copied.
    *  Usage example:
    *  \code
-   *    mrpt::maps::CPointsCloud       pc;
+   *    mrpt::maps::CSimplePointsMap   pc;
    *    pcl::PointCloud<pcl::PointXYZ> cloud;
    *
    *    pc.getPCLPointCloud(cloud);
    *  \endcode
-   * \sa setFromPCLPointCloud, CColouredPointsMap::getPCLPointCloudXYZRGB
-   * (for color data)
+   * \sa setFromPCLPointCloud
    */
   template <class POINTCLOUD>
   void getPCLPointCloud(POINTCLOUD& cloud) const
@@ -1544,16 +1546,15 @@ class CPointsMap :
   }
 
   /** Loads a PCL point cloud into this MRPT class (note: this method ignores
-   * potential RGB information, see
-   * CColouredPointsMap::setFromPCLPointCloudRGB() ).
+   * potential RGB information).
    *  Usage example:
    *  \code
    *    pcl::PointCloud<pcl::PointXYZ> cloud;
-   *    mrpt::maps::CPointsCloud       pc;
+   *    mrpt::maps::CSimplePointsMap   pc;
    *
    *    pc.setFromPCLPointCloud(cloud);
    *  \endcode
-   * \sa getPCLPointCloud, CColouredPointsMap::setFromPCLPointCloudRGB()
+   * \sa getPCLPointCloud
    */
   template <class POINTCLOUD>
   void setFromPCLPointCloud(const POINTCLOUD& cloud)
@@ -1608,35 +1609,6 @@ class CPointsMap :
     const float d2 = p1[2] - m_z[idx_p2];
     return d0 * d0 + d1 * d1 + d2 * d2;
   }
-
-  // Optional bounding-box computation: return false to default to a standard
-  // bbox computation loop.
-  //   Return true if the BBOX was already computed by the class and returned
-  //   in "bb" so it can be avoided to redo it again.
-  //   Look at bb.size() to find out the expected dimensionality (e.g. 2 or 3
-  //   for point clouds)
-  template <typename BBOX>
-  bool kdtree_get_bbox(BBOX& bb) const
-  {
-    // Note the explicitly qualified (i.e. non-virtual) call: this index is
-    // built over the raw coordinate buffers of this base class, so its bounding
-    // box must be the one of those buffers, and not whatever extent a derived
-    // class may choose to report. A virtual dispatch here would also let a
-    // derived class' boundingBox() take its own mutex from within nanoflann's
-    // index build, i.e. while the kd-tree mutex is held: a lock-order inversion
-    // against any of its methods marking this map as modified.
-    const auto bbox = this->CPointsMap::boundingBox();
-    bb[0].low = bbox.min.x;
-    bb[1].low = bbox.min.y;
-    bb[0].high = bbox.max.x;
-    bb[1].high = bbox.max.y;
-    if (bb.size() == 3)
-    {
-      bb[2].low = bbox.min.z;
-      bb[2].high = bbox.max.z;
-    }
-    return true;
-  }
   /** @} */
 
   /** Users normally don't need to call this. Called by this class or children
@@ -1644,7 +1616,12 @@ class CPointsMap :
    * kd-tree cache, and such. */
   void mark_as_modified() const
   {
-    m_boundingBoxIsUpdated = false;
+    // Called once per inserted point: no lock nor memory fence. Modifying the
+    // map while others read it is a data race anyway.
+    if (m_boundingBoxIsUpdated.load(std::memory_order_relaxed))
+    {
+      m_boundingBoxIsUpdated.store(false, std::memory_order_relaxed);
+    }
     kdtree_mark_as_outdated();
   }
 
@@ -1702,7 +1679,10 @@ class CPointsMap :
   /** Cache of sin/cos values for the latest 2D scan geometries. */
   mrpt::obs::CSinCosLookUpTableFor2DScans m_scans_sincos_cache;
 
-  mutable bool m_boundingBoxIsUpdated = false;
+  /** Cache of boundingBox(): the box can be read without the mutex once it is
+   * up to date. No other mutex is taken while this one is held. */
+  mutable std::mutex m_boundingBoxMtx;
+  mutable std::atomic_bool m_boundingBoxIsUpdated{false};
   mutable mrpt::math::TBoundingBoxf m_boundingBox;
 
   /** This is a common version of CMetricMap::insertObservation() for point

@@ -15,6 +15,8 @@
 #include <gtest/gtest.h>
 #include <mrpt/img/CMappedImage.h>
 
+#include <memory>
+
 using namespace mrpt::img;
 
 namespace
@@ -80,6 +82,29 @@ TEST(CMappedImage, LinearInterp)
   // At an exact pixel center, linear interpolation should match the pixel value.
   const double v = m.getPixel(5.0, 5.0);
   EXPECT_NEAR(v, static_cast<double>(img->at<uint8_t>(5, 5)), 1.0);
+}
+
+TEST(CMappedImage, Image16bitIsConvertedTo8bit)
+{
+  // Low bytes differ from the high ones, which hold the expected 8-bit gray values:
+  auto img16 = CImage::Create();
+  img16->resize(20, 20, CH_GRAY, PixelDepth::D16U);
+  for (int y = 0; y < 20; y++)
+  {
+    for (int x = 0; x < 20; x++)
+    {
+      img16->at<uint16_t>(x, y) = static_cast<uint16_t>(((x + y) << 8) | 0x5a);
+    }
+  }
+
+  CMappedImage nn(img16, 0, 20, 0, 20, IMG_INTERP_NN);
+  EXPECT_NEAR(nn.getPixel(5.4, 7.4), 12.0, 1e-9);
+
+  CMappedImage lin(img16, 0, 20, 0, 20, IMG_INTERP_LINEAR);
+  EXPECT_NEAR(lin.getPixel(5.0, 7.0), 12.0, 1e-9);
+
+  // The caller's image is not modified:
+  EXPECT_EQ(img16->getPixelDepth(), PixelDepth::D16U);
 }
 
 TEST(CMappedImage, OutOfBoundsReturnsZero)

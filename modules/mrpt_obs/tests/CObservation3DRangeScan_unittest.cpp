@@ -13,7 +13,10 @@
 */
 
 #include <gtest/gtest.h>
+#include <mrpt/img/CImage.h>
+#include <mrpt/io/CCompressedOutputStream.h>
 #include <mrpt/io/CMemoryStream.h>
+#include <mrpt/math/CMatrixF.h>
 #include <mrpt/obs/CObservation3DRangeScan.h>
 #include <mrpt/serialization/CArchive.h>
 #include <mrpt/system/filesystem.h>
@@ -21,6 +24,8 @@
 #include <mrpt/viz/CPointCloudColoured.h>
 
 #include <sstream>
+#include <utility>
+#include <vector>
 
 using namespace mrpt::obs;
 using namespace mrpt::img;
@@ -401,6 +406,260 @@ TEST(CObservation3DRangeScan, ExternalStorageAsTextRoundtrip)
 
   CObservation3DRangeScan::EXTERNALS_AS_TEXT(origExternalsAsText);
   mrpt::system::deleteFilesInDirectory(tmpDir, true /*delete dir too*/);
+}
+
+namespace
+{
+// A layer for fillSyntheticScan(o, 8, 4): 4x8 (not square), with a different
+// value at each pixel.
+CMatrix_u16 testLayer()
+{
+  CMatrix_u16 layer(4, 8);
+  for (int r = 0; r < 4; r++)
+  {
+    for (int c = 0; c < 8; c++)
+    {
+      layer(r, c) = static_cast<uint16_t>(100 * r + c + 1);
+    }
+  }
+  return layer;
+}
+
+// Number of pixels of `m` (as large as testLayer()) that differ from it:
+int differencesFromTestLayer(const CMatrix_u16& m)
+{
+  const CMatrix_u16 ref = testLayer();
+  int n = 0;
+  for (int r = 0; r < ref.rows(); r++)
+  {
+    for (int c = 0; c < ref.cols(); c++)
+    {
+      if (m(r, c) != ref(r, c))
+      {
+        n++;
+      }
+    }
+  }
+  return n;
+}
+}  // namespace
+
+TEST(CObservation3DRangeScan, SerializationOfLayers)
+{
+  CObservation3DRangeScan o1;
+  fillSyntheticScan(o1, 8, 4);
+  o1.rangeImageOtherLayers["SECOND"] = testLayer();
+
+  mrpt::io::CMemoryStream buf;
+  auto arch = mrpt::serialization::archiveFrom(buf);
+  arch << o1;
+  buf.Seek(0);
+
+  CObservation3DRangeScan o2;
+  arch >> o2;
+
+  ASSERT_EQ(o2.rangeImageOtherLayers.count("SECOND"), 1U);
+  const auto& layer = o2.rangeImageOtherLayers.at("SECOND");
+  ASSERT_EQ(layer.rows(), 4);
+  ASSERT_EQ(layer.cols(), 8);
+  EXPECT_EQ(differencesFromTestLayer(layer), 0);
+}
+
+// Each layer has its own external file, next to that of the main range image:
+TEST(CObservation3DRangeScan, ExternalStorageOfLayers)
+{
+  const bool origExternalsAsText = CObservation3DRangeScan::EXTERNALS_AS_TEXT();
+  for (const bool asText : {false, true})
+  {
+    const std::string tmpDir = mrpt::system::getTempFileName() + "_dirlayers";
+    mrpt::system::createDirectory(tmpDir);
+    CObservation3DRangeScan::EXTERNALS_AS_TEXT(asText);
+    const std::string ext = asText ? "txt" : "bin";
+
+    CObservation3DRangeScan o;
+    fillSyntheticScan(o, 8, 4, 2.5f);
+    o.rangeImageOtherLayers["SECOND"] = testLayer();
+
+    o.rangeImage_convertToExternalStorage("ri", tmpDir);
+    EXPECT_EQ(o.rangeImage_getExternalStorageFile(""), "ri." + ext);
+    EXPECT_EQ(o.rangeImage_getExternalStorageFile("SECOND"), "ri.layer_SECOND." + ext);
+    EXPECT_TRUE(mrpt::system::fileExists(tmpDir + "/ri." + ext));
+    EXPECT_TRUE(mrpt::system::fileExists(tmpDir + "/ri.layer_SECOND." + ext));
+
+    // Layers are also kept in memory: clear this one, to load it from its file.
+    o.rangeImageOtherLayers.at("SECOND").resize(0, 0);
+
+    const std::string savedDir = CImage::getImagesPathBase();
+    CImage::setImagesPathBase(tmpDir);
+    o.load();
+    CImage::setImagesPathBase(savedDir);
+
+    ASSERT_EQ(o.rangeImage.rows(), 4) << ext;
+    ASSERT_EQ(o.rangeImage.cols(), 8) << ext;
+    EXPECT_EQ(o.rangeImage(3, 7), 2500) << ext;
+    const auto& layer = o.rangeImageOtherLayers.at("SECOND");
+    ASSERT_EQ(layer.rows(), 4) << ext;
+    ASSERT_EQ(layer.cols(), 8) << ext;
+    EXPECT_EQ(differencesFromTestLayer(layer), 0) << ext;
+
+    mrpt::system::deleteFilesInDirectory(tmpDir, true /*delete dir too*/);
+  }
+  CObservation3DRangeScan::EXTERNALS_AS_TEXT(origExternalsAsText);
+}
+
+// The external range files of observations older than v9 have a legacy format
+// (a serialized CMatrixF, in meters): they must still be loaded once the
+// observation is saved again, with the current version.
+TEST(CObservation3DRangeScan, ExternalLegacyRangeImageAfterSavingAgain)
+{
+  const std::string tmpDir = mrpt::system::getTempFileName() + "_dirlegacy";
+  mrpt::system::createDirectory(tmpDir);
+  const bool origExternalsAsText = CObservation3DRangeScan::EXTERNALS_AS_TEXT();
+  CObservation3DRangeScan::EXTERNALS_AS_TEXT(false);
+
+  CObservation3DRangeScan o1;
+  fillSyntheticScan(o1, 8, 4);
+  o1.rangeImage_convertToExternalStorage("legacy", tmpDir);
+  {
+    CMatrixF ri(4, 8);
+    ri.fill(1.25f);
+    mrpt::io::CCompressedOutputStream fo(tmpDir + "/legacy.bin");
+    auto f = mrpt::serialization::archiveFrom(fo);
+    f << ri;
+  }
+
+  mrpt::io::CMemoryStream buf;
+  auto arch = mrpt::serialization::archiveFrom(buf);
+  arch << o1;
+  buf.Seek(0);
+
+  CObservation3DRangeScan o2;
+  arch >> o2;
+
+  const std::string savedDir = CImage::getImagesPathBase();
+  CImage::setImagesPathBase(tmpDir);
+  o2.load();
+  CImage::setImagesPathBase(savedDir);
+
+  ASSERT_EQ(o2.rangeImage.rows(), 4);
+  ASSERT_EQ(o2.rangeImage.cols(), 8);
+  EXPECT_EQ(o2.rangeImage(2, 3), 1250);  // 1.25 m, in units of 1 mm
+
+  CObservation3DRangeScan::EXTERNALS_AS_TEXT(origExternalsAsText);
+  mrpt::system::deleteFilesInDirectory(tmpDir, true /*delete dir too*/);
+}
+
+// Loading the main range image does not resize the layers already loaded:
+TEST(CObservation3DRangeScan, ExternalStorageKeepsLoadedLayers)
+{
+  const std::string tmpDir = mrpt::system::getTempFileName() + "_dirkeeplayers";
+  mrpt::system::createDirectory(tmpDir);
+
+  CObservation3DRangeScan o;
+  fillSyntheticScan(o, 8, 4);
+  CMatrix_u16 layer(6, 10);
+  layer.fill(7);
+  o.rangeImageOtherLayers["SECOND"] = layer;
+  o.rangeImage_convertToExternalStorage("ri", tmpDir);
+  o.unload();
+
+  const std::string savedDir = CImage::getImagesPathBase();
+  CImage::setImagesPathBase(tmpDir);
+  o.load();
+  CImage::setImagesPathBase(savedDir);
+
+  EXPECT_EQ(o.rangeImage.rows(), 4);
+  const auto& l = o.rangeImageOtherLayers.at("SECOND");
+  ASSERT_EQ(l.rows(), 6);
+  ASSERT_EQ(l.cols(), 10);
+  EXPECT_EQ(l(5, 9), 7);
+
+  mrpt::system::deleteFilesInDirectory(tmpDir, true /*delete dir too*/);
+}
+
+// A truncated external file is an error, and the load can be retried once the
+// file is fixed:
+TEST(CObservation3DRangeScan, TruncatedExternalLayerCanBeLoadedAgain)
+{
+  const std::string tmpDir = mrpt::system::getTempFileName() + "_dirtruncated";
+  mrpt::system::createDirectory(tmpDir);
+  const bool origExternalsAsText = CObservation3DRangeScan::EXTERNALS_AS_TEXT();
+  CObservation3DRangeScan::EXTERNALS_AS_TEXT(false);
+
+  CObservation3DRangeScan o;
+  fillSyntheticScan(o, 8, 4);
+  o.rangeImageOtherLayers["SECOND"] = testLayer();
+  o.rangeImage_convertToExternalStorage("ri", tmpDir);
+  o.rangeImageOtherLayers.at("SECOND").resize(0, 0);  // To load it from its file
+
+  const std::string layerFile = tmpDir + "/ri.layer_SECOND.bin";
+  const std::string goodCopy = tmpDir + "/good.bin";
+  ASSERT_TRUE(mrpt::system::copyFile(layerFile, goodCopy));
+  {
+    // The size of the layer, but only some of its samples:
+    mrpt::io::CCompressedOutputStream fo(layerFile);
+    auto f = mrpt::serialization::archiveFrom(fo);
+    f.WriteAs<uint32_t>(4);
+    f.WriteAs<uint32_t>(8);
+    const std::vector<uint16_t> few(5, 1);
+    f.WriteBufferFixEndianness(few.data(), few.size());
+  }
+
+  const std::string savedDir = CImage::getImagesPathBase();
+  CImage::setImagesPathBase(tmpDir);
+  EXPECT_ANY_THROW(o.load());
+  EXPECT_EQ(o.rangeImageOtherLayers.at("SECOND").rows(), 0);
+
+  ASSERT_TRUE(mrpt::system::copyFile(goodCopy, layerFile));
+  o.load();
+  CImage::setImagesPathBase(savedDir);
+
+  const auto& layer = o.rangeImageOtherLayers.at("SECOND");
+  ASSERT_EQ(layer.rows(), 4);
+  ASSERT_EQ(layer.cols(), 8);
+  EXPECT_EQ(differencesFromTestLayer(layer), 0);
+
+  CObservation3DRangeScan::EXTERNALS_AS_TEXT(origExternalsAsText);
+  mrpt::system::deleteFilesInDirectory(tmpDir, true /*delete dir too*/);
+}
+
+// Layer names that give the same file name (also ignoring the case) cannot be
+// stored in external files:
+TEST(CObservation3DRangeScan, LayersSharingAnExternalFileAreRejected)
+{
+  const std::vector<std::pair<std::string, std::string>> names = {
+      {  "A/B",   "A_B"},
+      {"layer", "LAYER"},
+      {     "", "other"}
+  };
+  for (const auto& [a, b] : names)
+  {
+    const std::string tmpDir = mrpt::system::getTempFileName() + "_dirsharedlayers";
+    mrpt::system::createDirectory(tmpDir);
+
+    CObservation3DRangeScan o;
+    fillSyntheticScan(o, 8, 4);
+    o.rangeImageOtherLayers[a] = testLayer();
+    o.rangeImageOtherLayers[b] = testLayer();
+    EXPECT_ANY_THROW(o.rangeImage_convertToExternalStorage("ri", tmpDir)) << a;
+    EXPECT_FALSE(o.rangeImage_isExternallyStored()) << a;
+    EXPECT_EQ(o.rangeImage.rows(), 4) << a;
+
+    mrpt::system::deleteFilesInDirectory(tmpDir, true /*delete dir too*/);
+  }
+}
+
+TEST(CObservation3DRangeScan, FailedExternalStorageRestoresImagesPathBase)
+{
+  const std::string savedBase = mrpt::img::CImage::getImagesPathBase();
+  const std::string missingDir = mrpt::system::getTempFileName() + "_missingdir";
+  ASSERT_FALSE(mrpt::system::directoryExists(missingDir));
+
+  CObservation3DRangeScan o;
+  fillSyntheticScan(o, 8, 4);
+  EXPECT_ANY_THROW(o.rangeImage_convertToExternalStorage("ri", missingDir));
+  EXPECT_EQ(mrpt::img::CImage::getImagesPathBase(), savedBase);
+  EXPECT_FALSE(o.rangeImage_isExternallyStored());
 }
 
 TEST(CObservation3DRangeScan, RecoverCameraCalibrationParameters)

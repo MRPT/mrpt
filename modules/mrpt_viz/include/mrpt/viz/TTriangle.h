@@ -35,7 +35,7 @@ namespace mrpt::viz
  * The structure is memory packed to 1-byte, to ensure it can be used in GPU
  * memory vertex arrays without unexpected paddings.
  *
- * \sa opengl::Scene, CSetOfTexturedTriangles
+ * \sa mrpt::viz::Scene, CSetOfTexturedTriangles
  * \ingroup mrpt_viz_grp
  */
 struct TTriangle

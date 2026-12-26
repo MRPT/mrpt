@@ -21,6 +21,7 @@ requests==2.34.2
 snowballstemmer==3.2.1
 Sphinx==7.4.7
 sphinx-autoapi==3.9.0
+sphinx-copybutton==0.5.2
 sphinx-markdown-builder==0.6.11
 sphinx-rtd-theme==3.0.2
 sphinx_design==0.6.1

@@ -47,7 +47,7 @@ enum TConstructorFlags_Poses
  *    at compile time and optimized for every specific derived case.
  *
  *  For more information and examples, refer to the 2D/3D Geometry tutorial:
- *  https://www.mrpt.org/tutorials/programming/maths-and-geometry/2d_3d_geometry/
+ *  https://docs.mrpt.org/reference/latest/tutorial-2d-3d-geometry.html
  *
  *
  *  <center><h2>Introduction to 2D and 3D representation classes</h2></center>
@@ -165,29 +165,25 @@ class CPoseOrPoint :
   /** Return true for poses or points with a Z component, false otherwise. */
   static bool is3DPoseOrPoint() { return DERIVEDCLASS::is_3D_val != 0; }
 
-  /** Returns the squared euclidean distance to another pose/point: */
+  /** Returns the squared euclidean distance to another pose/point (z is
+   * taken as zero for 2D poses/points). */
   template <class OTHERCLASS, std::size_t DIM2>
   double sqrDistanceTo(const CPoseOrPoint<OTHERCLASS, DIM2>& b) const
   {
     using mrpt::square;
 
-    if (b.is3DPoseOrPoint())
+    // Use the public z() accessors, since m_coords may not be accessible
+    // from another pose/point type:
+    double dz = 0;
+    if constexpr (DERIVEDCLASS::is_3D_val != 0)
     {
-      if (is3DPoseOrPoint())
-      {
-        return square(x() - b.x()) + square(y() - b.y()) +
-               square(derived().m_coords[2] - static_cast<const OTHERCLASS*>(&b)->m_coords[2]);
-      }
-      return square(x() - b.x()) + square(y() - b.y()) +
-             square(static_cast<const OTHERCLASS*>(&b)->m_coords[2]);
+      dz += derived().z();
     }
-
-    if (is3DPoseOrPoint())
+    if constexpr (OTHERCLASS::is_3D_val != 0)
     {
-      // "b" is 2D: its z is zero.
-      return square(x() - b.x()) + square(y() - b.y()) + square(derived().m_coords[2]);
+      dz -= b.derived().z();
     }
-    return square(x() - b.x()) + square(y() - b.y());
+    return square(x() - b.x()) + square(y() - b.y()) + square(dz);
   }
 
   /** Returns the Euclidean distance to another pose/point: */

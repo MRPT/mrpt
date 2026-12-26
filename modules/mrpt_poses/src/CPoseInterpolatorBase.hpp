@@ -248,7 +248,9 @@ bool CPoseInterpolatorBase<DIM>::saveToTextFile(const std::string& s) const
 
       f << str;
     }
-    return true;
+    // Write errors (e.g. a full disk) are only reported in the stream state:
+    f.close();
+    return !f.fail();
   }
   catch (...)
   {
@@ -280,7 +282,9 @@ bool CPoseInterpolatorBase<DIM>::saveToTextFile_TUM(const std::string& s) const
       str += std::string("\n");
       f << str;
     }
-    return true;
+    // Write errors (e.g. a full disk) are only reported in the stream state:
+    f.close();
+    return !f.fail();
   }
   catch (...)
   {
@@ -323,7 +327,9 @@ bool CPoseInterpolatorBase<DIM>::saveInterpolatedToTextFile(
       str += std::string("\n");
       f << str;
     }
-    return true;
+    // Write errors (e.g. a full disk) are only reported in the stream state:
+    f.close();
+    return !f.fail();
   }
   catch (...)
   {

@@ -29,7 +29,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CVectorField3D](preview_CVectorField3D.png)
  *
- * \sa opengl::Scene
+ * \sa mrpt::viz::Scene
  * \ingroup mrpt_viz_grp
  */
 

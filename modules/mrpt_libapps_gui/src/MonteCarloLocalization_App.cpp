@@ -948,7 +948,8 @@ void MonteCarloLocalization_Base::do_pf_localization()
           }
         }
 
-        if (!SAVE_STATS_ONLY && SCENE3D_FREQ != -1 && ((step + 1) % SCENE3D_FREQ) == 0)
+        // 3DSceneFrequency<=0 disables saving scenes:
+        if (!SAVE_STATS_ONLY && SCENE3D_FREQ > 0 && ((step + 1) % SCENE3D_FREQ) == 0)
         {
           // Save 3D scene:
           CCompressedOutputStream f(mrpt::format(

@@ -21,6 +21,9 @@ def check(name, cond, detail=""):
     else:
         print(f"  FAIL  {name}" + (f": {detail}" if detail else "")); FAIL += 1
 
+import mrpt.rtti
+check("CSerializable derives from CObject", issubclass(CSerializable, mrpt.rtti.CObject))
+
 print("CSerializable — round-trip via objectToBytes/bytesToObject")
 # Use a concrete serializable class from mrpt.poses
 try:
@@ -32,6 +35,8 @@ try:
 
     obj2 = bytesToObject(raw)
     check("bytesToObject returns object", obj2 is not None)
+    check("isinstance along the class hierarchy", isinstance(obj2, CPose2D) and
+          isinstance(obj2, CSerializable) and isinstance(obj2, mrpt.rtti.CObject))
     check("round-trip x", abs(obj2.x - 1.5) < 1e-6, f"got x={obj2.x}")
     check("round-trip y", abs(obj2.y - 2.5) < 1e-6, f"got y={obj2.y}")
 except ImportError:

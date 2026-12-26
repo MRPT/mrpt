@@ -6,12 +6,14 @@
 
 ### `eigen3`
 
-MRPT crucially relies on Eigen3, so this dependency is mandatory. Still, for
-convenience of users, if Eigen3 is not present in the system MRPT's CMake build
-system will automatically switch to an embedded version of this library.
+MRPT crucially relies on Eigen3 (>= 3.3), so this dependency is mandatory. On
+Linux and macOS, the system version is used, and CMake stops with an error if it
+is not found. On Windows, or when building with
+`-DMRPT_EIGEN_USE_EMBEDDED_VERSION=ON`, a copy of Eigen is downloaded and used
+instead.
 
 Read more about the integration of MRPT and Eigen3 in
-https://www.mrpt.org/Matrices_vectors_arrays_and_Linear_Algebra_MRPT_and_Eigen_classes
+https://docs.mrpt.org/reference/latest/group_mrpt_math_vectors_matrices_grp.html
 
 ## 2. Optional but strongly recommended
 
@@ -67,7 +69,7 @@ This optional library is needed to support reading/writing PCAP files (Network d
 This optional library is needed as a dependency of the embedded version of libfreenect for communicating with Kinect sensors.
 
 If not present, the following classes will raise exceptions upon usage:
-- mrpt::hwdrivers::CKinect ( unless a different underlying implementation is used, see https://www.mrpt.org/Kinect_and_MRPT )
+- mrpt::hwdrivers::CKinect ( unless a different underlying implementation is used, see https://www.mrpt.org/Kinect_and_MRPT/ )
 
 
 ### `ZeroMQ`

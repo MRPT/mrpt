@@ -4,46 +4,88 @@
 Unit testing in MRPT
 ======================
 
-Running unit tests
-----------------------
+Each MRPT module has its own `unit tests <https://en.wikipedia.org/wiki/Unit_testing>`_, written
+with GoogleTest: from elementary matrix operations up to complete SLAM algorithms run on small
+datasets. They run in GitHub Actions on every push and pull request, on Linux, Windows and
+macOS. Modules with Python bindings also have Python tests.
 
-Useful build targets: 
-
-- ``make test``: Uses CTest to run all tests, compiling them first if needed. 
-  By default, no output is sent to console, but it can be changed defining the 
-  environment variable ``CTEST_OUTPUT_ON_FAILURE=1`` to show the output of failing tests.
-
-- ``make test_legacy``: A custom MRPT target that runs all tests, showing all their 
-  outputs to console.
-
-- ``make tests_build_all``: Compile all unit test targets, so a subsequent call to run
-  tests does not need to build anything.
-
-- ``make test_gdb``: Runs all tests under ``gdb``, printing the stack trace on crashes.
-
-- ``make test_valgrind``: Runs all tests inside ``valgrind``, a great tool to find memory leaks and other memory errors.
-
-- ``make test_helgrind``: Runs all tests inside ``valgrind``, with the tool ``helgrind`` to detect multithreading errors.
-
-- ``make test_mrpt_foo``: Builds the test application for the mrpt library "foo".
-
-- ``make run_tests_mrpt_foo``: Builds and runs the test for the mrpt library "foo".
+.. contents:: :local:
 
 
-Rationale
+Building and running the tests
+------------------------------
+
+Tests are not built by default (``BUILD_TESTING`` is ``OFF``). Enable them when building with
+colcon, then run them with ``colcon test``. Note that ``--cmake-args`` on the command line replaces
+the arguments in ``colcon_defaults.yaml``, so repeat the build type there:
+
+.. code-block:: bash
+
+  colcon build --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON
+  colcon test --event-handlers console_direct+
+  colcon test-result --verbose   # summary of the failed tests, if any
+
+To build and test a single module (and build its dependencies):
+
+.. code-block:: bash
+
+  colcon build --packages-up-to mrpt_poses \
+    --cmake-args -DCMAKE_BUILD_TYPE=RelWithDebInfo -DBUILD_TESTING=ON
+  colcon test --packages-select mrpt_poses --event-handlers console_direct+
+
+The tests of ``mrpt_gui`` need a display: on a headless machine, run ``colcon test`` inside
+``xvfb-run -a``, as the CI does.
+
+
+Running a test executable directly
+-----------------------------------
+
+Each module ``mrpt_<name>`` builds one executable, ``test_mrpt_<name>``, in
+``build/mrpt_<name>/bin/``. Running it directly is handy while developing, since it accepts all
+the `GoogleTest options <https://google.github.io/googletest/advanced.html#running-test-programs-advanced-options>`_:
+
+.. code-block:: bash
+
+  source install/setup.bash
+  build/mrpt_poses/bin/test_mrpt_poses --gtest_list_tests
+  build/mrpt_poses/bin/test_mrpt_poses --gtest_filter='SE3*'
+
+This is also the way to run a test under a debugger or a memory checker:
+
+.. code-block:: bash
+
+  gdb --args build/mrpt_poses/bin/test_mrpt_poses --gtest_filter='SE3*'
+  valgrind build/mrpt_poses/bin/test_mrpt_poses
+  valgrind --tool=helgrind build/mrpt_poses/bin/test_mrpt_poses   # threading errors
+
+For CTest, each module registers ``test_mrpt_<name>_build`` (which builds the executable),
+``run_test_mrpt_<name>`` and, in modules with bindings, ``python_<name>``. They can also be run
+from the module build directory with ``ctest --output-on-failure``.
+
+
+Writing tests
 -------------
 
-Each MRPT `library <modules.html>`_ has its own set of `unit tests <https://en.wikipedia.org/wiki/Unit_testing>`_ 
-to verify and enssure that classes and functions behave as expected.
-There are hundreds of tests covering operations from elemental matrix operations up to the execution of complex SLAM
-algorithms with predefined datasets, in many cases using randomized data and several input datasets for each test.
-In all cases, the results are compared to the expected values and errors are reported upon mismatches.
-This reduces the chances of introducing `regressions <https://en.wikipedia.org/wiki/Software_regression>`_ in the future.
+Tests live in ``modules/mrpt_<name>/tests/``, in files named ``*_unittest.cpp``, which must be
+listed in the ``UNIT_TEST_SOURCES`` of the module ``CMakeLists.txt`` (see
+:ref:`tutorial_lib_layout`). For example:
 
-MRPT uses Google ``gtest`` unit testing library.
-CMake scripts take care of of recognizing all those source files that implement tests 
-(which are identified by filename suffix ``*_unittest.cpp``, as explained `here <tutorial-lib-layout.html>`_)
-and move them into special binary targets which are executed upon testing.
-One test target is created per mrpt module. 
-Take a look at any file named ``*_unittest.cpp`` for examples (e.g. `modules/mrpt_math/tests/geometry_unittest.cpp <https://github.com/MRPT/mrpt/blob/develop/modules/mrpt_math/tests/geometry_unittest.cpp>`_)
+.. code-block:: cpp
 
+  #include <gtest/gtest.h>
+  #include <mrpt/poses/CPose2D.h>
+
+  TEST(CPose2D, ComposeWithInverseIsIdentity)
+  {
+    const mrpt::poses::CPose2D p(1.0, 2.0, 0.3);
+    const mrpt::poses::CPose2D id = p + (-p);
+    EXPECT_NEAR(id.x(), 0.0, 1e-9);
+    EXPECT_NEAR(id.y(), 0.0, 1e-9);
+    EXPECT_NEAR(id.phi(), 0.0, 1e-9);
+  }
+
+Tests that need data files (configuration files, small datasets) find the ``mrpt_data``
+module with ``mrpt::mrpt_data_dir()``, declared in ``<test_mrpt_common.h>``, which returns the path
+in the ``MRPT_DATA_DIR`` macro that the build defines for every test executable when it finds
+``mrpt_data``. See existing tests for examples, such as
+`modules/mrpt_maps/tests/COccupancyGridMap2D_serialization_unittest.cpp <https://github.com/MRPT/mrpt/blob/develop/modules/mrpt_maps/tests/COccupancyGridMap2D_serialization_unittest.cpp>`_.

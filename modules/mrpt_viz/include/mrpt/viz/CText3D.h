@@ -33,7 +33,7 @@ namespace mrpt::viz
  *
  * ![mrpt::viz::CText3D](preview_CText3D.png)
  *
- * \sa opengl::Scene, CText
+ * \sa mrpt::viz::Scene, CText
  * \note This class is based on code from libcvd (BSD,
  * http://www.edwardrosten.com/cvd/ ) \ingroup mrpt_viz_grp
  */

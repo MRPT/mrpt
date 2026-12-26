@@ -40,7 +40,9 @@ namespace mrpt::maps
  * This base class implements all common aspects to CMetricMap that do not
  * depend on the specific contents to be stored at each voxel.
  *
- * No multi-threading protection is applied at all in the API.
+ * Several threads can read the map at once with its const methods. No other
+ * multi-threading protection is applied in the API: the map must not be
+ * modified while other threads use it.
  *
  * \sa CMetricMap, the example in "MRPT/mrpt_examples_cpp/maps_voxelmap_simple",
  * \ingroup mrpt_maps_grp
@@ -121,7 +123,8 @@ class CVoxelMapBase : public mrpt::maps::CMetricMap
     }
     Impl(Bonxai::VoxelGrid<node_t>&& g) : grid(std::move(g)), accessor(grid.createAccessor()) {}
     Bonxai::VoxelGrid<node_t> grid;
-    mutable typename Bonxai::VoxelGrid<node_t>::Accessor accessor;
+    /** To be used only by methods that modify the map: it has a cache */
+    typename Bonxai::VoxelGrid<node_t>::Accessor accessor;
   };
   std::unique_ptr<Impl> m_impl;
 };

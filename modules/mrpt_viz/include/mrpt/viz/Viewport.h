@@ -58,10 +58,9 @@ namespace mrpt::viz
  *parent viewport.
  *  There will be always at least one viewport in a Scene named "main".
  *
- * This class can be observed (see mrpt::system::CObserver) for the following
- *events (see mrpt::system::mrptEvent):
- *   - mrpt::viz::mrptEventGLPreRender
- *   - mrpt::viz::mrptEventGLPostRender
+ * This class derives from mrpt::system::CObservable, but it does not emit any
+ * event: rendering happens in mrpt::opengl::CompiledScene, which does not
+ * notify viewports.
  *
  * One directional light source is created by default. Multiple lights
  * (directional, point, spot) are supported via lightParameters().lights.

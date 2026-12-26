@@ -1409,7 +1409,6 @@ class CObservationPointCloud(mrpt.obs.CObservation):
     """
     An observation from any sensor that can be summarized as a pointcloud.
     """
-    sensorPose: mrpt.poses.CPose3D
     @typing.overload
     def __init__(self) -> None:
         """

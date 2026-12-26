@@ -347,20 +347,20 @@ void CArchive::internal_ReadObjectHeader(
     bool& isOldFormat,  // NOLINT(bugprone-easily-swappable-parameters)
     uint8_t& version)
 {
-  uint8_t lengthReadClassName = 255;
+  uint8_t lengthReadClassName = 0;
   char readClassName[260];
   readClassName[0] = 0;
 
+  // First, the length of the class name. Only reading nothing here is the end
+  // of the stream: errors of the stream itself propagate as they are.
+  if (sizeof(lengthReadClassName) != read(&lengthReadClassName, sizeof(lengthReadClassName)))
+  {
+    THROW_TYPED_EXCEPTION_FMT(
+        CExceptionEOF, "Cannot read object due to EOF in %s", getArchiveDescription().c_str());
+  }
+
   try
   {
-    // First, read the class name: (exception is raised here if ZERO bytes
-    // read -> possibly an EOF)
-    if (sizeof(lengthReadClassName) !=
-        ReadBuffer(reinterpret_cast<void*>(&lengthReadClassName), sizeof(lengthReadClassName)))
-    {
-      THROW_EXCEPTION("Cannot read object header from stream! (EOF?)");
-    }
-
     // Is in old format (< MRPT 0.5.5)?
     if (!(lengthReadClassName & 0x80))
     {
@@ -430,12 +430,6 @@ void CArchive::internal_ReadObjectHeader(
   }
   catch (const std::exception& e)
   {
-    if (lengthReadClassName == 255)
-    {
-      THROW_TYPED_EXCEPTION_FMT(
-          CExceptionEOF, "Cannot read object due to EOF in %s", getArchiveDescription().c_str());
-    }
-
     THROW_EXCEPTION_FMT(
         "Exception while parsing typed object '%s' from %s.\nOriginal exception:\n%s",
         readClassName, getArchiveDescription().c_str(), e.what());

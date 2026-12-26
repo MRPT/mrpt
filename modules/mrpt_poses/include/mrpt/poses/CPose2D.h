@@ -84,7 +84,7 @@ class CPose2D :
   /** Default constructor (all coordinates to 0) */
   CPose2D();
 
-  /** Constructor from an initial value of the pose.*/
+  /** Constructor from an initial value of the pose (phi is wrapped to [-pi,pi]). */
   CPose2D(const double x, const double y, const double phi);
 
   /** Returns the identity transformation */
@@ -97,7 +97,7 @@ class CPose2D :
    *  discarded. **Information is irreversibly lost** when pitch ≠ 0 or roll ≠ 0. */
   explicit CPose2D(const CPose3D&);
 
-  /** Constructor from lightweight object. */
+  /** Constructor from lightweight object (phi is wrapped to [-pi,pi]). */
   explicit CPose2D(const mrpt::math::TPose2D&);
 
   mrpt::math::TPose2D asTPose() const;

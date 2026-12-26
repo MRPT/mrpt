@@ -45,7 +45,7 @@ namespace mrpt::img
  * \endcode
  *
  * \sa CStereoRectifyMap, mrpt::img::TCamera, the application <a
- * href="http://www.mrpt.org/Application:camera-calib" >camera-calib</a> for
+ * href="https://docs.mrpt.org/reference/latest/applications.html" >camera-calib</a> for
  * calibrating a camera.
  * \ingroup mrpt_img_grp
  */

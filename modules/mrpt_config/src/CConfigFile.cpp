@@ -172,13 +172,15 @@ std::string CConfigFile::readString(
     bool failIfNotFound) const
 {
   MRPT_START
-  const char* defVal = failIfNotFound ? nullptr : defaultStr.c_str();
-
   const char* aux = m_impl->ini->GetValue(
-      section.c_str(), name.c_str(), defVal,
+      section.c_str(), name.c_str(), nullptr,
       nullptr);  // The memory is managed by the SimpleIni object
 
-  if (failIfNotFound && !aux)
+  if (!aux && !failIfNotFound)
+  {
+    return defaultStr;  // Returned as is: comments are only removed from stored values
+  }
+  if (!aux)
   {
     string tmpStr(mrpt::format(
         "Value '%s' not found in section '%s' of file '%s' and "
@@ -190,7 +192,8 @@ std::string CConfigFile::readString(
   // Remove possible comments: "//"
   std::string ret = aux;
   size_t pos = ret.find("//");
-  if (pos != string::npos && pos > 0 && isspace(ret[pos - 1]))
+  // (also when the value is empty, i.e. the comment starts the string)
+  if (pos != string::npos && (pos == 0 || isspace(ret[pos - 1])))
   {
     ret = ret.substr(0, pos);
   }

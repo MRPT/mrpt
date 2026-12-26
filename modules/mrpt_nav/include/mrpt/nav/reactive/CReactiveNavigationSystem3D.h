@@ -75,7 +75,7 @@ struct TRobotShape
  * saveConfigFile() with a default-constructed object.
  *
  * Next we provide a self-documented template config file; or see it online:
- * https://github.com/MRPT/mrpt/blob/master/share/mrpt/config_files/navigation-ptgs/reactive3d_config.ini
+ * https://github.com/MRPT/mrpt/blob/develop/modules/mrpt_data/config_files/navigation-ptgs/reactive3d_config.ini
  * \verbinclude reactive3d_config.ini
  *
  *  \sa CAbstractNavigator, CParameterizedTrajectoryGenerator,
