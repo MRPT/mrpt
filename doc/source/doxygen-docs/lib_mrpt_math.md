@@ -74,4 +74,7 @@ Points with NaN or infinite coordinates are left out of the index. This is done
 in `kdtree_get_bbox()`, which derived classes had to implement in versions before
 3.9.0: remove it from them, or make sure that all their points are finite.
 
+The query itself must have finite coordinates in `kdTreeClosestPoint*()`: with
+NaN nothing is found, and the returned index is not valid.
+
 # Library contents
