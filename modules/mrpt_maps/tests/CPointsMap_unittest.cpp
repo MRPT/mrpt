@@ -1389,7 +1389,7 @@ TEST(CGenericPointsMapTests, insertAnotherMapSameAsPointByPoint)
 
 TEST(CGenericPointsMapTests, insertAnotherMapFromItself)
 {
-  const auto original = mapWithHolesAndAllFieldTypes(3000);
+  const auto original = mapWithHolesAndAllFieldTypes(5000);
 
   CGenericPointsMap a;
   a.insertAnotherMap(&original, CPose3D::Identity(), true);
@@ -1401,6 +1401,29 @@ TEST(CGenericPointsMapTests, insertAnotherMapFromItself)
   b.insertAnotherMap(&valid, pose);
 
   EXPECT_EQ(a.size(), 2 * valid.size());
+  expectSamePoints(a, b);
+}
+
+TEST(CGenericPointsMapTests, insertAnotherMapFromItselfInShortRuns)
+{
+  // Every second point is skipped:
+  constexpr size_t numPoints = 5000;
+  CGenericPointsMap a;
+  a.registerField_float("intensity");
+  for (size_t i = 0; i < numPoints; i++)
+  {
+    const auto v = static_cast<float>(i);
+    a.insertPointFast(i % 2 == 0 ? 0.0f : v, 0, 0);
+    a.insertPointField_float("intensity", v);
+  }
+  const CGenericPointsMap original = a;
+  CGenericPointsMap b = a;
+
+  const CPose3D pose(1.0, -2.0, 0.5, 0.3, -0.2, 0.1);
+  a.insertAnotherMap(&a, pose, true);
+  b.insertAnotherMap(&original, pose, true);
+
+  EXPECT_EQ(a.size(), numPoints + numPoints / 2);
   expectSamePoints(a, b);
 }
 
