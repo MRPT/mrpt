@@ -32,8 +32,10 @@
 #include <mrpt/viz/PLY_import_export.h>
 #include <mrpt/viz/pointcloud_adapters.h>
 
+#include <atomic>
 #include <iosfwd>
 #include <map>
+#include <mutex>
 #include <string>
 #include <utility>
 
@@ -1444,7 +1446,8 @@ class CPointsMap :
   /** Computes the bounding box of all the points, or (0,0 ,0,0, 0,0) if there
    * are no points.
    *  Results are cached unless the map is somehow modified to avoid repeated
-   * calculations.
+   * calculations. It can be called from several threads at once, as long as
+   * none of them modifies the map.
    */
   mrpt::math::TBoundingBoxf boundingBox() const override;
 
@@ -1642,7 +1645,12 @@ class CPointsMap :
    * kd-tree cache, and such. */
   void mark_as_modified() const
   {
-    m_boundingBoxIsUpdated = false;
+    // Called once per inserted point: no lock nor memory fence. Modifying the
+    // map while others read it is a data race anyway.
+    if (m_boundingBoxIsUpdated.load(std::memory_order_relaxed))
+    {
+      m_boundingBoxIsUpdated.store(false, std::memory_order_relaxed);
+    }
     kdtree_mark_as_outdated();
   }
 
@@ -1700,7 +1708,10 @@ class CPointsMap :
   /** Cache of sin/cos values for the latest 2D scan geometries. */
   mrpt::obs::CSinCosLookUpTableFor2DScans m_scans_sincos_cache;
 
-  mutable bool m_boundingBoxIsUpdated = false;
+  /** Cache of boundingBox(): the box can be read without the mutex once it is
+   * up to date. No other mutex is taken while this one is held. */
+  mutable std::mutex m_boundingBoxMtx;
+  mutable std::atomic_bool m_boundingBoxIsUpdated{false};
   mutable mrpt::math::TBoundingBoxf m_boundingBox;
 
   /** This is a common version of CMetricMap::insertObservation() for point

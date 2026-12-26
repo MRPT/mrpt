@@ -36,6 +36,7 @@
 #include <limits>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -1054,6 +1055,64 @@ TEST(CSimplePointsMapTests, boundingBoxOfNegativeCoordinates)
     EXPECT_FLOAT_EQ(bb.min.z, -1.5f) << "n=" << n;
     EXPECT_FLOAT_EQ(bb.max.z, -1.5f) << "n=" << n;
   }
+}
+
+// The first readers of a new map may be several threads at once:
+TEST(CSimplePointsMapTests, boundingBoxFromSeveralThreads)
+{
+  // The last points, out of the packets of the vectorized path, set the maximum:
+  constexpr size_t numPoints = 1003;
+  constexpr float farAway = 5000.0f;
+  CSimplePointsMap pts;
+  for (size_t i = 0; i < numPoints; i++)
+  {
+    const auto k = static_cast<float>(i);
+    pts.insertPoint(i + 1 == numPoints ? farAway : k, -k, 1.0f);
+  }
+
+  constexpr int numThreads = 4;
+  constexpr int numRounds = 30000;
+  std::atomic_int round{0};
+  std::atomic_int numDone{0};
+  std::atomic_int numWrong{0};
+
+  const auto reader = [&]()
+  {
+    for (int i = 1; i <= numRounds; i++)
+    {
+      while (round < i)
+      {
+        std::this_thread::yield();
+      }
+      const auto bb = pts.boundingBox();
+      if (bb.min.x != 0.0f || bb.max.x != farAway || bb.min.y != -1002.0f || bb.max.y != 0.0f)
+      {
+        numWrong++;
+      }
+      numDone++;
+    }
+  };
+
+  std::vector<std::thread> threads;
+  for (int i = 0; i < numThreads; i++)
+  {
+    threads.emplace_back(reader);
+  }
+  for (int i = 1; i <= numRounds; i++)
+  {
+    pts.mark_as_modified();
+    numDone = 0;
+    round = i;
+    while (numDone < numThreads)
+    {
+      std::this_thread::yield();
+    }
+  }
+  for (auto& t : threads)
+  {
+    t.join();
+  }
+  EXPECT_EQ(numWrong, 0);
 }
 
 // ----------------------------------------------------------------------
