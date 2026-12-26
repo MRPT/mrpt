@@ -21,9 +21,12 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
+#include <chrono>
 #include <nanoflann.hpp>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -395,6 +398,54 @@ TEST(KDTreeCapable, repeatedMarksStillForceRebuild)
   cloud.markOutdated();
   EXPECT_EQ(cloud.kdTreeClosestPoint2D(7.f, 7.f, distSqr), 5U);
   EXPECT_NEAR(distSqr, 0.0f, 1e-6f);
+}
+
+// The 2D index is up to date already when several threads make the first 3D queries:
+TEST(KDTreeCapable, firstQueries3DFromSeveralThreadsAfter2D)
+{
+  constexpr int numThreads = 4;
+  constexpr int numRounds = 100;
+  constexpr size_t numPoints = 10000;
+
+  std::atomic_int numWrong{0};
+  for (int round = 0; round < numRounds; round++)
+  {
+    PointCloud3D cloud;
+    for (size_t i = 0; i < numPoints; i++)
+    {
+      const auto k = static_cast<double>(i);
+      cloud.pts.emplace_back(k, 0.5 * k, -k);
+    }
+    float distSqr = 0;
+    ASSERT_EQ(cloud.kdTreeClosestPoint2D(7.0f, 3.5f, distSqr), 7U);
+
+    std::atomic_int numReady{0};
+    std::vector<std::thread> threads;
+    for (int t = 0; t < numThreads; t++)
+    {
+      threads.emplace_back(
+          [&, t, round]()
+          {
+            numReady++;
+            while (numReady < numThreads)
+            {
+              std::this_thread::yield();
+            }
+            // The first thread builds the index, and the others arrive at different moments:
+            std::this_thread::sleep_for(std::chrono::microseconds(50 * t * (round % 20)));
+            float d = 0;
+            if (cloud.kdTreeClosestPoint3D(400.0f, 200.0f, -400.0f, d) != 400U || d != 0.0f)
+            {
+              numWrong++;
+            }
+          });
+    }
+    for (auto& t : threads)
+    {
+      t.join();
+    }
+  }
+  EXPECT_EQ(numWrong, 0);
 }
 
 TEST(KDTreeCapable, kNNRequestLargerThanCloud)
