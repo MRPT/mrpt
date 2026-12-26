@@ -30,10 +30,13 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <limits>
+#include <mutex>
 #include <sstream>
 #include <stdexcept>
 #include <thread>
@@ -1070,6 +1073,132 @@ TEST(CSimplePointsMapTests, boundingBoxOfNegativeCoordinates)
     EXPECT_FLOAT_EQ(bb.min.z, -1.5f) << "n=" << n;
     EXPECT_FLOAT_EQ(bb.max.z, -1.5f) << "n=" << n;
   }
+}
+
+namespace
+{
+/** Gives access to the cache of the bounding box */
+class PointsMapWithVisibleCache : public CSimplePointsMap
+{
+ public:
+  using CPointsMap::m_boundingBox;
+  using CPointsMap::m_boundingBoxIsUpdated;
+  using CPointsMap::m_boundingBoxMtx;
+};
+}  // namespace
+
+// Points may be added to an empty map that was read before, without telling that it has changed:
+TEST(CSimplePointsMapTests, pointsAddedAfterBoundingBoxOfEmptyMap)
+{
+  constexpr size_t numPoints = 500;
+
+  for (const bool queryTreeToo : {false, true})
+  {
+    CSimplePointsMap pts;
+    TPoint3Df result;
+    float distSqr = 0;
+    uint64_t index = 0;
+    EXPECT_EQ(pts.boundingBox().max, TPoint3Df(0, 0, 0));
+    if (queryTreeToo)
+    {
+      EXPECT_FALSE(pts.nn_single_search(TPoint3Df(1, 2, 3), result, distSqr, index));
+    }
+
+    for (size_t i = 0; i < numPoints; i++)
+    {
+      const auto k = static_cast<float>(i);
+      pts.insertPointFast(1.0f + k, 2.0f + static_cast<float>((37 * i) % numPoints), -5.0f - k);
+    }
+
+    // The tree is built with the bounding box:
+    ASSERT_TRUE(pts.nn_single_search(TPoint3Df(101, 202, -105), result, distSqr, index));
+    size_t closest = 0;
+    float minDistSqr = std::numeric_limits<float>::max();
+    for (size_t i = 0; i < numPoints; i++)
+    {
+      TPoint3Df p;
+      pts.getPointFast(i, p.x, p.y, p.z);
+      const float d = (p - TPoint3Df(101, 202, -105)).sqrNorm();
+      if (d < minDistSqr)
+      {
+        minDistSqr = d;
+        closest = i;
+      }
+    }
+    EXPECT_EQ(index, closest);
+    TPoint2Df result2D;
+    EXPECT_TRUE(pts.nn_single_search(TPoint2Df(1, 2), result2D, distSqr, index));
+    EXPECT_EQ(index, 0U);
+
+    const auto bb = pts.boundingBox();
+    EXPECT_EQ(bb.min, TPoint3Df(1, 2, -4.0f - static_cast<float>(numPoints)));
+    EXPECT_EQ(bb.max, TPoint3Df(numPoints, 1.0f + static_cast<float>(numPoints), -5));
+  }
+}
+
+// The k-d trees must not depend on a bounding box that was asked for before adding points without
+// telling it: with a wrong box they are other trees, and building them may even crash.
+TEST(CSimplePointsMapTests, kdTreeDoesNotUseAnOutdatedBoundingBox)
+{
+  struct Interval
+  {
+    float low = 0;
+    float high = 0;
+  };
+  constexpr size_t numPoints = 500;
+
+  for (const size_t numBefore : {0, 3, 20})
+  {
+    CSimplePointsMap pts;
+    for (size_t i = 0; i < numPoints; i++)
+    {
+      if (i == numBefore)
+      {
+        pts.boundingBox();
+      }
+      // Without mark_as_modified():
+      const auto k = static_cast<float>(i);
+      pts.insertPointFast(1.0f + k, 2.0f + static_cast<float>((37 * i) % numPoints), -5.0f - k);
+    }
+
+    // If the map gives a box to build the trees with, it must be the right one:
+    std::array<Interval, 3> box;
+    if (pts.kdtree_get_bbox(box))
+    {
+      const auto maxCoord = static_cast<float>(numPoints);
+      EXPECT_EQ(box[0].low, 1.0f) << "numBefore=" << numBefore;
+      EXPECT_EQ(box[0].high, maxCoord) << "numBefore=" << numBefore;
+      EXPECT_EQ(box[1].low, 2.0f) << "numBefore=" << numBefore;
+      EXPECT_EQ(box[1].high, maxCoord + 1.0f) << "numBefore=" << numBefore;
+      EXPECT_EQ(box[2].low, -maxCoord - 4.0f) << "numBefore=" << numBefore;
+      EXPECT_EQ(box[2].high, -5.0f) << "numBefore=" << numBefore;
+    }
+
+    float distSqr = 0;
+    EXPECT_EQ(pts.kdTreeClosestPoint3D(101.0f, 202.0f, -105.0f, distSqr), 100U);
+    EXPECT_EQ(distSqr, 0.0f);
+    EXPECT_EQ(pts.kdTreeClosestPoint2D(101.0f, 202.0f, distSqr), 100U);
+    EXPECT_EQ(distSqr, 0.0f);
+  }
+}
+
+// Several threads may read an empty map at once: nothing is written, and no lock is taken
+TEST(CSimplePointsMapTests, boundingBoxOfEmptyMapWritesNothing)
+{
+  PointsMapWithVisibleCache pts;
+  const TBoundingBoxf notUsed({1, 2, 3}, {4, 5, 6});
+  pts.m_boundingBox = notUsed;
+
+  std::unique_lock<std::mutex> lck(pts.m_boundingBoxMtx);
+  auto box = std::async(std::launch::async, [&pts]() { return pts.boundingBox(); });
+  const bool finished = box.wait_for(std::chrono::seconds(20)) == std::future_status::ready;
+  lck.unlock();
+
+  EXPECT_TRUE(finished);
+  EXPECT_EQ(box.get().max, TPoint3Df(0, 0, 0));
+  EXPECT_FALSE(pts.m_boundingBoxIsUpdated);
+  EXPECT_EQ(pts.m_boundingBox.min, notUsed.min);
+  EXPECT_EQ(pts.m_boundingBox.max, notUsed.max);
 }
 
 // The first readers of a new map may be several threads at once:
