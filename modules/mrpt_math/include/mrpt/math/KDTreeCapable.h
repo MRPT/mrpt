@@ -124,8 +124,9 @@ BuildData*& currentKDTreeBuild()
  *
  * \note Points with any coordinate that is NaN or infinite are left out of the
  * index, so searches never return them. The rest of points keep their indices.
- * Only the first two coordinates count for the 2D index. A cloud without any
- * valid point behaves as an empty one.
+ * Only the first two coordinates count for the 2D index. If there are points but
+ * none is valid, the searches of N points and those within a radius find nothing,
+ * and those of the closest one or two throw, as they do in an empty cloud.
  *
  * \note The k-NN query methods return squared distances as `float`, and
  * currently only compile for `num_t=float`.
@@ -204,7 +205,10 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_2D();  // First: Create the 2D KD-Tree if required
-    if (!m_kdtree2d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
+    if (!m_kdtree2d_data.index)
+    {
+      THROW_EXCEPTION("There are no points in the KD-tree.");
+    }
 
     const size_t knn = 1;  // Number of points to retrieve
     size_t ret_index;
@@ -229,7 +233,10 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_2D();  // First: Create the 2D KD-Tree if required
-    if (!m_kdtree2d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
+    if (!m_kdtree2d_data.index)
+    {
+      THROW_EXCEPTION("There are no points in the KD-tree.");
+    }
 
     const size_t knn = 1;  // Number of points to retrieve
     size_t ret_index;
@@ -301,7 +308,10 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_2D();  // First: Create the 2D KD-Tree if required
-    if (!m_kdtree2d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
+    if (!m_kdtree2d_data.index)
+    {
+      THROW_EXCEPTION("There are no points in the KD-tree.");
+    }
 
     const size_t knn = 2;  // Number of points to retrieve
     size_t ret_indexes[2];
@@ -380,10 +390,12 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_2D();  // First: Create the 2D KD-Tree if required
-    if (!m_kdtree2d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
-
-    if (knn == 0)
+    if (knn == 0 || !m_kdtree2d_data.index)
     {
+      if (!m_kdtree2d_data.m_num_points)
+      {
+        THROW_EXCEPTION("There are no points in the KD-tree.");
+      }
       out_x.clear();
       out_y.clear();
       out_dist_sqr.clear();
@@ -481,10 +493,12 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_2D();  // First: Create the 2D KD-Tree if required
-    if (!m_kdtree2d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
-
-    if (knn == 0)
+    if (knn == 0 || !m_kdtree2d_data.index)
     {
+      if (!m_kdtree2d_data.m_num_points)
+      {
+        THROW_EXCEPTION("There are no points in the KD-tree.");
+      }
       out_idx.clear();
       out_dist_sqr.clear();
       return;
@@ -554,7 +568,10 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_3D();  // First: Create the 3D KD-Tree if required
-    if (!m_kdtree3d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
+    if (!m_kdtree3d_data.index)
+    {
+      THROW_EXCEPTION("There are no points in the KD-tree.");
+    }
 
     const size_t knn = 1;  // Number of points to retrieve
     size_t ret_index;
@@ -580,7 +597,10 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_3D();  // First: Create the 3D KD-Tree if required
-    if (!m_kdtree3d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
+    if (!m_kdtree3d_data.index)
+    {
+      THROW_EXCEPTION("There are no points in the KD-tree.");
+    }
 
     const size_t knn = 1;  // Number of points to retrieve
     size_t ret_index;
@@ -644,10 +664,12 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_3D();  // First: Create the 3D KD-Tree if required
-    if (!m_kdtree3d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
-
-    if (knn == 0)
+    if (knn == 0 || !m_kdtree3d_data.index)
     {
+      if (!m_kdtree3d_data.m_num_points)
+      {
+        THROW_EXCEPTION("There are no points in the KD-tree.");
+      }
       out_x.clear();
       out_y.clear();
       out_z.clear();
@@ -735,10 +757,12 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_3D();  // First: Create the 3D KD-Tree if required
-    if (!m_kdtree3d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
-
-    if (knn == 0)
+    if (knn == 0 || !m_kdtree3d_data.index)
     {
+      if (!m_kdtree3d_data.m_num_points)
+      {
+        THROW_EXCEPTION("There are no points in the KD-tree.");
+      }
       out_x.clear();
       out_y.clear();
       out_z.clear();
@@ -837,7 +861,7 @@ class KDTreeCapable
     MRPT_START
     rebuild_kdTree_3D();  // First: Create the 3D KD-Tree if required
     out_indices_dist.clear();
-    if (m_kdtree3d_data.m_num_points != 0)
+    if (m_kdtree3d_data.index)
     {
       const num_t xyz[3] = {x0, y0, z0};
       (void)m_kdtree3d_data.index->radiusSearch(&xyz[0], maxRadiusSqr, out_indices_dist, {});
@@ -870,7 +894,7 @@ class KDTreeCapable
     MRPT_START
     rebuild_kdTree_2D();  // First: Create the 2D KD-Tree if required
     out_indices_dist.clear();
-    if (m_kdtree2d_data.m_num_points != 0)
+    if (m_kdtree2d_data.index)
     {
       const num_t xyz[2] = {x0, y0};
       (void)m_kdtree2d_data.index->radiusSearch(&xyz[0], maxRadiusSqr, out_indices_dist, {});
@@ -906,10 +930,12 @@ class KDTreeCapable
   {
     MRPT_START
     rebuild_kdTree_3D();  // First: Create the 3D KD-Tree if required
-    if (!m_kdtree3d_data.m_num_points) THROW_EXCEPTION("There are no points in the KD-tree.");
-
-    if (knn == 0)
+    if (knn == 0 || !m_kdtree3d_data.index)
     {
+      if (!m_kdtree3d_data.m_num_points)
+      {
+        THROW_EXCEPTION("There are no points in the KD-tree.");
+      }
       out_idx.clear();
       out_dist_sqr.clear();
       return;
@@ -1270,8 +1296,11 @@ class KDTreeCapable
     /** The points to build an index with. It exists only while the index is built. */
     struct BuildData
     {
-      BuildData() { internal::currentKDTreeBuild<BuildData>() = this; }
-      ~BuildData() { internal::currentKDTreeBuild<BuildData>() = nullptr; }
+      BuildData() : m_previous(internal::currentKDTreeBuild<BuildData>())
+      {
+        internal::currentKDTreeBuild<BuildData>() = this;
+      }
+      ~BuildData() { internal::currentKDTreeBuild<BuildData>() = m_previous; }
       BuildData(const BuildData&) = delete;
       BuildData& operator=(const BuildData&) = delete;
 
@@ -1291,6 +1320,10 @@ class KDTreeCapable
       /** Indices of the valid points. Empty if all of them are. */
       std::vector<size_t> validPoints;
       kdtree_index_t* index = nullptr;
+
+     private:
+      /** Only if reading the points of a cloud needs to build the index of another one. */
+      BuildData* const m_previous;
     };
 
     /** nanoflann calls this, via kdtree_get_bbox(), when it has just listed all the points and is
@@ -1329,8 +1362,7 @@ class KDTreeCapable
     std::atomic<size_t> sizeOfEmptyCloud{NOT_EMPTY};
     static constexpr size_t NOT_EMPTY = (std::numeric_limits<size_t>::max)();
 
-    /** Number of points of the cloud when `index` was built, also those that are not valid, or 0 if
-     * there is no `index`. */
+    /** Number of points of the cloud when the tree was built, also those that are not valid. */
     size_t m_num_points = 0;
   };
 
@@ -1430,13 +1462,12 @@ class KDTreeCapable
     const size_t N = derived().kdtree_get_point_count();
     typename TKDTreeDataHolder<_DIM>::BuildData data;
     const bool allValid = findValidPoints<_DIM>(data, N);
+    tree.m_num_points = N;
     if (N == 0 || (!allValid && data.validPoints.empty()))
     {
-      tree.m_num_points = 0;
       tree.sizeOfEmptyCloud = N;
       return;
     }
-    tree.m_num_points = N;
     tree.index = std::make_unique<index_t>(
         data, derived(),
         nanoflann::KDTreeSingleIndexAdaptorParams(kdtree_search_params.leaf_max_size));

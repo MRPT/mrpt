@@ -1150,7 +1150,9 @@ void expectSameAsBruteForce(const Cloud<3>& cloud, size_t numQueries)
     {
       v = static_cast<float>(rng.drawUniform(-11.0, 11.0));
     }
-    // The square distances to all the points, and those of the valid ones in order:
+    // The square distances to all the points, and those of the ones that can be found in order.
+    // Points so far that their square distance is not finite are never found, even if they are
+    // valid:
     std::vector<float> distances;
     for (const auto& p : cloud.pts)
     {
@@ -1176,11 +1178,31 @@ void expectSameAsBruteForce(const Cloud<3>& cloud, size_t numQueries)
       if constexpr (DIM == 2)
       {
         EXPECT_THROW(cloud.kdTreeClosestPoint2D(q[0], q[1], d2), std::exception);
+        std::vector<size_t> idxs(1);
+        std::vector<float> dists(1);
+        std::vector<float> xs(1);
+        std::vector<float> ys(1);
+        cloud.kdTreeNClosestPoint2DIdx(q[0], q[1], 5, idxs, dists);
+        EXPECT_TRUE(idxs.empty() && dists.empty());
+        EXPECT_TRUE(cloud.kdTreeNClosestPoint2D(q[0], q[1], 5, xs, ys, dists).empty());
+        EXPECT_TRUE(xs.empty() && ys.empty() && dists.empty());
         EXPECT_EQ(cloud.kdTreeRadiusSearch2D(q[0], q[1], 1e6f, matches), 0U);
       }
       else
       {
         EXPECT_THROW(cloud.kdTreeClosestPoint3D(q[0], q[1], q[2], d2), std::exception);
+        std::vector<size_t> idxs(1);
+        std::vector<float> dists(1);
+        std::vector<float> xs(1);
+        std::vector<float> ys(1);
+        std::vector<float> zs(1);
+        cloud.kdTreeNClosestPoint3DIdx(q[0], q[1], q[2], 5, idxs, dists);
+        EXPECT_TRUE(idxs.empty() && dists.empty());
+        cloud.kdTreeNClosestPoint3D(q[0], q[1], q[2], 5, xs, ys, zs, dists);
+        EXPECT_TRUE(xs.empty() && ys.empty() && zs.empty() && dists.empty());
+        idxs.resize(1);
+        cloud.kdTreeNClosestPoint3DWithIdx(q[0], q[1], q[2], 5, xs, ys, zs, idxs, dists);
+        EXPECT_TRUE(xs.empty() && ys.empty() && zs.empty() && idxs.empty() && dists.empty());
         EXPECT_EQ(cloud.kdTreeRadiusSearch3D(q[0], q[1], q[2], 1e6f, matches), 0U);
       }
       continue;
@@ -1264,8 +1286,7 @@ TEST(KDTreeBruteForce, invalidPointsAreLeftOut)
   }
 }
 
-// As with a cloud without any points: those added later are found, even if nobody told that the
-// cloud has changed
+// As in an empty cloud, the points added later are found, even if nobody told that it has changed
 TEST(KDTreeBruteForce, pointsAddedToCloudWithoutValidPoints)
 {
   mrpt::random::getRandomGenerator().randomize(4321);
@@ -1279,6 +1300,44 @@ TEST(KDTreeBruteForce, pointsAddedToCloudWithoutValidPoints)
   cloud.pts.insert(cloud.pts.end(), others.pts.begin(), others.pts.end());
   expectSameAsBruteForce<2>(cloud, 10);
   expectSameAsBruteForce<3>(cloud, 10);
+}
+
+namespace
+{
+/** A cloud that needs a search in another one to know its first point, which is not valid */
+struct CloudThatUsesAnother : public mrpt::math::KDTreeCapable<CloudThatUsesAnother>
+{
+  const CloudThatUsesAnother* another = nullptr;
+
+  size_t kdtree_get_point_count() const { return 200; }
+  float kdtree_get_pt(size_t idx, int /*dim*/) const
+  {
+    if (another && idx == 0)
+    {
+      float distSqr = 0;
+      another->kdTreeClosestPoint3D(7.0f, 7.0f, 7.0f, distSqr);
+      return std::numeric_limits<float>::quiet_NaN();
+    }
+    return static_cast<float>(idx);
+  }
+};
+}  // namespace
+
+TEST(KDTreeBruteForce, buildingAnIndexNeedsAnotherOne)
+{
+  const CloudThatUsesAnother first;
+  CloudThatUsesAnother second;
+  second.another = &first;
+  for (size_t i = 1; i < 200; i++)
+  {
+    const auto k = static_cast<float>(i);
+    float distSqr = 1;
+    EXPECT_EQ(second.kdTreeClosestPoint3D(k, k, k, distSqr), i);
+    EXPECT_EQ(distSqr, 0.0f);
+  }
+  // The first point is not there:
+  std::vector<nanoflann::ResultItem<size_t, float>> matches;
+  EXPECT_EQ(second.kdTreeRadiusSearch3D(0.0f, 0.0f, 0.0f, 1e6f, matches), 199U);
 }
 
 namespace

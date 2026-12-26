@@ -1197,6 +1197,25 @@ TEST(CSimplePointsMapTests, kdTreeWithoutInvalidPoints)
   }
 }
 
+TEST(CSimplePointsMapTests, searchesInMapWithoutValidPoints)
+{
+  constexpr float nan = std::numeric_limits<float>::quiet_NaN();
+  CSimplePointsMap pts;
+  for (int i = 0; i < 100; i++)
+  {
+    pts.insertPoint(nan, static_cast<float>(i), 1.0f);
+  }
+  TPoint3Df closest;
+  std::vector<TPoint3Df> results(1);
+  std::vector<float> dists(1);
+  std::vector<uint64_t> ids(1);
+  EXPECT_FALSE(pts.nn_single_search(TPoint3Df(1, 2, 3), closest, dists[0], ids[0]));
+  pts.nn_multiple_search(TPoint3Df(1, 2, 3), 5, results, dists, ids);
+  EXPECT_TRUE(results.empty() && dists.empty() && ids.empty());
+  pts.nn_radius_search(TPoint3Df(1, 2, 3), 1e6f, results, dists, ids, 0);
+  EXPECT_TRUE(results.empty() && dists.empty() && ids.empty());
+}
+
 // Several threads may read an empty map at once: nothing is written, and no lock is taken
 TEST(CSimplePointsMapTests, boundingBoxOfEmptyMapWritesNothing)
 {
