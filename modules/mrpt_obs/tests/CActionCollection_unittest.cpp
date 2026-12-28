@@ -413,7 +413,7 @@ TEST(CActionCollection, InsertPtrAndGet)
 
   auto got = ac.get(0);
   ASSERT_TRUE(got);
-  EXPECT_THROW(ac.get(100), std::exception);
+  EXPECT_THROW((void)ac.get(100), std::exception);
 
   const CActionCollection& cac = ac;
   auto gotConst = cac.get(0);
