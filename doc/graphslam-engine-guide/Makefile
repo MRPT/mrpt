@@ -12,7 +12,7 @@ all: graphslam-engine-guide.pdf
 # -pdflatex="" tells latexmk to call a specific backend with specific options.
 # -use-make tells latexmk to call make for generating missing files.
 
-# -interactive=nonstopmode keeps the pdflatex backend from stopping at a
+# -interaction=nonstopmode keeps the pdflatex backend from stopping at a
 # missing file reference and interactively asking you for an alternative.
 
 # MRPT_VERSION_STR may already be exported by the caller (doc/Makefile,
@@ -26,7 +26,7 @@ tex_includes/version.tex: FORCE
 FORCE:
 
 graphslam-engine-guide.pdf: graphslam-engine-guide.tex tex_includes/version.tex
-	latexmk -pdf -pdflatex="pdflatex -interactive=nonstopmode" -bibtex -use-make graphslam-engine-guide.tex
+	latexmk -pdf -pdflatex="pdflatex -interaction=nonstopmode" -bibtex -use-make graphslam-engine-guide.tex
 
 graphslam-engine-guide.ps.gz: graphslam-engine-guide.pdf
 	pdf2ps graphslam-engine-guide.pdf

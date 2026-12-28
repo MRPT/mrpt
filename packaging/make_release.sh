@@ -5,7 +5,7 @@
 # - tar.gz, .zip: source code, with Unix / Windows line feeds.
 # - gpg signature.
 # - Creates SOURCE_DATE_EPOCH. Read https://reproducible-builds.org/docs/source-date-epoch/
-# - Compiles the guides into .ps.gz. See list in MRPT/doc/guide-list.txt
+# - Compiles the PDF guides (except with -s). See list in MRPT/doc/guide-list.txt
 #
 # JLBC, 2008-2021
 
@@ -26,7 +26,7 @@ do
 		h)
 			echo "Usage: $0 [-d <DISTRIBUTION>] [-s]"
 			echo " With:"
-			echo "   - s: Appends a snapshot postfix to the tarball name."
+			echo "   - s: Appends a snapshot postfix to the tarball name, and skips the PDF guides."
 			echo
 			exit 0
 			;;
@@ -120,14 +120,20 @@ fi
 # See https://reproducible-builds.org/specs/source-date-epoch/
 echo "$SOURCE_DATE_EPOCH" > "${OUT_DIR}/SOURCE_DATE_EPOCH"
 
-# Compile guides now:
-LST_GUIDES=$(cat "$MRPTSRC/doc/guide-list.txt")
-echo "> Building LaTeX documents..."
-for guide in $LST_GUIDES; do
-	echo ">  * Building $guide..."
-	make -C "$MRPTSRC/doc/$guide/" > /tmp/mrpt_build_latex.log 2>&1
-	cp "$MRPTSRC/doc/$guide/$guide.pdf" "${OUT_DIR}/doc/"
-done
+# Compile guides now. Snapshots are only used to build distribution packages,
+# which do not ship the guides, so LaTeX is not needed for them:
+if [ $APPEND_SNAPSHOT_NUM == "1" ];
+then
+	echo "> Snapshot release: skipping LaTeX documents."
+else
+	LST_GUIDES=$(cat "$MRPTSRC/doc/guide-list.txt")
+	echo "> Building LaTeX documents..."
+	for guide in $LST_GUIDES; do
+		echo ">  * Building $guide..."
+		make -C "$MRPTSRC/doc/$guide/" > /tmp/mrpt_build_latex.log 2>&1
+		cp "$MRPTSRC/doc/$guide/$guide.pdf" "${OUT_DIR}/doc/"
+	done
+fi
 
 # Orig tarball:
 echo "> Creating source tarball: mrpt-${MRPT_VERSION_STR}.tar.gz"
