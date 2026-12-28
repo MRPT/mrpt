@@ -52,6 +52,7 @@ struct CCompressedInputStream::Impl
   FILE* gz_raw_file = nullptr;  // Underlying FILE* for compressed position tracking
   gzFile gz_file = nullptr;
   uint64_t gzCompressedBytesRead = 0;
+  std::string gzError;  // Not empty: error to report once all the data is read
 
   // Zstd state
   FILE* rawFile = nullptr;
@@ -321,6 +322,7 @@ void CCompressedInputStream::close()
   m_impl->bytesReadUncompressed = 0;
   m_impl->uncompressedSizeHint = 0;
   m_impl->gzCompressedBytesRead = 0;
+  m_impl->gzError.clear();
   m_impl->zstdCompressedBytesRead = 0;
   m_impl->zstdFrameComplete = true;
 }
@@ -346,16 +348,18 @@ size_t CCompressedInputStream::Read(void* Buffer, size_t Count)
 
       const int result = gzread(m_impl->gz_file, Buffer, static_cast<unsigned int>(Count));
       // Corrupted data, or a truncated file (Z_BUF_ERROR), must not look like
-      // a clean end of file:
-      if (result < 0 || static_cast<size_t>(result) < Count)
+      // a clean end of file. zlib may report the error together with the last
+      // full block of data, and forget it in the next gzread(), so keep it:
+      int err = Z_OK;
+      const char* errMsg = gzerror(m_impl->gz_file, &err);
+      if (err != Z_OK)
       {
-        int err = Z_OK;
-        const char* errMsg = gzerror(m_impl->gz_file, &err);
-        if (err != Z_OK)
-        {
-          THROW_EXCEPTION_FMT(
-              "Error decompressing '%s': %s", m_impl->filename.c_str(), errMsg ? errMsg : "");
-        }
+        m_impl->gzError = (errMsg && *errMsg) ? errMsg : "unknown error";
+      }
+      if (!m_impl->gzError.empty() && (result < 0 || static_cast<size_t>(result) < Count))
+      {
+        THROW_EXCEPTION_FMT(
+            "Error decompressing '%s': %s", m_impl->filename.c_str(), m_impl->gzError.c_str());
       }
       bytesRead = (result < 0) ? 0 : static_cast<size_t>(result);
 
