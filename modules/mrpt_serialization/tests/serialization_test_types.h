@@ -13,10 +13,16 @@
 */
 #pragma once
 
+#include <mrpt/serialization/CArchive.h>
 #include <mrpt/serialization/CSerializable.h>
 #include <mrpt/typemeta/TEnumType.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
+#include <stdexcept>
+#include <utility>
+#include <vector>
 
 /** Minimal serializable classes shared by this module's unit tests. */
 namespace SerTestNS
@@ -67,3 +73,29 @@ MRPT_ENUM_TYPE_BEGIN(SerTestNS::TestEnum)
 MRPT_FILL_ENUM_MEMBER(SerTestNS::TestEnum, First);
 MRPT_FILL_ENUM_MEMBER(SerTestNS::TestEnum, Second);
 MRPT_ENUM_TYPE_END()
+
+/** A read-only archive whose read() returns fewer bytes than requested if there
+ * are no more, or more than `maxPerRead`, as archives of files or ports do. */
+class ShortReadsArchive : public mrpt::serialization::CArchive
+{
+ public:
+  explicit ShortReadsArchive(std::vector<uint8_t> data, size_t maxPerRead = SIZE_MAX) :
+      m_data(std::move(data)), m_maxPerRead(maxPerRead)
+  {
+  }
+
+ protected:
+  size_t write(const void*, size_t) override { throw std::runtime_error("Read-only archive"); }
+  size_t read(void* buf, size_t len) override
+  {
+    const size_t n = std::min({len, m_maxPerRead, m_data.size() - m_pos});
+    std::copy_n(m_data.begin() + static_cast<std::ptrdiff_t>(m_pos), n, static_cast<uint8_t*>(buf));
+    m_pos += n;
+    return n;
+  }
+
+ private:
+  std::vector<uint8_t> m_data;
+  size_t m_maxPerRead;
+  size_t m_pos = 0;
+};

@@ -172,7 +172,7 @@ mrpt_add_library(
   `CArchive::read()` overrides must return 0 at the end of the data, not
   throw: only that is a `CExceptionEOF` where an object starts. Exceptions of
   the stream (e.g. `CCompressedInputStream` on truncated or corrupted data)
-  pass through.
+  pass through. `CArchive::ReadBuffer()` throws if it cannot read all the bytes.
   The header-only `zmq_serialization.h` is tested in `mrpt_poses`, only if
   libzmq (`libzmq3-dev`) is found.
 * **mrpt_img**: `CImage::at<T>()` is a raw `reinterpret_cast`; for 3-channel

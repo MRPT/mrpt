@@ -19,6 +19,8 @@
 #include <mrpt/serialization/archiveFrom_std_streams.h>
 #include <mrpt/serialization/archiveFrom_std_vector.h>
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <sstream>
@@ -555,6 +557,66 @@ TEST(CArchive, readOnlyVectorArchiveRejectsWrites)
   EXPECT_EQ(b, 1);
   uint8_t big[4] = {};
   EXPECT_ANY_THROW(a.ReadBuffer(big, 4));
+}
+
+// Unlike those of vectors, archives of files read as many bytes as available:
+TEST(CArchive, incompleteReadsThrow)
+{
+  const std::vector<uint8_t> twoBytes = {1, 2};
+  {
+    ShortReadsArchive a(twoBytes);
+    uint32_t n = 0;
+    EXPECT_ANY_THROW(a >> n);
+  }
+  {
+    ShortReadsArchive a(twoBytes);
+    EXPECT_ANY_THROW(a.ReadPOD<uint32_t>());
+  }
+  {
+    // The length of the string is incomplete:
+    ShortReadsArchive a(twoBytes);
+    std::string s;
+    EXPECT_ANY_THROW(a >> s);
+    EXPECT_TRUE(s.empty());
+  }
+  {
+    // The string is incomplete:
+    ShortReadsArchive a({3, 0, 0, 0, 'a', 'b'});
+    std::string s;
+    EXPECT_ANY_THROW(a >> s);
+  }
+}
+
+TEST(CArchive, objectTruncatedAnywhereThrows)
+{
+  SerTestNS::registerTestClasses();
+
+  std::vector<uint8_t> v;
+  {
+    auto a = archiveFrom(v);
+    a << SerTestNS::Foo();
+  }
+  for (size_t len = 1; len < v.size(); len++)
+  {
+    ShortReadsArchive a({v.begin(), v.begin() + static_cast<std::ptrdiff_t>(len)});
+    try
+    {
+      a.ReadObject();
+      ADD_FAILURE() << "No exception for len=" << len;
+    }
+    catch (const mrpt::serialization::CExceptionEOF&)
+    {
+      ADD_FAILURE() << "Reported as a clean end of the data for len=" << len;
+    }
+    catch (const std::exception& e)
+    {
+      // No uninitialized memory in the error message:
+      const std::string msg = e.what();
+      EXPECT_TRUE(std::all_of(
+          msg.begin(), msg.end(), [](char c) { return c == '\n' || (c >= ' ' && c <= '~'); }))
+          << "len=" << len << ": " << msg;
+    }
+  }
 }
 
 TEST(CArchive, vectorArchiveReadPastEndThrows)

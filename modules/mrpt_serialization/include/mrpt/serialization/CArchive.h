@@ -71,8 +71,9 @@ class CArchive
   /** @name Serialization API for generic "archives" I/O streams
    * @{ */
   /** Reads a block of bytes from the stream into Buffer
-   *	\exception std::exception On any error, or if ZERO bytes are read.
-   *  \return The amound of bytes actually read.
+   *	\exception std::exception On any error, or if fewer than Count bytes
+   * could be read.
+   *  \return Count
    * \note This method is endianness-dependent.
    * \sa ReadBufferImmediate ; Important, see: ReadBufferFixEndianness,
    */
@@ -84,9 +85,7 @@ class CArchive
    *  \param ElementCount The number of elements (not bytes) to read.
    *  \param ptr A pointer to the first output element in an array (or
    *std::vector<>, etc...).
-   *  \return The amound of *bytes* (not elements) actually read (under error
-   *situations, the last element may be invalid if the data stream abruptly
-   *ends).
+   *  \return The number of *bytes* (not elements) read.
    *  Example of usage:
    *  \code
    *   uint32_t  N;
@@ -95,7 +94,8 @@ class CArchive
    *   if (N)
    *     s.ReadBufferFixEndianness<float>(&vec[0],N);
    *  \endcode
-   *	\exception std::exception On any error, or if ZERO bytes are read.
+   *	\exception std::exception On any error, or if fewer than ElementCount
+   * elements could be read.
    * \sa ReadBufferFixEndianness, ReadBuffer
    */
   template <typename T>

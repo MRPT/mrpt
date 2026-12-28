@@ -142,6 +142,24 @@ TEST(CMessage, receiveMessageOnTruncatedFrameFails)
   EXPECT_FALSE(a.receiveMessage(msg));
 }
 
+TEST(CMessage, receiveMessageInSeveralParts)
+{
+  CMessage out;
+  out.type = 1;
+  out.content = std::vector<uint8_t>(300, 0x11);
+  std::vector<uint8_t> v;
+  {
+    auto a = archiveFrom(v);
+    a.sendMessage(out);
+  }
+
+  ShortReadsArchive a(v, 7 /* bytes per read */);
+  CMessage msg;
+  ASSERT_TRUE(a.receiveMessage(msg));
+  EXPECT_EQ(msg.type, out.type);
+  EXPECT_EQ(msg.content, out.content);
+}
+
 TEST(CMessage, contentAsString)
 {
   CMessage msg;

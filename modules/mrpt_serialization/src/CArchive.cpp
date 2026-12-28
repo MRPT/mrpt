@@ -35,12 +35,13 @@ size_t CArchive::ReadBuffer(void* Buffer, size_t Count)
   ASSERT_(Buffer != nullptr);
   if (Count)
   {
-    size_t actuallyRead = this->read(Buffer, Count);
-    if (!actuallyRead)
+    // Fewer bytes than requested is an error too: otherwise, the rest of the
+    // variable being read would be left uninitialized.
+    if (Count != this->read(Buffer, Count))
     {
       THROW_EXCEPTION("(EOF?) Cannot read requested number of bytes from stream");
     }
-    return actuallyRead;
+    return Count;
   }
   return 0;
 }
@@ -348,8 +349,7 @@ void CArchive::internal_ReadObjectHeader(
     uint8_t& version)
 {
   uint8_t lengthReadClassName = 0;
-  char readClassName[260];
-  readClassName[0] = 0;
+  char readClassName[260] = {};
 
   // First, the length of the class name. Only reading nothing here is the end
   // of the stream: errors of the stream itself propagate as they are.
@@ -625,7 +625,8 @@ bool CArchive::receiveMessage(CMessage& msg)
       unsigned long nBytesRx = 0;
       try
       {
-        nBytesRx = ReadBuffer(&buf[nBytesInFrame], nBytesToRx);
+        // Not ReadBuffer(), since a frame may arrive in several parts:
+        nBytesRx = read(&buf[nBytesInFrame], nBytesToRx);
       }
       catch (const std::exception& e)
       {
