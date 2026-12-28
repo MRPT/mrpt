@@ -888,7 +888,15 @@ TEST(CFBORender_Antialiasing, MaximumExposure)
     return render(*r, *slantedPanelScene(0.5f));
   }();
   r->setHDR(manualExposure(14.0f));
-  EXPECT_LE(maxDifference(expected, render(*r, *slantedPanelScene(std::exp2(-15.0f)))), 2);
+  // This light is a denormal 16-bit float, which some drivers round to zero:
+  const auto dimScene = slantedPanelScene(std::exp2(-15.0f));
+  std::vector<float> linear;
+  r->render_RGB_linear(*dimScene, linear);
+  if (*std::max_element(linear.begin(), linear.end()) == 0.0f)
+  {
+    GTEST_SKIP() << "This OpenGL driver does not support denormal 16-bit floats";
+  }
+  EXPECT_LE(maxDifference(expected, render(*r, *dimScene)), 2);
 }
 
 TEST(CFBORender_Antialiasing, SmoothEdgesOfVeryBrightAreas)
