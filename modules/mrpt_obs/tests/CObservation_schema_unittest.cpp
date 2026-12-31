@@ -1223,9 +1223,24 @@ TEST(CObservationStereoImagesFeatures, SchemaInvalidInputThrows)
   arch["theFeatures"]["pixels"]["base64"] = std::string("AACAPw==");  // Only one coordinate
   EXPECT_ANY_THROW(arch.readTo(dst));
 
-  arch = src;
-  arch["cameraLeft"]["dist"].resize(7);
-  EXPECT_ANY_THROW(arch.readTo(dst));
+  for (const auto n : {0U, 7U, 9U})
+  {
+    arch = src;
+    arch["cameraLeft"]["dist"].resize(n);
+    EXPECT_ANY_THROW(arch.readTo(dst));
+  }
+
+  // Both have size eight, but neither provides eight indexed coefficients.
+  for (const auto* json :
+       {R"({"k1":1,"k2":2,"p1":3,"p2":4,"k3":5,"k4":6,"k5":7,"k6":8})", "[0,0,0,0,0,0,0,null]"})
+  {
+    arch = src;
+    auto dist = arch["cameraRight"]["dist"];
+    std::istringstream input(json);
+    input >> dist;
+    ASSERT_EQ(dist.size(), 8U);
+    EXPECT_ANY_THROW(arch.readTo(dst)) << json;
+  }
 
   arch = src;
   arch["cameraRight"]["distortion"] = std::string("unknown");

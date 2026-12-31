@@ -139,7 +139,14 @@ void readCamera(mrpt::serialization::CSchemeArchiveBase in, TCamera& cam)
   ASSERT_EQUAL_(dist.size(), cam.dist.size());
   for (size_t i = 0; i < cam.dist.size(); i++)
   {
-    cam.dist[i] = static_cast<double>(dist[i]);
+    // size() also counts map keys. Missing or null indices read as zero numerically,
+    // but as an empty string, unlike a genuine zero coefficient.
+    const auto coefficient = dist[i];
+    ASSERTMSG_(
+        !static_cast<std::string>(coefficient).empty(),
+        mrpt::format(
+            "CObservationStereoImagesFeatures: missing distortion coefficient at index %zu", i));
+    cam.dist[i] = static_cast<double>(coefficient);
   }
 }
 }  // namespace
