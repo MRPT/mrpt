@@ -36,6 +36,7 @@
 #include <mrpt/obs/CObservationRobotPose.h>
 #include <mrpt/obs/CObservationRotatingScan.h>
 #include <mrpt/obs/CObservationSkeleton.h>
+#include <mrpt/obs/CObservationStereoImagesFeatures.h>
 #include <mrpt/obs/CObservationWindSensor.h>
 #include <mrpt/obs/CObservationWirelessPower.h>
 #include <mrpt/serialization/CSchemeArchive.h>
@@ -1138,6 +1139,101 @@ TEST(CObservationRotatingScan, SchemaInvalidMatricesThrow)
     mrpt::obs::CObservationRotatingScan dst;
     EXPECT_ANY_THROW(arch.readTo(dst));
   }
+}
+
+// ---------------------------------------------------------------------------
+// CObservationStereoImagesFeatures: calibration, poses and matched pixels
+// ---------------------------------------------------------------------------
+TEST(CObservationStereoImagesFeatures, SchemaRoundTrip)
+{
+  mrpt::obs::CObservationStereoImagesFeatures src;
+  src.sensorLabel = "stereo";
+  src.timestamp = kStamp;
+  src.cameraLeft.cameraName = "left";
+  src.cameraLeft.ncols = 1280;
+  src.cameraLeft.nrows = 720;
+  src.cameraLeft.setIntrinsicParamsFromValues(730.5, 731.25, 642.75, 358.5);
+  src.cameraLeft.focalLengthMeters = 0.004;
+  src.cameraLeft.distortion = mrpt::img::DistortionModel::plumb_bob;
+  src.cameraLeft.dist = {0.1, -0.2, 0.003, 0.004, 0.05, -0.06, 0.007, 0.008};
+  src.cameraRight.cameraName = "right";
+  src.cameraRight.setIntrinsicParamsFromValues(350, 351, 319.5, 241);
+  src.cameraRight.setDistortionKannalaBrandt(-0.01, 0.02, 0.03, -0.04);
+  src.rightCameraPose =
+      mrpt::poses::CPose3DQuat(0.12, 0, 0, mrpt::math::CQuaternionDouble(1, 0, 0, 0));
+  src.cameraPoseOnRobot = mrpt::poses::CPose3DQuat(kPose);
+  src.theFeatures.push_back({
+      {{10.25f, 13.5f}, {9.75f, 14.0f}},
+      0
+  });
+  src.theFeatures.push_back({
+      {{-0.125f, 32.75f}, {0.5f, 33.0f}},
+      0xFFFFFFFFU
+  });
+
+  const auto dst = fromJSONText<mrpt::obs::CObservationStereoImagesFeatures>(toJSONText(src));
+  expectSameCommon(src, dst);
+  EXPECT_EQ(dst.cameraLeft, src.cameraLeft);
+  EXPECT_EQ(dst.cameraRight, src.cameraRight);
+  EXPECT_EQ(dst.rightCameraPose, src.rightCameraPose);
+  EXPECT_EQ(dst.cameraPoseOnRobot, src.cameraPoseOnRobot);
+  ASSERT_EQ(dst.theFeatures.size(), src.theFeatures.size());
+  for (size_t i = 0; i < src.theFeatures.size(); i++)
+  {
+    EXPECT_EQ(dst.theFeatures[i].ID, src.theFeatures[i].ID);
+    EXPECT_EQ(dst.theFeatures[i].pixels, src.theFeatures[i].pixels);
+  }
+}
+
+TEST(CObservationStereoImagesFeatures, SchemaEmptyFeatures)
+{
+  mrpt::obs::CObservationStereoImagesFeatures src, stale;
+  stale.theFeatures.resize(3);
+  stale.cameraLeft.setDistortionPlumbBob(0.1, 0.2, 0.3, 0.4);
+  const auto dst = roundTripInto(src, stale);
+  EXPECT_TRUE(dst.theFeatures.empty());
+  EXPECT_EQ(dst.cameraLeft, src.cameraLeft);
+}
+
+TEST(CObservationStereoImagesFeatures, SchemaBase64Layout)
+{
+  mrpt::obs::CObservationStereoImagesFeatures src;
+  src.theFeatures.push_back({
+      {{1, 2}, {3, 4}},
+      0x12345678U
+  });
+  auto arch = mrpt::serialization::archiveJSON();
+  arch = src;
+  auto features = arch["theFeatures"];
+  EXPECT_EQ(static_cast<std::string>(features["ids"]["dtype"]), "<u4");
+  EXPECT_EQ(static_cast<std::string>(features["ids"]["base64"]), "eFY0Eg==");
+  EXPECT_EQ(static_cast<std::string>(features["pixels"]["dtype"]), "<f4");
+  EXPECT_EQ(static_cast<std::string>(features["pixels"]["base64"]), "AACAPwAAAEAAAEBAAACAQA==");
+}
+
+TEST(CObservationStereoImagesFeatures, SchemaInvalidInputThrows)
+{
+  mrpt::obs::CObservationStereoImagesFeatures src, dst;
+  src.theFeatures.push_back({
+      {{1, 2}, {3, 4}},
+      42
+  });
+  auto arch = mrpt::serialization::archiveJSON();
+  arch = src;
+  arch["theFeatures"]["pixels"]["base64"] = std::string("AACAPw==");  // Only one coordinate
+  EXPECT_ANY_THROW(arch.readTo(dst));
+
+  arch = src;
+  arch["cameraLeft"]["dist"].resize(7);
+  EXPECT_ANY_THROW(arch.readTo(dst));
+
+  arch = src;
+  arch["cameraRight"]["distortion"] = std::string("unknown");
+  EXPECT_ANY_THROW(arch.readTo(dst));
+
+  arch = src;
+  arch["version"] = 2;
+  EXPECT_ANY_THROW(arch.readTo(dst));
 }
 
 // ---------------------------------------------------------------------------

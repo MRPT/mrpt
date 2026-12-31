@@ -14,8 +14,12 @@
 
 #include <mrpt/obs/CObservationStereoImagesFeatures.h>
 #include <mrpt/serialization/CArchive.h>
+#include <mrpt/serialization/CSchemeArchiveBase.h>
+#include <mrpt/typemeta/TEnumType.h>
 
 #include <fstream>
+
+#include "schema_base64_array.h"
 
 using namespace mrpt::obs;
 using namespace mrpt::poses;
@@ -95,6 +99,112 @@ void CObservationStereoImagesFeatures::serializeFrom(
     default:
       MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
   };
+}
+
+namespace
+{
+// TCamera has no schema overload. Keep the same calibration fields as its binary archive,
+// including all eight coefficients regardless of the active distortion model.
+void writeCamera(mrpt::serialization::CSchemeArchiveBase out, const TCamera& cam)
+{
+  out["cameraName"] = cam.cameraName;
+  out["ncols"] = cam.ncols;
+  out["nrows"] = cam.nrows;
+  out["fx"] = cam.fx();
+  out["fy"] = cam.fy();
+  out["cx"] = cam.cx();
+  out["cy"] = cam.cy();
+  out["focalLengthMeters"] = cam.focalLengthMeters;
+  out["distortion"] = mrpt::typemeta::enum2str(cam.distortion);
+  auto dist = out["dist"];
+  dist.resize(cam.dist.size());
+  for (size_t i = 0; i < cam.dist.size(); i++)
+  {
+    dist[i] = cam.dist[i];
+  }
+}
+
+void readCamera(mrpt::serialization::CSchemeArchiveBase in, TCamera& cam)
+{
+  cam.cameraName = static_cast<std::string>(in["cameraName"]);
+  cam.ncols = static_cast<uint32_t>(in["ncols"]);
+  cam.nrows = static_cast<uint32_t>(in["nrows"]);
+  cam.setIntrinsicParamsFromValues(
+      static_cast<double>(in["fx"]), static_cast<double>(in["fy"]), static_cast<double>(in["cx"]),
+      static_cast<double>(in["cy"]));
+  cam.focalLengthMeters = static_cast<double>(in["focalLengthMeters"]);
+  cam.distortion =
+      mrpt::typemeta::str2enum<DistortionModel>(static_cast<std::string>(in["distortion"]));
+  auto dist = in["dist"];
+  ASSERT_EQUAL_(dist.size(), cam.dist.size());
+  for (size_t i = 0; i < cam.dist.size(); i++)
+  {
+    cam.dist[i] = static_cast<double>(dist[i]);
+  }
+}
+}  // namespace
+
+void CObservationStereoImagesFeatures::serializeTo(
+    mrpt::serialization::CSchemeArchiveBase& out) const
+{
+  SCHEMA_SERIALIZE_DATATYPE_VERSION(1);
+  schemaSerializeCommon(out);
+  writeCamera(out["cameraLeft"], cameraLeft);
+  writeCamera(out["cameraRight"], cameraRight);
+  out["rightCameraPose"] = rightCameraPose;
+  out["cameraPoseOnRobot"] = cameraPoseOnRobot;
+
+  // Separate arrays keep the full uint32 ID range and avoid struct padding.
+  std::vector<uint32_t> ids;
+  std::vector<float> pixels;
+  ids.reserve(theFeatures.size());
+  pixels.reserve(4 * theFeatures.size());
+  for (const auto& f : theFeatures)
+  {
+    ids.push_back(f.ID);
+    const auto& [left, right] = f.pixels;
+    pixels.insert(pixels.end(), {left.x, left.y, right.x, right.y});
+  }
+  auto features = out["theFeatures"];
+  mrpt::obs::internal::writeBase64Array(features["ids"], ids);
+  mrpt::obs::internal::writeBase64Array(features["pixels"], pixels);
+}
+
+void CObservationStereoImagesFeatures::serializeFrom(mrpt::serialization::CSchemeArchiveBase& in)
+{
+  int version = 0;
+  SCHEMA_DESERIALIZE_DATATYPE_VERSION();
+  switch (version)
+  {
+    case 1:
+    {
+      schemaDeserializeCommon(in);
+      readCamera(in["cameraLeft"], cameraLeft);
+      readCamera(in["cameraRight"], cameraRight);
+      in["rightCameraPose"].readTo(rightCameraPose);
+      in["cameraPoseOnRobot"].readTo(cameraPoseOnRobot);
+
+      auto features = in["theFeatures"];
+      std::vector<uint32_t> ids;
+      std::vector<float> pixels;
+      mrpt::obs::internal::readBase64Array(features["ids"], ids);
+      mrpt::obs::internal::readBase64Array(features["pixels"], pixels);
+      ASSERTMSG_(
+          pixels.size() == 4 * static_cast<uint64_t>(ids.size()),
+          "CObservationStereoImagesFeatures: expected four pixel coordinates per feature ID");
+      theFeatures.resize(ids.size());
+      for (size_t i = 0; i < ids.size(); i++)
+      {
+        auto& f = theFeatures[i];
+        f.ID = ids[i];
+        f.pixels.first = {pixels[4 * i], pixels[4 * i + 1]};
+        f.pixels.second = {pixels[4 * i + 2], pixels[4 * i + 3]};
+      }
+    }
+    break;
+    default:
+      MRPT_THROW_UNKNOWN_SERIALIZATION_VERSION(version);
+  }
 }
 
 void CObservationStereoImagesFeatures::getDescriptionAsText(std::ostream& o) const
