@@ -35,12 +35,17 @@ struct TStereoImageFeatures
  <b>NOTE:</b> The image features stored in this class are NOT supposed to be
  UNDISTORTED, but the TCamera members must provide their distortion params.
  A zero-vector of distortion params means a set of UNDISTORTED pixels.<br>
+ * Schema (JSON) archives store each camera calibration and pose by name.
+ * `theFeatures` contains two little-endian base64 arrays: `ids` (uint32) and
+ * `pixels` (float32, left x/y then right x/y for each ID, in feature order).
+ *
  * \sa CObservation
  * \ingroup mrpt_obs_grp
  */
 class CObservationStereoImagesFeatures : public CObservation
 {
   DEFINE_SERIALIZABLE(CObservationStereoImagesFeatures, mrpt::obs)
+  DEFINE_SCHEMA_SERIALIZABLE()
 
  public:
   CObservationStereoImagesFeatures() = default;

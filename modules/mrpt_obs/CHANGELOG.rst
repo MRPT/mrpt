@@ -2,6 +2,10 @@
 Changelog for package mrpt_obs
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* Schema (JSON) serialization for CObservationStereoImagesFeatures (`#1514 <https://github.com/MRPT/mrpt/issues/1514>`_)
+
 3.9.0 (2026-12-26)
 ------------------
 * Python: CRawlog.iterateFile() streams rawlog files (replaces CRawlog.ReadFromArchive()), sensorPose is a property of all observations (replaces getSensorPose() and getTimeStamp()), and TIMUDataIndex is an IntEnum (`#1544 <https://github.com/MRPT/mrpt/issues/1544>`_)
