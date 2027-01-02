@@ -22,14 +22,17 @@
 #include <mrpt/obs/CObservationRange.h>
 #include <mrpt/obs/stock_observations.h>
 #include <mrpt/poses/CPose3D.h>
+#include <mrpt/random/RandomGenerators.h>
 #include <mrpt/system/filesystem.h>
 #include <mrpt/tfest/TMatchingPair.h>
 //
 #include <test_mrpt_common.h>
 
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 
 using namespace mrpt::maps;
@@ -137,6 +140,92 @@ TEST(COccupancyGridMap2DTests, NearestNeighborsCapable)
 
     EXPECT_EQ(results.size(), 0UL);
     EXPECT_EQ(out_dists_sqr.size(), results.size());
+  }
+}
+
+// The corner of a square "ring" of cells is farther away than the sides of the
+// next rings.
+TEST(COccupancyGridMap2DTests, NearestNeighborIsTheClosest)
+{
+  COccupancyGridMap2D grid(-2.0f, 2.0f, -2.0f, 2.0f, 0.1f);
+  const int cx = grid.x2idx(0.05), cy = grid.y2idx(0.05);
+  grid.setCell(cx + 3, cy + 3, 0.1f);  // 4.24 cells away
+  grid.setCell(cx, cy - 4, 0.1f);      // 4 cells away
+
+  mrpt::math::TPoint2Df result;
+  float distSqr = 0;
+  uint64_t id = 0;
+  ASSERT_TRUE(grid.nn_single_search(mrpt::math::TPoint2Df(0.05f, 0.05f), result, distSqr, id));
+  EXPECT_NEAR(result.x, 0.05f, 1e-4f);
+  EXPECT_NEAR(result.y, -0.35f, 1e-4f);
+  EXPECT_NEAR(distSqr, mrpt::square(0.4f), 1e-4f);
+}
+
+// Compares all searches against visiting all the cells
+TEST(COccupancyGridMap2DTests, NearestNeighborsVsBruteForce)
+{
+  using mrpt::math::TPoint2Df;
+  auto& rng = mrpt::random::getRandomGenerator();
+  rng.randomize(1234);
+
+  for (int iter = 0; iter < 200; iter++)
+  {
+    COccupancyGridMap2D grid(-1.5f, 1.5f, -1.0f, 1.0f, 0.1f);
+    for (int i = 0; i < 1 + iter % 30; i++)
+    {
+      grid.setCell(
+          rng.drawUniform32bit() % grid.getSizeX(), rng.drawUniform32bit() % grid.getSizeY(), 0.1f);
+    }
+
+    // Also from outside of the grid:
+    const TPoint2Df q(
+        static_cast<float>(rng.drawUniform(-3.0, 3.0)),
+        static_cast<float>(rng.drawUniform(-3.0, 3.0)));
+
+    std::vector<float> expected;
+    for (unsigned int cx = 0; cx < grid.getSizeX(); cx++)
+    {
+      for (unsigned int cy = 0; cy < grid.getSizeY(); cy++)
+      {
+        if (grid.getCell(cx, cy) < 0.5f)
+        {
+          expected.push_back((TPoint2Df(grid.idx2x(cx), grid.idx2y(cy)) - q).norm());
+        }
+      }
+    }
+    std::sort(expected.begin(), expected.end());
+
+    const auto check = [&](const std::vector<TPoint2Df>& pts, const std::vector<float>& distsSqr,
+                           const std::vector<uint64_t>& ids, size_t expectedCount)
+    {
+      ASSERT_EQ(pts.size(), expectedCount);
+      ASSERT_EQ(distsSqr.size(), expectedCount);
+      ASSERT_EQ(ids.size(), expectedCount);
+      EXPECT_EQ(std::set<uint64_t>(ids.begin(), ids.end()).size(), expectedCount);
+      for (size_t i = 0; i < expectedCount; i++)
+      {
+        EXPECT_NEAR((pts[i] - q).norm(), expected[i], 1e-4f);
+        EXPECT_NEAR(std::sqrt(distsSqr[i]), expected[i], 1e-4f);
+      }
+    };
+
+    std::vector<TPoint2Df> pts;
+    std::vector<float> distsSqr;
+    std::vector<uint64_t> ids;
+
+    grid.nn_multiple_search(q, 5, pts, distsSqr, ids);
+    check(pts, distsSqr, ids, std::min<size_t>(5, expected.size()));
+
+    // A radius in the middle of two cells, to avoid rounding issues:
+    const size_t n = expected.size() / 2;
+    const float radius = 0.5f * (expected[n] + (n > 0 ? expected[n - 1] : 0.0f));
+    if (n > 0 && expected[n] - expected[n - 1] > 1e-3f)
+    {
+      grid.nn_radius_search(q, mrpt::square(radius), pts, distsSqr, ids, 0);
+      check(pts, distsSqr, ids, n);
+      grid.nn_radius_search(q, mrpt::square(radius), pts, distsSqr, ids, 2);
+      check(pts, distsSqr, ids, std::min<size_t>(2, n));
+    }
   }
 }
 

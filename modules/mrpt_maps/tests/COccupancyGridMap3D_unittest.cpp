@@ -22,6 +22,7 @@
 #include <mrpt/obs/CObservation3DRangeScan.h>
 #include <mrpt/obs/CSensoryFrame.h>
 #include <mrpt/obs/stock_observations.h>
+#include <mrpt/random/RandomGenerators.h>
 #include <mrpt/serialization/CArchive.h>
 #include <mrpt/system/filesystem.h>
 #include <mrpt/tfest/TMatchingPair.h>
@@ -32,6 +33,7 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <set>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -141,6 +143,103 @@ TEST(COccupancyGridMap3DTests, NearestNeighborsCapable)
 
     EXPECT_EQ(results.size(), 0UL);
     EXPECT_EQ(out_dists_sqr.size(), results.size());
+  }
+}
+
+TEST(COccupancyGridMap3DTests, NearestNeighborAboveAndBelow)
+{
+  using mrpt::math::TPoint3Df;
+  for (const float obstacleZ : {-0.95f, 1.95f})
+  {
+    mrpt::maps::COccupancyGridMap3D grid({-2.0, -2.0, -1.0}, {2.0, 2.0, 2.0}, 0.1f);
+    grid.setFreenessByPos(0.05f, 0.05f, obstacleZ, 0.1f);
+
+    TPoint3Df result;
+    float distSqr = 0;
+    uint64_t id = 0;
+    ASSERT_TRUE(grid.nn_single_search(TPoint3Df(0.05f, 0.05f, 0.55f), result, distSqr, id));
+    EXPECT_NEAR(result.x, 0.05f, 1e-4f);
+    EXPECT_NEAR(result.y, 0.05f, 1e-4f);
+    EXPECT_NEAR(result.z, obstacleZ, 1e-4f);
+    EXPECT_NEAR(std::sqrt(distSqr), std::abs(obstacleZ - 0.55f), 1e-4f);
+  }
+}
+
+// Compares all searches against visiting all the cells
+TEST(COccupancyGridMap3DTests, NearestNeighborsVsBruteForce)
+{
+  using mrpt::math::TPoint3Df;
+  auto& rng = mrpt::random::getRandomGenerator();
+  rng.randomize(1234);
+
+  for (int iter = 0; iter < 200; iter++)
+  {
+    const unsigned int sizeX = 20, sizeY = 20, sizeZ = 15;
+    mrpt::maps::COccupancyGridMap3D grid({-1.0, -1.0, -0.5}, {1.0, 1.0, 1.0}, 0.1f);
+    for (int i = 0; i < 1 + iter % 30; i++)
+    {
+      grid.setCellFreeness(
+          rng.drawUniform32bit() % sizeX, rng.drawUniform32bit() % sizeY,
+          rng.drawUniform32bit() % sizeZ, 0.1f);
+    }
+
+    // Also from outside of the grid:
+    const TPoint3Df q(
+        static_cast<float>(rng.drawUniform(-2.0, 2.0)),
+        static_cast<float>(rng.drawUniform(-2.0, 2.0)),
+        static_cast<float>(rng.drawUniform(-2.0, 2.0)));
+
+    std::vector<float> expected;
+    for (unsigned int cx = 0; cx < sizeX; cx++)
+    {
+      for (unsigned int cy = 0; cy < sizeY; cy++)
+      {
+        for (unsigned int cz = 0; cz < sizeZ; cz++)
+        {
+          if (grid.getCellFreeness(cx, cy, cz) < 0.5f)
+          {
+            const TPoint3Df center(
+                -1.0f + 0.1f * (static_cast<float>(cx) + 0.5f),
+                -1.0f + 0.1f * (static_cast<float>(cy) + 0.5f),
+                -0.5f + 0.1f * (static_cast<float>(cz) + 0.5f));
+            expected.push_back((center - q).norm());
+          }
+        }
+      }
+    }
+    std::sort(expected.begin(), expected.end());
+
+    const auto check = [&](const std::vector<TPoint3Df>& pts, const std::vector<float>& distsSqr,
+                           const std::vector<uint64_t>& ids, size_t expectedCount)
+    {
+      ASSERT_EQ(pts.size(), expectedCount);
+      ASSERT_EQ(distsSqr.size(), expectedCount);
+      ASSERT_EQ(ids.size(), expectedCount);
+      EXPECT_EQ(std::set<uint64_t>(ids.begin(), ids.end()).size(), expectedCount);
+      for (size_t i = 0; i < expectedCount; i++)
+      {
+        EXPECT_NEAR((pts[i] - q).norm(), expected[i], 1e-4f);
+        EXPECT_NEAR(std::sqrt(distsSqr[i]), expected[i], 1e-4f);
+      }
+    };
+
+    std::vector<TPoint3Df> pts;
+    std::vector<float> distsSqr;
+    std::vector<uint64_t> ids;
+
+    grid.nn_multiple_search(q, 5, pts, distsSqr, ids);
+    check(pts, distsSqr, ids, std::min<size_t>(5, expected.size()));
+
+    // A radius in the middle of two cells, to avoid rounding issues:
+    const size_t n = expected.size() / 2;
+    const float radius = 0.5f * (expected[n] + (n > 0 ? expected[n - 1] : 0.0f));
+    if (n > 0 && expected[n] - expected[n - 1] > 1e-3f)
+    {
+      grid.nn_radius_search(q, mrpt::square(radius), pts, distsSqr, ids, 0);
+      check(pts, distsSqr, ids, n);
+      grid.nn_radius_search(q, mrpt::square(radius), pts, distsSqr, ids, 2);
+      check(pts, distsSqr, ids, std::min<size_t>(2, n));
+    }
   }
 }
 

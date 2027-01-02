@@ -57,6 +57,7 @@ set(LIB_SOURCES
   src/maps/CVoxelMapOccupancyBase.cpp
   src/maps/CVoxelMapRGB.cpp
   src/maps/CWirelessPowerGridMap2D.cpp
+  src/maps/grid_nn_search.h
   src/maps/points_cloudini_io.cpp
   src/maps/points_cloudini_io.h
   # obs:
