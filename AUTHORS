@@ -178,5 +178,8 @@ the GitHub contributors page (https://github.com/MRPT/mrpt/graphs/contributors).
   - Fix stale cached angles in CPose3D schema deserialization
   - Optional libjpeg-turbo JPEG decoding in CImage
 
+* aarontran321 (2027) - https://github.com/aarontran321
+  - Fix nearest neighbor searches in occupancy grid maps
+
 Several bug reports have been provided from MRPT users world-wide. We kindly thank all of
 them for this valuable feedback, and they are usually mentioned in changelogs.

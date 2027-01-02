@@ -2,6 +2,10 @@
 Changelog for package mrpt_maps
 ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 
+Forthcoming
+-----------
+* COccupancyGridMap2D, COccupancyGridMap3D: nearest-neighbor searches return the actual closest cells, including those right above or below the query point, without repetitions, and never more than ``maxPoints``
+
 3.9.0 (2026-12-26)
 ------------------
 * CPointsMap::insertAnotherMap() is much faster (copies whole runs of points), and CGenericPointsMap fields keep the capacity of the coordinates (`#1559 <https://github.com/MRPT/mrpt/issues/1559>`_, `#1560 <https://github.com/MRPT/mrpt/issues/1560>`_, `#1564 <https://github.com/MRPT/mrpt/issues/1564>`_)
